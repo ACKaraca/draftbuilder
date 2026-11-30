@@ -1,7 +1,7 @@
-//! ZOOM (`draftbuilder.view.zoom`, typed `ZOOM`, alias `Z`): changes the view, never the document.
-//! The command writes its request as the session setting [`REQUEST`]; the interaction controller
-//! takes it after the event and the window applies it to the camera. A zoom is neither a document
-//! change nor an undo step.
+//! ZOOM and PAN change the view, never the document. ZOOM writes its request as the session setting
+//! [`REQUEST`]; PAN writes its displacement as [`PAN_REQUEST`]. The interaction controller takes
+//! these after the event and reports them to the host. Neither command is a document change or an
+//! undo step.
 //!
 //! The forms: `Extents`, `Previous`, `Window` (two corners, or a first point picked at once) and a
 //! number, the scale factor (above one enlarges, below one reduces).
@@ -22,6 +22,9 @@ use crate::vocabulary::{Area, register_names};
 
 /// The session setting that carries the request from the command to the controller.
 pub const REQUEST: &str = "draftbuilder.view.request";
+
+/// The session setting that carries the displacement from PAN to the interaction controller.
+pub const PAN_REQUEST: &str = "draftbuilder.view.pan_request";
 
 /// The status bar toggles: the short name and the drawing setting each one shadows.
 pub const TOGGLES: &[(&str, &str)] = &[
@@ -86,6 +89,21 @@ pub struct Zoomed {
     pub mode: ZoomMode,
 }
 
+/// Parameters of `draftbuilder.view.pan`.
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct PanParams {
+    /// The displacement, in drawing units.
+    pub displacement: [f64; 2],
+}
+
+/// The result of a pan: the displacement handed to the interaction controller.
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct Panned {
+    /// The displacement, in drawing units.
+    pub displacement: [f64; 2],
+}
+
 /// Parameters of `draftbuilder.view.toggle`.
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -126,6 +144,12 @@ const LABEL: Message = Message {
 const DESCRIPTION: Message = Message {
     message_id: "db-cmd-view-zoom-description",
 };
+const PAN_LABEL: Message = Message {
+    message_id: "db-cmd-view-pan-label",
+};
+const PAN_DESCRIPTION: Message = Message {
+    message_id: "db-cmd-view-pan-description",
+};
 const TOGGLE_LABEL: Message = Message {
     message_id: "db-cmd-view-toggle-label",
 };
@@ -149,6 +173,12 @@ const OPTION_PREVIOUS: Message = Message {
 };
 const OPTION_WINDOW: Message = Message {
     message_id: "db-cmd-view-option-window",
+};
+const PAN_FIRST: Message = Message {
+    message_id: "db-cmd-view-pan-first",
+};
+const PAN_SECOND: Message = Message {
+    message_id: "db-cmd-view-pan-second",
 };
 
 fn run(ctx: &mut Context<'_>, p: ZoomParams) -> Result<Zoomed> {
@@ -174,7 +204,27 @@ fn run(ctx: &mut Context<'_>, p: ZoomParams) -> Result<Zoomed> {
     Ok(Zoomed { mode: p.mode })
 }
 
+fn pan(ctx: &mut Context<'_>, p: PanParams) -> Result<Panned> {
+    if !p.displacement.iter().all(|n| n.is_finite()) {
+        return Err(Error::new(codes::VALUE_INVALID).with_detail("field", "displacement"));
+    }
+    ctx.set_setting(PAN_REQUEST, p.displacement)?;
+    Ok(Panned {
+        displacement: p.displacement,
+    })
+}
+
 fn corner(state: &PromptState<'_>, key: &str) -> Option<[f64; 2]> {
+    match state.answer(key)? {
+        PromptInput::Point(p) => {
+            let q = drawing_point(state.snapshot, *p);
+            Some([q.x, q.y])
+        }
+        _ => None,
+    }
+}
+
+fn pan_point(state: &PromptState<'_>, key: &str) -> Option<[f64; 2]> {
     match state.answer(key)? {
         PromptInput::Point(p) => {
             let q = drawing_point(state.snapshot, *p);
@@ -236,7 +286,27 @@ fn ask(state: &PromptState<'_>) -> Result<Step> {
     }
 }
 
-/// Registers ZOOM and its names.
+fn ask_pan(state: &PromptState<'_>) -> Result<Step> {
+    let first = pan_point(state, "first");
+    let second = pan_point(state, "second");
+    match (first, second) {
+        (Some(a), Some(b)) => done(serde_json::json!({
+            "displacement": [b[0] - a[0], b[1] - a[1]]
+        })),
+        (None, _) => Ok(Step::Ask(Prompt::new(
+            "first",
+            PAN_FIRST.message_id,
+            point(),
+        ))),
+        (Some(_), None) => Ok(Step::Ask(Prompt::new(
+            "second",
+            PAN_SECOND.message_id,
+            point(),
+        ))),
+    }
+}
+
+/// Registers ZOOM, PAN and the view toggle.
 ///
 /// # Errors
 ///
@@ -251,7 +321,20 @@ pub fn register(registry: &mut Registry) -> Result<()> {
         )
         .with_undo(UndoBehavior::NotUndoable)
         .with_permissions([Permission::Read])
-        .with_prompt(machine(ask, crate::draw::create::accept_all)),
+        .with_prompt(machine(ask, crate::draw::create::accept_all))
+        .transparent(),
+    )?;
+    registry.register(
+        CommandSpec::new(
+            "draftbuilder.view.pan",
+            PAN_LABEL.message_id,
+            PAN_DESCRIPTION.message_id,
+            pan,
+        )
+        .with_undo(UndoBehavior::NotUndoable)
+        .with_permissions([Permission::Read])
+        .with_prompt(machine(ask_pan, crate::draw::create::accept_all))
+        .transparent(),
     )?;
     registry.register(
         CommandSpec::new(

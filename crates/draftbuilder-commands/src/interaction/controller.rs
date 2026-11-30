@@ -1634,6 +1634,13 @@ impl Controller {
         }
     }
 
+    /// The pan displacement, in drawing units, taken from the session once.
+    fn take_pan(&mut self) -> Option<[f64; 2]> {
+        self.session
+            .remove_setting(crate::view::PAN_REQUEST)
+            .and_then(|value| serde_json::from_value(value).ok())
+    }
+
     #[allow(
         clippy::too_many_lines,
         reason = "one assembly of everything a window shows"
@@ -1645,6 +1652,7 @@ impl Controller {
         let snapshot = document.snapshot();
         self.session.units = crate::script::session_units(&snapshot);
         let view = self.take_view();
+        let pan = self.take_pan();
         let prompt = self.prompt_out();
         // A prompt for a distance or an angle is answered by a click too, so it draws the rubber
         // line from the last point like a point prompt does.
@@ -1698,6 +1706,7 @@ impl Controller {
             history_first: self.history_dropped,
             recalled: self.recalled.take(),
             view,
+            pan,
             band,
             snap: cursor.and_then(|r| {
                 r.snap.map(|kind| SnapOut {
