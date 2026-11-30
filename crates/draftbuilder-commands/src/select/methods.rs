@@ -310,6 +310,29 @@ pub fn select_crossing_polygon(
     select_in(snapshot, space, &polygon(points)?, true, options)
 }
 
+/// Whether `point` lies on one of the straight segments of `fence`, within the geometry tolerance.
+fn point_on_fence(point: Point2, fence: &[Point2]) -> bool {
+    let tolerance = Tolerance::DEFAULT.linear;
+    fence.windows(2).any(|segment| {
+        let start = segment[0];
+        let (dx, dy) = (segment[1].x - start.x, segment[1].y - start.y);
+        let length = dx.hypot(dy);
+        if !length.is_finite() || length == 0.0 {
+            return false;
+        }
+        let (ux, uy) = (dx / length, dy / length);
+        let (ox, oy) = (point.x - start.x, point.y - start.y);
+        let along = ox * ux + oy * uy;
+        if !along.is_finite() {
+            return false;
+        }
+        let fraction = (along / length).clamp(0.0, 1.0);
+        let distance_x = ox - dx * fraction;
+        let distance_y = oy - dy * fraction;
+        distance_x.hypot(distance_y) <= tolerance
+    })
+}
+
 /// Selects the objects of `space` that the open polyline through `points` crosses.
 ///
 /// # Errors
@@ -337,8 +360,11 @@ pub fn select_fence(
         let item = &candidates.items[position];
         let mut hit = false;
         for part in &item.parts {
-            if let Part::Curve(curve) = part {
-                hit |= !intersect(curve, &fence, &Tolerance::DEFAULT)?.is_empty();
+            match part {
+                Part::Point(point) => hit |= point_on_fence(*point, points),
+                Part::Curve(curve) => {
+                    hit |= !intersect(curve, &fence, &Tolerance::DEFAULT)?.is_empty();
+                }
             }
         }
         if hit {
