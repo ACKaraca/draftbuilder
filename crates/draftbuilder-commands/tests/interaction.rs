@@ -585,6 +585,43 @@ fn a_transparent_setting_runs_beside_a_waiting_line() {
 }
 
 #[test]
+fn transparent_zoom_and_pan_preserve_the_waiting_prompt_and_its_answers() {
+    use draftbuilder_commands::interaction::ViewOut;
+
+    let (env, mut c) = setup();
+    submit(&env, &mut c, "LINE");
+    click(&env, &mut c, 0.0, 0.0);
+    let answers = c.answers();
+
+    let zoom = submit(&env, &mut c, "'ZOOM mode=extents");
+    assert!(zoom.errors.is_empty(), "{:?}", zoom.errors);
+    assert_eq!(zoom.view, Some(ViewOut::Extents));
+    assert_eq!(zoom.prompt.as_ref().map(|p| p.command.as_str()), Some("draftbuilder.draw.line"));
+    assert_eq!(c.answers(), answers);
+
+    let pan = submit(&env, &mut c, "'PAN displacement=2,3");
+    assert!(pan.errors.is_empty(), "{:?}", pan.errors);
+    assert_eq!(pan.pan, Some([2.0, 3.0]));
+    assert_eq!(pan.prompt.as_ref().map(|p| p.command.as_str()), Some("draftbuilder.draw.line"));
+    assert_eq!(c.answers(), answers);
+}
+
+#[test]
+fn pan_prompt_returns_a_displacement_without_changing_the_drawing() {
+    let (env, mut c) = setup();
+    let revision = env.document.snapshot().revision();
+    let first = submit(&env, &mut c, "PAN");
+    assert_eq!(first.prompt.as_ref().map(|p| p.key.as_str()), Some("first"));
+    let second = submit(&env, &mut c, "1,2");
+    assert_eq!(second.prompt.as_ref().map(|p| p.key.as_str()), Some("second"));
+    let done = submit(&env, &mut c, "4,6");
+    assert!(done.errors.is_empty(), "{:?}", done.errors);
+    assert_eq!(done.pan, Some([3.0, 4.0]));
+    assert!(done.prompt.is_none());
+    assert_eq!(env.document.snapshot().revision(), revision);
+}
+
+#[test]
 fn undo_steps_back_a_point_in_a_command_and_the_drawing_after_it() {
     let (env, mut c) = setup();
     submit(&env, &mut c, "LINE");
