@@ -117,6 +117,71 @@ fn a_line_is_drawn_by_two_clicks_and_enter_ends_the_chain() {
 }
 
 #[test]
+fn enter_or_space_ends_line_with_fewer_than_two_points_without_creating_a_line() {
+    let (env, mut c) = setup();
+
+    // Enter before any point ends the command quietly.
+    submit(&env, &mut c, "LINE");
+    let out = submit(&env, &mut c, "");
+    assert!(out.errors.is_empty(), "{:?}", out.errors);
+    assert!(out.prompt.is_none());
+    assert!(segments(&env).is_empty());
+
+    // Space reads as Enter.
+    submit(&env, &mut c, "LINE");
+    let out = submit(&env, &mut c, " ");
+    assert!(out.errors.is_empty(), "{:?}", out.errors);
+    assert!(out.prompt.is_none());
+    assert!(segments(&env).is_empty());
+
+    // The typed option ends the first prompt as well.
+    submit(&env, &mut c, "LINE");
+    let out = submit(&env, &mut c, "end");
+    assert!(out.errors.is_empty(), "{:?}", out.errors);
+    assert!(out.prompt.is_none());
+    assert!(segments(&env).is_empty());
+
+    // Enter after a single point ends the command and draws nothing.
+    submit(&env, &mut c, "LINE");
+    click(&env, &mut c, 2.0, 3.0);
+    let out = submit(&env, &mut c, "");
+    assert!(out.errors.is_empty(), "{:?}", out.errors);
+    assert!(out.prompt.is_none());
+    assert!(segments(&env).is_empty());
+
+    // Space after a single point reads as Enter too.
+    submit(&env, &mut c, "LINE");
+    click(&env, &mut c, 4.0, 5.0);
+    let out = submit(&env, &mut c, " ");
+    assert!(out.errors.is_empty(), "{:?}", out.errors);
+    assert!(out.prompt.is_none());
+    assert!(segments(&env).is_empty());
+
+    // With a continuation available, the first prompt still ends on Enter.
+    submit(&env, &mut c, "LINE");
+    click(&env, &mut c, 0.0, 0.0);
+    click(&env, &mut c, 10.0, 0.0);
+    submit(&env, &mut c, "");
+    submit(&env, &mut c, "LINE");
+    let out = submit(&env, &mut c, "");
+    assert!(out.errors.is_empty(), "{:?}", out.errors);
+    assert!(out.prompt.is_none());
+    assert_eq!(segments(&env), vec![([0.0, 0.0], [10.0, 0.0])]);
+
+    // A chain of two points still draws its line after the empty endings.
+    submit(&env, &mut c, "LINE");
+    click(&env, &mut c, 0.0, 0.0);
+    click(&env, &mut c, 10.0, 0.0);
+    let out = submit(&env, &mut c, "");
+    assert!(out.errors.is_empty(), "{:?}", out.errors);
+    assert!(out.prompt.is_none());
+    assert_eq!(
+        segments(&env),
+        vec![([0.0, 0.0], [10.0, 0.0]), ([0.0, 0.0], [10.0, 0.0])]
+    );
+}
+
+#[test]
 fn a_typed_relative_point_answers_the_second_point() {
     let (env, mut c) = setup();
     submit(&env, &mut c, "LINE");

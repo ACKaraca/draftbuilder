@@ -1,6 +1,7 @@
 //! LINE (`draftbuilder.draw.line`, typed `LINE`): a chain of independent line segments, each its
 //! own entity, created in one undo step. Options: `undo` removes the last segment, `close` joins
-//! the last point to the first, and `end` (Enter) finishes the chain. `continue` (the first prompt,
+//! the last point to the first, and `end` (Enter, the default of every point prompt) finishes the
+//! chain; from fewer than two points it finishes without drawing. `continue` (the first prompt,
 //! or `continue_last` in the typed form) starts the chain at the end of the last line or arc of the
 //! model space, the one with the highest draw order.
 
@@ -26,8 +27,9 @@ use crate::error::{Message, codes};
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct LineParams {
-    /// The points in drawing units, two or more; each consecutive pair makes one line.
-    #[schemars(length(min = 1, max = 10000))]
+    /// The points in drawing units; each consecutive pair makes one line. Fewer than two points
+    /// make no line: the command ends without drawing.
+    #[schemars(length(min = 0, max = 10000))]
     pub points: Vec<[f64; 2]>,
     /// Whether a last line joins the last point back to the first.
     #[serde(default)]
@@ -178,20 +180,30 @@ fn next(state: &PromptState<'_>) -> Result<Step> {
         }));
     }
     let prompt = if chain.points.is_empty() {
+        // Enter ends the command before any point is taken, as at every later prompt.
+        let end = option("end", OPTION_END, None);
         match last_continuation(state.snapshot)? {
             Some(_) => {
                 let cont = KeywordOption::new("continue", OPTION_CONTINUE.message_id);
                 Prompt::new("point", FIRST_CONTINUE.message_id, point_accept())
-                    .or(Accept::keywords([cont]))
+                    .or(Accept::keywords([end, cont]))
             }
-            None => Prompt::new("point", FIRST.message_id, point_accept()),
+            None => {
+                Prompt::new("point", FIRST.message_id, point_accept()).or(Accept::keywords([end]))
+            }
         }
+        .with_default(end_default())
     } else {
         Prompt::new("point", NEXT.message_id, point_accept())
             .or(Accept::keywords(options(chain.points.len())))
-            .with_default(PromptInput::Keyword("end".to_owned()))
+            .with_default(end_default())
     };
     Ok(Step::Ask(prompt))
+}
+
+/// The default answer of every point prompt: the keyword `end`, which finishes the chain.
+fn end_default() -> PromptInput {
+    PromptInput::Keyword("end".to_owned())
 }
 
 fn point_accept() -> Accept {
@@ -216,9 +228,11 @@ fn check(state: &PromptState<'_>, _: &Prompt, input: &PromptInput) -> Result<()>
         Some("undo") if chain.points.len() <= chain.base() => {
             Err(arc_base::Error::new(codes::NOTHING_TO_UNDO))
         }
-        Some("close" | "end") if chain.points.len() < 2 => {
+        Some("close") if chain.points.len() < 2 => {
             Err(arc_base::Error::new(codes::VALUE_INVALID).with_detail("field", "points"))
         }
+        // Enter finishes the chain at any prompt; `run` draws nothing from fewer than two points.
+        Some("end") => Ok(()),
         Some("continue") => {
             let refused = !chain.points.is_empty() || last_continuation(state.snapshot)?.is_none();
             if refused {
@@ -243,8 +257,9 @@ fn run(ctx: &mut Context<'_>, p: LineParams) -> Result<Created> {
         points.push(start);
     }
     points.extend(p.points.iter().map(|q| Point2::new(q[0], q[1])));
+    // Fewer than two points make no segment: the command ends without drawing.
     if points.len() < 2 {
-        return Err(Error::new(codes::VALUE_INVALID).with_detail("field", "points"));
+        return Ok(Created { ids: Vec::new() });
     }
     if p.close
         && let Some(first) = points.first().copied()
