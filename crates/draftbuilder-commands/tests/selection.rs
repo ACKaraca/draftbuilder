@@ -216,6 +216,26 @@ fn a_fence_that_misses_everything_selects_nothing() {
 }
 
 #[test]
+fn a_fence_selects_points_on_its_path_but_not_just_inside_its_bounds() {
+    let mut env = Env::new();
+    env.run("draftbuilder.drawing.new", json!({}));
+    let points = env.run(
+        "draftbuilder.draw.point",
+        json!({"points": [[5.0, 5.0], [5.0, 6.0]]}),
+    );
+    let on_fence = points["ids"][0].as_str().unwrap();
+    let off_fence = points["ids"][1].as_str().unwrap();
+
+    let result = env.run(
+        "draftbuilder.select.fence",
+        json!({"points": [[0.0, 0.0], [10.0, 10.0]]}),
+    );
+
+    assert_eq!(names(&result), set(&[on_fence]), "{result}");
+    assert!(!names(&result).contains(off_fence), "{result}");
+}
+
+#[test]
 fn all_and_last_follow_the_draw_order() {
     let mut env = Env::new();
     let f = fixture(&mut env);
