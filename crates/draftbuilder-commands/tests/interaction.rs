@@ -117,6 +117,37 @@ fn a_line_is_drawn_by_two_clicks_and_enter_ends_the_chain() {
 }
 
 #[test]
+fn enter_or_space_ends_line_with_fewer_than_two_points_without_creating_a_line() {
+    let (env, mut c) = setup();
+
+    submit(&env, &mut c, "LINE");
+    let out = submit(&env, &mut c, "");
+    assert!(out.errors.is_empty(), "{:?}", out.errors);
+    assert!(out.prompt.is_none());
+    assert!(segments(&env).is_empty());
+
+    submit(&env, &mut c, "LINE");
+    let out = submit(&env, &mut c, " ");
+    assert!(out.errors.is_empty(), "{:?}", out.errors);
+    assert!(out.prompt.is_none());
+    assert!(segments(&env).is_empty());
+
+    submit(&env, &mut c, "LINE");
+    click(&env, &mut c, 2.0, 3.0);
+    let out = submit(&env, &mut c, "");
+    assert!(out.errors.is_empty(), "{:?}", out.errors);
+    assert!(out.prompt.is_none());
+    assert!(segments(&env).is_empty());
+
+    submit(&env, &mut c, "LINE");
+    click(&env, &mut c, 4.0, 5.0);
+    let out = submit(&env, &mut c, " ");
+    assert!(out.errors.is_empty(), "{:?}", out.errors);
+    assert!(out.prompt.is_none());
+    assert!(segments(&env).is_empty());
+}
+
+#[test]
 fn a_typed_relative_point_answers_the_second_point() {
     let (env, mut c) = setup();
     submit(&env, &mut c, "LINE");
