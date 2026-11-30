@@ -339,6 +339,26 @@ fn previous_stops_at_a_change_too_large_to_keep_until_a_newer_change_comes() {
 }
 
 #[test]
+fn a_full_session_settings_store_does_not_fail_a_layer_change_or_keep_history() {
+    let mut env = Env::new();
+    drawing(&mut env);
+    env.run("draftbuilder.layer.create", json!({"name": "A"}));
+    let line = line_on(&mut env, "A");
+    for n in 0..arc_command::settings::MAX_SETTINGS {
+        env.session
+            .set_setting(&format!("draftbuilder.test.key_{n}"), json!(n))
+            .unwrap();
+    }
+
+    env.run("draftbuilder.layer.off", json!({"objects": [line]}));
+    assert!(!is_on(&env, "A"));
+    assert_eq!(
+        code_of(env.invoke("draftbuilder.layer.previous", json!({}))),
+        "db.cmd.layer_previous_none"
+    );
+}
+
+#[test]
 fn previous_refuses_with_nothing_to_restore_when_undo_took_the_only_change_back() {
     let mut env = Env::new();
     drawing(&mut env);
