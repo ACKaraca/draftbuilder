@@ -338,6 +338,149 @@ fn previous_stops_at_a_change_too_large_to_keep_until_a_newer_change_comes() {
     );
 }
 
+/// Fills the session's settings to their limit: after it, no new setting key can be stored. A key
+/// that already exists is not counted against the limit, so the fill keeps adding fresh keys until
+/// the store refuses one.
+fn fill_settings(env: &mut Env) {
+    let mut n = 0;
+    while env
+        .session
+        .set_setting(&format!("draftbuilder.test.fill_{n}"), json!(n))
+        .is_ok()
+    {
+        n += 1;
+    }
+}
+
+/// Whether the session's settings are full: a fresh key is refused. The refused probe leaves the
+/// settings as they were.
+fn settings_full(env: &Env) -> bool {
+    env.session
+        .set_setting("draftbuilder.test.probe", json!(0))
+        .is_err()
+}
+
+#[test]
+fn a_full_settings_store_neither_fails_the_layer_change_nor_keeps_history() {
+    let mut env = Env::new();
+    drawing(&mut env);
+    env.run("draftbuilder.layer.create", json!({"name": "A"}));
+    let line = line_on(&mut env, "A");
+    fill_settings(&mut env);
+    assert!(settings_full(&env));
+
+    // The change is written to the drawing, not the session, so it succeeds.
+    env.run("draftbuilder.layer.off", json!({"objects": [line]}));
+    assert!(!is_on(&env, "A"));
+    // The history could not be stored: there is nothing to restore, and no error.
+    assert_eq!(
+        code_of(env.invoke("draftbuilder.layer.previous", json!({}))),
+        "db.cmd.layer_previous_none"
+    );
+}
+
+#[test]
+fn a_full_settings_store_still_restores_the_history_kept_before_it_filled() {
+    let mut env = Env::new();
+    drawing(&mut env);
+    env.run("draftbuilder.layer.create", json!({"name": "A"}));
+    let line = line_on(&mut env, "A");
+    env.run("draftbuilder.layer.off", json!({"objects": [line.clone()]}));
+    env.run("draftbuilder.layer.lock", json!({"objects": [line]}));
+    fill_settings(&mut env);
+    assert!(settings_full(&env));
+
+    // The kept entries are still found and restored, although the store takes no new key.
+    env.run("draftbuilder.layer.previous", json!({}));
+    assert!(!is_locked(&env, "A"), "the lock came back off");
+    assert!(!is_on(&env, "A"), "one change is restored per use");
+    env.run("draftbuilder.layer.previous", json!({}));
+    assert!(is_on(&env, "A"), "the off came back on");
+    assert_eq!(
+        code_of(env.invoke("draftbuilder.layer.previous", json!({}))),
+        "db.cmd.layer_previous_none"
+    );
+}
+
+#[test]
+fn a_full_settings_store_drops_the_older_history_when_a_change_cannot_be_kept() {
+    let mut env = Env::new();
+    drawing(&mut env);
+    env.run("draftbuilder.layer.create", json!({"name": "A"}));
+    let line = line_on(&mut env, "A");
+    env.run("draftbuilder.layer.off", json!({"objects": [line.clone()]}));
+    fill_settings(&mut env);
+    assert!(settings_full(&env));
+
+    // Storing the new change would need one more key: the whole history is dropped for it, and
+    // the change itself still succeeds.
+    env.run("draftbuilder.layer.lock", json!({"objects": [line]}));
+    assert!(is_locked(&env, "A"));
+    assert!(!is_on(&env, "A"));
+    assert_eq!(
+        code_of(env.invoke("draftbuilder.layer.previous", json!({}))),
+        "db.cmd.layer_previous_none"
+    );
+}
+
+#[test]
+fn a_full_settings_store_keeps_a_change_when_the_history_slots_already_exist() {
+    let mut env = Env::new();
+    drawing(&mut env);
+    env.run("draftbuilder.layer.create", json!({"name": "A"}));
+    let line = line_on(&mut env, "A");
+    // Ten alternating lock changes fill every history slot.
+    for change in 0..10 {
+        let command = if change % 2 == 0 {
+            "draftbuilder.layer.lock"
+        } else {
+            "draftbuilder.layer.unlock"
+        };
+        env.run(command, json!({"objects": [line.clone()]}));
+    }
+    fill_settings(&mut env);
+    assert!(settings_full(&env));
+
+    // The eleventh change replaces the oldest slot: no new key is needed, so it is kept and
+    // restored, although the store is full.
+    env.run("draftbuilder.layer.off", json!({"objects": [line]}));
+    assert!(!is_on(&env, "A"));
+    env.run("draftbuilder.layer.previous", json!({}));
+    assert!(is_on(&env, "A"), "the change was kept and restored");
+    assert!(!is_locked(&env, "A"), "the older changes are untouched");
+}
+
+#[test]
+fn a_full_settings_store_still_marks_a_change_too_large_to_keep() {
+    let mut env = Env::new();
+    drawing(&mut env);
+    env.run("draftbuilder.layer.create", json!({"name": "A"}));
+    let line = line_on(&mut env, "A");
+    env.run("draftbuilder.layer.off", json!({"objects": [line.clone()]}));
+    // A change of two hundred layer flags does not fit one history value.
+    let names: Vec<String> = (0..200).map(|i| format!("M{i:03}")).collect();
+    for name in &names {
+        env.run("draftbuilder.layer.create", json!({"name": name}));
+    }
+    let ids: Vec<String> = names
+        .iter()
+        .map(|name| layer_named(&env, name).to_string())
+        .collect();
+    fill_settings(&mut env);
+    assert!(settings_full(&env));
+
+    env.run(
+        "draftbuilder.layer.modify",
+        json!({"layers": ids, "on": false}),
+    );
+    assert!(!is_on(&env, "M000"));
+    // The marker took the place of the kept change without needing a new key: LAYERP stops there.
+    assert_eq!(
+        code_of(env.invoke("draftbuilder.layer.previous", json!({}))),
+        "db.cmd.layer_previous_unkept"
+    );
+}
+
 #[test]
 fn previous_refuses_with_nothing_to_restore_when_undo_took_the_only_change_back() {
     let mut env = Env::new();
