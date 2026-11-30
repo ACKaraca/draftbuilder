@@ -585,6 +585,120 @@ fn a_transparent_setting_runs_beside_a_waiting_line() {
 }
 
 #[test]
+fn a_transparent_zoom_or_pan_runs_beside_a_waiting_line_that_keeps_its_answers() {
+    use draftbuilder_commands::interaction::ViewOut;
+
+    let (env, mut c) = setup();
+    let revision = env.document.snapshot().revision();
+    submit(&env, &mut c, "LINE");
+    click(&env, &mut c, 0.0, 0.0);
+    let answers = c.answers();
+
+    let out = submit(&env, &mut c, "'ZOOM mode=extents");
+    assert!(out.errors.is_empty(), "{:?}", out.errors);
+    assert_eq!(out.view, Some(ViewOut::Extents));
+    assert_eq!(
+        out.prompt.as_ref().map(|p| p.command.as_str()),
+        Some("draftbuilder.draw.line")
+    );
+    assert!(out.pan.is_none());
+    assert_eq!(
+        c.answers(),
+        answers,
+        "the zoom answered nothing for the line"
+    );
+
+    let out = submit(&env, &mut c, "'PAN displacement=2,3");
+    assert!(out.errors.is_empty(), "{:?}", out.errors);
+    assert_eq!(out.pan, Some([2.0, 3.0]));
+    assert!(out.view.is_none());
+    assert_eq!(
+        out.prompt.as_ref().map(|p| p.command.as_str()),
+        Some("draftbuilder.draw.line")
+    );
+    assert_eq!(c.answers(), answers);
+    assert_eq!(
+        env.document.snapshot().revision(),
+        revision,
+        "navigation changes the view, never the drawing"
+    );
+
+    // The line takes its next point where the pan left the prompt.
+    let out = click(&env, &mut c, 10.0, 0.0);
+    assert!(out.errors.is_empty(), "{:?}", out.errors);
+    submit(&env, &mut c, "");
+    assert_eq!(segments(&env), vec![([0.0, 0.0], [10.0, 0.0])]);
+}
+
+#[test]
+fn a_transparent_pan_is_recorded_in_the_history_beside_the_prompt() {
+    let (env, mut c) = setup();
+    submit(&env, &mut c, "LINE");
+    click(&env, &mut c, 0.0, 0.0);
+    let out = submit(&env, &mut c, "'PAN displacement=1,1");
+    assert!(out.errors.is_empty(), "{:?}", out.errors);
+    let recorded =
+        |role: LineRole, text: &str| out.history.iter().any(|l| l.role == role && l.text == text);
+    assert!(
+        recorded(LineRole::Input, "'PAN displacement=1,1"),
+        "{:?}",
+        out.history
+    );
+    assert!(
+        recorded(LineRole::Command, "draftbuilder.view.pan"),
+        "the run is recorded by its identifier: {:?}",
+        out.history
+    );
+    assert!(
+        recorded(LineRole::Input, "LINE"),
+        "the outer command stays on the line"
+    );
+    assert_eq!(
+        out.prompt.as_ref().map(|p| p.command.as_str()),
+        Some("draftbuilder.draw.line")
+    );
+}
+
+#[test]
+fn a_transparent_pan_keeps_the_picks_a_selection_prompt_gathered() {
+    let (mut env, mut c) = setup();
+    let (a, b, outside) = selection_fixture(&mut env);
+    let out = submit(&env, &mut c, "ERASE");
+    assert_eq!(out.prompt.as_ref().map(|p| p.key.as_str()), Some("objects"));
+    let out = click(&env, &mut c, 2.5, 2.5);
+    assert_eq!(out.selection.len(), 1, "a is gathered");
+
+    let out = submit(&env, &mut c, "'PAN displacement=5,0");
+    assert!(out.errors.is_empty(), "{:?}", out.errors);
+    assert_eq!(out.pan, Some([5.0, 0.0]));
+    assert_eq!(out.selection.len(), 1, "the gathered pick survives the pan");
+    assert_eq!(out.prompt.as_ref().map(|p| p.key.as_str()), Some("objects"));
+
+    let out = submit(&env, &mut c, "");
+    assert!(out.errors.is_empty(), "{:?}", out.errors);
+    assert!(out.prompt.is_none(), "the erase ran with the gathered pick");
+    let snapshot = env.document.snapshot();
+    assert_eq!(lines(&snapshot).len(), 2, "only a is erased");
+    assert!(snapshot.resolve(a.parse().unwrap()).is_err());
+    assert!(snapshot.resolve(b.parse().unwrap()).is_ok());
+    assert!(snapshot.resolve(outside.parse().unwrap()).is_ok());
+}
+
+#[test]
+fn a_transparent_pan_without_its_displacement_is_refused_and_the_prompt_stays() {
+    let (env, mut c) = setup();
+    submit(&env, &mut c, "LINE");
+    click(&env, &mut c, 0.0, 0.0);
+    let out = submit(&env, &mut c, "'PAN");
+    assert_eq!(errors_of(&out), vec!["cmd.transparent.refused"]);
+    assert!(out.pan.is_none(), "a refused line moves no view");
+    assert_eq!(
+        out.prompt.as_ref().map(|p| p.command.as_str()),
+        Some("draftbuilder.draw.line")
+    );
+}
+
+#[test]
 fn undo_steps_back_a_point_in_a_command_and_the_drawing_after_it() {
     let (env, mut c) = setup();
     submit(&env, &mut c, "LINE");
@@ -1632,6 +1746,48 @@ fn zoom_hands_the_window_a_view_request_and_leaves_the_document_alone() {
         .view
         .is_none()
     );
+}
+
+#[test]
+fn pan_asks_for_two_points_and_hands_the_window_their_displacement() {
+    let (env, mut c) = setup();
+    let revision = env.document.snapshot().revision();
+    let out = submit(&env, &mut c, "PAN");
+    let prompt = out.prompt.unwrap();
+    assert_eq!(prompt.command, "draftbuilder.view.pan");
+    assert_eq!(prompt.key, "first");
+    assert_eq!(prompt.message_id, "db-cmd-view-pan-first");
+    let out = submit(&env, &mut c, "1,2");
+    let prompt = out.prompt.unwrap();
+    assert_eq!(prompt.key, "second");
+    assert_eq!(prompt.message_id, "db-cmd-view-pan-second");
+    let out = submit(&env, &mut c, "4,6");
+    assert!(out.errors.is_empty(), "{:?}", out.errors);
+    assert_eq!(out.pan, Some([3.0, 4.0]));
+    assert!(out.prompt.is_none());
+    assert_eq!(
+        env.document.snapshot().revision(),
+        revision,
+        "a pan changes the view, never the drawing"
+    );
+}
+
+#[test]
+fn the_direct_form_of_pan_takes_the_displacement_in_one_line() {
+    let (env, mut c) = setup();
+    let revision = env.document.snapshot().revision();
+    let out = submit(&env, &mut c, "PAN displacement=2,3");
+    assert!(out.errors.is_empty(), "{:?}", out.errors);
+    assert_eq!(
+        out.pan,
+        Some([2.0, 3.0]),
+        "the displacement the prompt form gives"
+    );
+    assert!(out.prompt.is_none());
+    let out = submit(&env, &mut c, "P displacement=1,0");
+    assert!(out.errors.is_empty(), "{:?}", out.errors);
+    assert_eq!(out.pan, Some([1.0, 0.0]), "the alias runs the command too");
+    assert_eq!(env.document.snapshot().revision(), revision);
 }
 
 #[test]
