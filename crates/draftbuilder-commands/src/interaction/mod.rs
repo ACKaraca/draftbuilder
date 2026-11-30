@@ -370,6 +370,9 @@ pub struct Outputs {
     pub errors: Vec<ErrorOut>,
     /// A change of the view this event asked for; the window applies it once.
     pub view: Option<ViewOut>,
+    /// A pan displacement this event asked for, in drawing units; the window applies it to its
+    /// camera once. A pan is a change of the view, never of the document.
+    pub pan: Option<[f64; 2]>,
     /// The input line a recall event put on the command line; `None` when the event recalled nothing.
     pub recalled: Option<String>,
 }
