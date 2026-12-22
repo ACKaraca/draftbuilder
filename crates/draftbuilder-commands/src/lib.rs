@@ -29,6 +29,7 @@ pub mod dimension;
 pub mod draw;
 pub mod error;
 pub mod fold;
+pub mod hatch;
 pub mod interaction;
 pub mod layer;
 pub mod modify;
@@ -95,6 +96,7 @@ pub fn registry() -> Result<Registry> {
     settings::register(&mut registry)?;
     text::register(&mut registry)?;
     dimension::register(&mut registry)?;
+    hatch::register(&mut registry)?;
     precision::register(&mut registry)?;
     view::register(&mut registry)?;
     vocabulary::register_names(&mut registry, vocabulary::Area::Drawing)?;

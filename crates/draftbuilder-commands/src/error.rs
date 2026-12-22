@@ -74,6 +74,12 @@ pub mod codes {
         category: Category::NotFound,
         message_id: "db-cmd-text-style-unknown",
     };
+    /// A pattern file does not follow the format (detail `line`).
+    pub const PATTERN_FILE_INVALID: ErrorCode = ErrorCode {
+        code: "db.cmd.pattern_file_invalid",
+        category: Category::InvalidInput,
+        message_id: "db-cmd-pattern-file-invalid",
+    };
     /// No dimension style has the name given.
     pub const DIMENSION_STYLE_UNKNOWN: ErrorCode = ErrorCode {
         code: "db.cmd.dimension_style_unknown",
@@ -170,7 +176,7 @@ pub mod codes {
         category: Category::Conflict,
         message_id: "db-cmd-layer-preserved",
     };
-    /// A copy would refer to another entity (a dimension, a hatch boundary, a path array's path),
+    /// A copy would refer to another entity (a path array's path),
     /// which a copy does not carry along.
     pub const COPY_ASSOCIATED: ErrorCode = ErrorCode {
         code: "db.cmd.copy_associated",
@@ -333,6 +339,7 @@ pub mod codes {
         LAYER_UNKNOWN,
         TEXT_STYLE_UNKNOWN,
         DIMENSION_STYLE_UNKNOWN,
+        PATTERN_FILE_INVALID,
         LINETYPE_UNKNOWN,
         NAME_INVALID,
         VALUE_INVALID,

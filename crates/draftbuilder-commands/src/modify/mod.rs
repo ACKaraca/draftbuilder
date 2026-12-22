@@ -22,8 +22,9 @@
 //!   foundation's own transform applies; the product's writes apply the same rule
 //!   (`arc_draft::lock::check_entity`).
 //! - A copy never keeps a reference to an entity of its source. A copied dimension refers to the copies
-//!   of its entities, and its points on entities that are not copied become free; a hatch with
-//!   boundaries and a path array are refused with `db.cmd.copy_associated`.
+//!   of its entities, and its points on entities that are not copied become free. A copied hatch follows
+//!   the copies of its boundary, and nothing when one is not copied. A path array is refused with
+//!   `db.cmd.copy_associated`.
 //! - Coordinates are in the drawing's units, angles in radians counterclockwise; the prompts answer
 //!   in meters and degrees (the session's context units).
 
@@ -54,6 +55,7 @@ use arc_command::{
 };
 use arc_doc::{FieldPath, Snapshot, Value};
 use arc_draft::dimension::{DIMENSION, DefinitionPoint, points_of, resolve_definition_point};
+use arc_draft::hatch::HATCH;
 use arc_draft::types::ENTITIES;
 use arc_draft_dxf::fields::Reader;
 use arc_geom::Curve2;
@@ -64,6 +66,7 @@ use serde::de::DeserializeOwned;
 
 use crate::draw::create::{Creator, drawing_point, from_meters};
 use crate::error::{Message, codes};
+use crate::hatch::refer_boundary;
 use crate::vocabulary::{Area, register_names};
 
 /// The most entities one modify command takes, as the foundation's transform does.
@@ -230,17 +233,17 @@ pub(crate) fn refuse_locked(snapshot: &Snapshot, ids: &[ObjectId]) -> Result<()>
 /// Copies the entities `ids` in the drawing: each copy has a new identifier and the stored values of
 /// its source, on the same layer, owned by the same owner, with a new draw order. Returns the new
 /// identifiers in order. A copied dimension refers to the copies of its entities, and is free where they
-/// are not copied; another kind that refers to an entity is refused.
+/// are not copied, and so does a hatch; another kind that refers to an entity is refused.
 ///
 /// # Errors
 ///
 /// `db.cmd.copy_associated`, the copy errors of the transaction, and the errors of [`Creator`].
 pub(crate) fn copy_entities(ctx: &mut Context<'_>, ids: &[ObjectId]) -> Result<Vec<ObjectId>> {
     let snapshot = ctx.snapshot().clone();
-    let mut dimensions = Vec::new();
+    let mut followers = Vec::new();
     for id in ids {
-        if entity_key(&snapshot, *id)? == DIMENSION {
-            dimensions.push(*id);
+        if follows(entity_type(&snapshot, *id)?) {
+            followers.push(*id);
         } else {
             refuse_associated_copy(&snapshot, *id)?;
         }
@@ -250,12 +253,37 @@ pub(crate) fn copy_entities(ctx: &mut Context<'_>, ids: &[ObjectId]) -> Result<V
     for id in ids {
         copies.insert(*id, creator.copy_of(ctx, *id)?);
     }
-    for id in dimensions {
+    for id in followers {
         if let Some(copy) = copies.get(&id) {
-            refer_points(ctx, id, *copy, |object| copies.get(&object).copied())?;
+            refer(ctx, id, *copy, |object| copies.get(&object).copied())?;
         }
     }
     Ok(creator.into_ids())
+}
+
+/// Whether an entity of the type `key` follows other entities and can be freed from them.
+pub(crate) fn follows(key: &str) -> bool {
+    [DIMENSION, HATCH].contains(&key)
+}
+
+/// Makes the dimension or hatch `target` refer to what the one named `source` refers to, with
+/// `entity_for` giving the entity that takes the place of each; see [`refer_points`] and
+/// [`refer_boundary`].
+///
+/// # Errors
+///
+/// The errors of the two functions.
+pub(crate) fn refer(
+    ctx: &mut Context<'_>,
+    source: ObjectId,
+    target: ObjectId,
+    entity_for: impl Fn(ObjectId) -> Option<ObjectId>,
+) -> Result<()> {
+    if entity_type(ctx.txn()?.snapshot(), source)? == HATCH {
+        refer_boundary(ctx, source, target, entity_for)
+    } else {
+        refer_points(ctx, source, target, entity_for)
+    }
 }
 
 /// Stores in the dimension `target` the points of the dimension `source`, with `entity_for` giving the
@@ -265,7 +293,7 @@ pub(crate) fn copy_entities(ctx: &mut Context<'_>, ids: &[ObjectId]) -> Result<V
 /// # Errors
 ///
 /// The errors of the object lookup, of the resolution of a point and of the transaction.
-pub(crate) fn refer_points(
+fn refer_points(
     ctx: &mut Context<'_>,
     source: ObjectId,
     target: ObjectId,
