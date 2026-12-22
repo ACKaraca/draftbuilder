@@ -68,6 +68,12 @@ pub mod codes {
         category: Category::NotFound,
         message_id: "db-cmd-linetype-unknown",
     };
+    /// No text style has the name given.
+    pub const TEXT_STYLE_UNKNOWN: ErrorCode = ErrorCode {
+        code: "db.cmd.text_style_unknown",
+        category: Category::NotFound,
+        message_id: "db-cmd-text-style-unknown",
+    };
     /// A layer name uses a character or a length that the drawing format does not allow.
     pub const NAME_INVALID: ErrorCode = ErrorCode {
         code: "db.cmd.name_invalid",
@@ -319,6 +325,7 @@ pub mod codes {
         SELECTION_INVALID,
         LIMIT_EXCEEDED,
         LAYER_UNKNOWN,
+        TEXT_STYLE_UNKNOWN,
         LINETYPE_UNKNOWN,
         NAME_INVALID,
         VALUE_INVALID,

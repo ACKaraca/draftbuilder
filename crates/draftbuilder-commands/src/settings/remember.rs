@@ -29,6 +29,11 @@ pub const ROTATE_ANGLE: &str = "draftbuilder.remembered.rotate_angle";
 /// The remembered scale factor.
 pub const SCALE_FACTOR: &str = "draftbuilder.remembered.scale_factor";
 
+/// The remembered text height (meters).
+pub const TEXT_HEIGHT: &str = "draftbuilder.remembered.text_height";
+/// The remembered rotation of a single-line text (radians).
+pub const TEXT_ROTATION: &str = "draftbuilder.remembered.text_rotation";
+
 /// Whether `value` lies within `min` and `max`, each bound taken when given.
 fn within(value: f64, min: Option<f64>, max: Option<f64>) -> bool {
     min.is_none_or(|m| value >= m) && max.is_none_or(|m| value <= m)
