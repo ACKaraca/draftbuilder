@@ -21,6 +21,8 @@ pub enum Area {
     Drawing,
     /// Drawing entities.
     Draw,
+    /// Text and text styles.
+    Text,
     /// Changing entities.
     Modify,
     /// Selecting entities.
@@ -321,6 +323,30 @@ pub const NAMES: &[Name] = &[
         area: Area::Draw,
         typed: Some("POINT"),
         aliases: &["PO"],
+    },
+    Name {
+        id: "draftbuilder.text.line",
+        area: Area::Text,
+        typed: Some("TEXT"),
+        aliases: &["DT", "DTEXT"],
+    },
+    Name {
+        id: "draftbuilder.text.paragraph",
+        area: Area::Text,
+        typed: Some("MTEXT"),
+        aliases: &["T", "MT"],
+    },
+    Name {
+        id: "draftbuilder.text.edit",
+        area: Area::Text,
+        typed: Some("TEXTEDIT"),
+        aliases: &["ED"],
+    },
+    Name {
+        id: "draftbuilder.text.style",
+        area: Area::Text,
+        typed: Some("STYLE"),
+        aliases: &["ST"],
     },
     Name {
         id: "draftbuilder.draw.divide",

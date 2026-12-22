@@ -41,6 +41,7 @@ pub mod save;
 pub mod script;
 pub mod select;
 pub mod settings;
+pub mod text;
 pub mod tolerance;
 pub mod undo;
 pub mod view;
@@ -91,6 +92,7 @@ pub fn registry() -> Result<Registry> {
     layer::register(&mut registry)?;
     property::register(&mut registry)?;
     settings::register(&mut registry)?;
+    text::register(&mut registry)?;
     precision::register(&mut registry)?;
     view::register(&mut registry)?;
     vocabulary::register_names(&mut registry, vocabulary::Area::Drawing)?;

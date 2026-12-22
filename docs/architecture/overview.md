@@ -423,6 +423,26 @@ The foundation gaps the family meets: the entity delete (`core.draft.entity.dele
 is not callable from a product command, so the product's erase applies the transaction's delete rules itself and
 refuses dependents that are not erased; the foundation's transform is a uniform scale and a mirror, so a
 block reference with a non-uniform scale cannot be exploded.
+### Text commands (Phase-1 rows of DB-TEXT)
+
+The text commands are the `draftbuilder.text.*` family in `draftbuilder-commands`, one module per command
+under `text/`. The entities, the styles and the layout are the foundation's. Each command has a typed form
+and a prompt machine that ends in the same invocation. The prompt forms read the text at the command line,
+one line at a time: an empty line ends it, and spaces around a line are dropped. A text names its style;
+without one it takes the built-in font and a height of 2.5. A height beside a style with a fixed height is
+refused (`db.cmd.value_invalid`), and an unknown style is `db.cmd.text_style_unknown`.
+
+| Capability ([rows of 08-text-tables-fields](../product/capabilities/08-text-tables-fields.md)) | Command (typed name) | Built | Not built |
+|---|---|---|---|
+| Single-line text | `draftbuilder.text.line` (`TEXT`, `DTEXT`) | One entity per line, each five thirds of the height below the last, across the rotation; height, rotation, style; twelve justifications (baseline left, center, right and the nine points of the text box) | Typing in place; fit and aligned justification (the foundation has no such alignment) |
+| Control codes | Control codes | Not built | Codes typed in a text are kept as characters; the decoder belongs to the DXF mapping of the foundation and is not public |
+| Paragraph text | `draftbuilder.text.paragraph` (`MTEXT`) | A paragraph per line, wrapped to a width; nine attachment points; height, rotation (typed form), style; the prompt form takes width and place from two corners, and the last height unless the height option sets one | The in-place editor; a fixed box height; an empty paragraph in the prompt form |
+| Character and paragraph formatting | Formatting | Not built | The foundation stores it (`core.draft.rich_text.set`); the DXF mapping of the foundation drops it with a loss item on open and on save |
+| Edit text | `draftbuilder.text.edit` (`TEXTEDIT`) | One line for a single-line text, a line per paragraph for a paragraph text. A paragraph whose text stays keeps its runs; a changed one keeps the paragraph format and the character format of its first run. Fields in changed text are dropped | The in-place editor; attribute definitions and dimension text |
+| Text styles | `draftbuilder.text.style` (`STYLE`) | Creates a style, or changes the values given of the style with the name: font, fixed height, width factor, oblique angle, backwards, upside down (the last two in the typed form) | A current style; the vertical flag (the foundation stores it and does not apply it); the annotation flag |
+
+Tests: `crates/draftbuilder-commands/tests/text.rs`.
+
 ### Settings, precision and inquiry
 
 The settings table (`draftbuilder-commands`, `settings`) lists each setting with its product name,
@@ -438,7 +458,7 @@ changes no document state, creates no undo step and takes effect when its comman
 Remembered defaults (DB-CMD-004, `settings::remember`) are session keys in the same namespace that are not
 rows of the settings table, since they are a command's memory and not user settings: `draftbuilder.remembered.`
 followed by the offset distance, fillet radius, the two chamfer distances, polygon sides, circle radius, rotate
-angle and scale factor. A command stores the value it ran with, in SI units (meters, radians or a number), only
+angle, scale factor, text height and text rotation. A command stores the value it ran with, in SI units (meters, radians or a number), only
 when it succeeds, through `Context::set_setting`; a full store is ignored, so a stored value never fails a
 command. The prompt that asks the parameter offers the value as its default when one of its accepted kinds
 admits it (within the kind's bounds, whole for an integer). The foundation's `PromptStep::with_remembered_default`
