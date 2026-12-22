@@ -13,7 +13,7 @@
 //! when a line of the selection is on a locked layer.
 
 use arc_base::math::{Point2, Vector2};
-use arc_base::{Error, ObjectId, Result, Tolerance};
+use arc_base::{Error, ObjectId, Result};
 use arc_command::{CommandSpec, Context, IdParam, Prompt, PromptState, Step};
 use arc_doc::Value;
 use arc_draft::types::{LINE, entity};
@@ -26,6 +26,7 @@ use super::{
 };
 use crate::draw::create::{done, machine};
 use crate::error::{Message, codes};
+use crate::tolerance::drafting;
 
 /// Parameters of `draftbuilder.modify.overkill`.
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -202,7 +203,7 @@ fn plan(lines: &[Line], tol: f64) -> (Vec<(usize, Point2, Point2)>, Vec<usize>) 
 }
 
 fn run_overkill(ctx: &mut Context<'_>, p: OverkillParams) -> Result<Overkill> {
-    let tol = p.tolerance.unwrap_or(Tolerance::DEFAULT.linear);
+    let tol = p.tolerance.unwrap_or(drafting().linear);
     if !(tol.is_finite() && tol >= 0.0) {
         return Err(Error::new(codes::VALUE_INVALID).with_detail("field", "tolerance"));
     }
@@ -237,7 +238,7 @@ fn run_overkill(ctx: &mut Context<'_>, p: OverkillParams) -> Result<Overkill> {
         };
         let d = line.end - line.start;
         let length = d.norm();
-        if length > Tolerance::DEFAULT.linear {
+        if length > drafting().linear {
             lines.push(Line {
                 unit: Some(d / length),
                 ..line
@@ -254,8 +255,8 @@ fn run_overkill(ctx: &mut Context<'_>, p: OverkillParams) -> Result<Overkill> {
     let mut changed_ids = Vec::new();
     for (i, start, end) in &keep {
         let line = &lines[*i];
-        if (line.start - *start).norm() > Tolerance::DEFAULT.linear
-            || (line.end - *end).norm() > Tolerance::DEFAULT.linear
+        if (line.start - *start).norm() > drafting().linear
+            || (line.end - *end).norm() > drafting().linear
         {
             rewrites.push((line.id, Curve2::Segment(Segment2::new(*start, *end)?)));
             changed_ids.push(line.id);

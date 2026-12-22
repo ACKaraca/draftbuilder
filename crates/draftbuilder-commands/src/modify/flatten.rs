@@ -5,7 +5,7 @@
 //! a locked layer are refused. Every entity is checked before any is changed, so a refusal changes nothing.
 //! Hidden-line conversion of three-dimensional objects is not built.
 
-use arc_base::{Error, ObjectId, Result, Tolerance};
+use arc_base::{Error, ObjectId, Result};
 use arc_command::{CommandSpec, Context, IdParam, Prompt, PromptState, Step};
 use arc_doc::{FieldPath, Value};
 use arc_draft::types::entity;
@@ -16,6 +16,7 @@ use super::transform::Changed;
 use super::{entities, entity_selection, refuse_locked, selection_answer};
 use crate::draw::create::{done, machine};
 use crate::error::{Message, codes};
+use crate::tolerance::drafting;
 
 /// Parameters of `draftbuilder.modify.flatten`.
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -41,9 +42,7 @@ fn extrusion_is_up(snapshot: &arc_doc::Snapshot, id: ObjectId) -> Result<bool> {
     let object = snapshot.get(snapshot.resolve(id)?)?;
     Ok(match object.values.get(entity::EXTRUSION) {
         Some(Some(Value::Vector3(v))) => {
-            v.x.abs() <= Tolerance::DEFAULT.linear
-                && v.y.abs() <= Tolerance::DEFAULT.linear
-                && v.z > 0.0
+            v.x.abs() <= drafting().linear && v.y.abs() <= drafting().linear && v.z > 0.0
         }
         _ => true,
     })

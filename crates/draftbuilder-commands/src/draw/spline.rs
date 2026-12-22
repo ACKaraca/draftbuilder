@@ -5,7 +5,6 @@
 //! where stated in the overview.
 
 use arc_base::Result;
-use arc_base::Tolerance;
 use arc_base::math::Point2;
 use arc_command::{
     Accept, CommandSpec, Context, KeywordOption, PointDims, Prompt, PromptInput, PromptState, Step,
@@ -19,6 +18,7 @@ use super::create::{
     Created, Creator, OPTION_END, answers, done, keyword_of, machine, option, point_of,
 };
 use crate::error::{Message, codes};
+use crate::tolerance::drafting;
 use arc_base::Error;
 
 /// The degree of a prompt-form spline.
@@ -112,7 +112,7 @@ fn curve(points: &[Point2], degree: usize, control: bool) -> Result<(Nurbs2, Vec
         ))
     } else {
         Ok((
-            Nurbs2::interpolate(points, degree, &Tolerance::DEFAULT)?,
+            Nurbs2::interpolate(points, degree, &drafting())?,
             points.to_vec(),
         ))
     }

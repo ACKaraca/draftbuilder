@@ -27,6 +27,7 @@ use super::{entities, entity_selection, erase_entities, point_answer, refuse_loc
 use crate::draw::create::{Creator, done, from_meters, machine};
 use crate::error::{Message, codes};
 use crate::settings::remember::{OFFSET_DISTANCE, offered, remembering};
+use crate::tolerance::drafting;
 
 /// The miter limit of a polyline corner, in units of the offset distance: a corner whose miter point lies
 /// farther than this from the corner is beveled (its two offset ends are joined by a chord), so a very sharp
@@ -156,7 +157,7 @@ fn pieces(curve: &Curve2, distance: f64, ctx: &Context<'_>) -> Result<Vec<Curve2
         curve,
         distance,
         JoinStyle::Miter { limit: MITER_LIMIT },
-        &Tolerance::DEFAULT,
+        &drafting(),
         ctx.limits(),
     )?;
     let mut out = Vec::new();
@@ -175,7 +176,7 @@ fn pieces(curve: &Curve2, distance: f64, ctx: &Context<'_>) -> Result<Vec<Curve2
 fn run(ctx: &mut Context<'_>, p: OffsetParams) -> Result<Changed> {
     let ids = entities(ctx.snapshot(), ctx.limits(), &p.objects)?;
     let snapshot = ctx.snapshot().clone();
-    let tolerance = Tolerance::DEFAULT;
+    let tolerance = drafting();
     let (side, distance) = match (p.distance, p.side, p.through) {
         (Some(d), Some(side), None) => (Point2::new(side[0], side[1]), d),
         (None, None, Some(through)) => (Point2::new(through[0], through[1]), f64::NAN),

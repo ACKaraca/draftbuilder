@@ -17,7 +17,7 @@
 use std::collections::BTreeSet;
 
 use arc_base::math::Point2;
-use arc_base::{Error, ObjectId, Result, Tolerance};
+use arc_base::{Error, ObjectId, Result};
 use arc_doc::Snapshot;
 use arc_geom::{
     Aabb2, Containment, Curve2, Intersection, Loop2, Polyline2, PolylineVertex, Segment2, intersect,
@@ -25,6 +25,7 @@ use arc_geom::{
 
 use super::candidates::{Candidates, Options, Part, Pick, gather};
 use crate::error::codes;
+use crate::tolerance::drafting;
 
 /// The most vertices of a window or crossing polygon, and of a fence.
 pub const MAX_VERTICES: usize = 4_096;
@@ -82,7 +83,7 @@ impl Area {
     fn contains(&self, point: Point2) -> Result<bool> {
         match self {
             Self::Rect(rect) => Ok(rect.contains_point(&point)),
-            Self::Loop(lp) => Ok(lp.classify(point, &Tolerance::DEFAULT)? != Containment::Outside),
+            Self::Loop(lp) => Ok(lp.classify(point, &drafting())? != Containment::Outside),
         }
     }
 }
@@ -101,7 +102,7 @@ fn inside_and_touching(part: &Part, area: &Area, edges: &[Edge]) -> Result<(bool
 /// The exact test of a curve against an area: see the module documentation. A boundary piece whose
 /// box does not meet the curve's box cannot meet the curve, so it is not intersected.
 fn curve_against(curve: &Curve2, area: &Area, edges: &[Edge]) -> Result<(bool, bool)> {
-    let tolerance = Tolerance::DEFAULT;
+    let tolerance = drafting();
     let own = curve.bounding_box();
     let mut breaks = Vec::new();
     for (edge, edge_box) in edges {
@@ -230,7 +231,7 @@ fn polygon(points: &[Point2]) -> Result<Area> {
                 .map_err(|_| invalid("polygon"))
         })
         .collect::<Result<Vec<_>>>()?;
-    let lp = Loop2::new(curves, &Tolerance::DEFAULT).map_err(|_| invalid("polygon"))?;
+    let lp = Loop2::new(curves, &drafting()).map_err(|_| invalid("polygon"))?;
     Ok(Area::Loop(lp))
 }
 
@@ -317,7 +318,7 @@ pub fn select_crossing_polygon(
 /// is measured to that end. The fence is built from the same points, so every segment is straight
 /// and non-degenerate; a segment that is not is simply never matched.
 fn point_on_fence(point: Point2, fence: &[Point2]) -> bool {
-    let tolerance = Tolerance::DEFAULT.linear;
+    let tolerance = drafting().linear;
     fence.windows(2).any(|pair| {
         let (start, end) = (pair[0], pair[1]);
         let (dx, dy) = (end.x - start.x, end.y - start.y);
@@ -358,7 +359,7 @@ pub fn select_fence(
     let candidates = gather(snapshot, space, *options)?;
     // A point within the tolerance of the fence may lie outside its box, so the box the index is
     // asked for is grown by the tolerance; every candidate it returns is still tested exactly.
-    let bounds = Aabb2::from_points(points.iter()).expanded(Tolerance::DEFAULT.linear);
+    let bounds = Aabb2::from_points(points.iter()).expanded(drafting().linear);
     let mut ids = Vec::new();
     for position in candidates.crossing(&bounds)? {
         let item = &candidates.items[position];
@@ -367,7 +368,7 @@ pub fn select_fence(
             match part {
                 Part::Point(point) => hit |= point_on_fence(*point, points),
                 Part::Curve(curve) => {
-                    hit |= !intersect(curve, &fence, &Tolerance::DEFAULT)?.is_empty();
+                    hit |= !intersect(curve, &fence, &drafting())?.is_empty();
                 }
             }
         }

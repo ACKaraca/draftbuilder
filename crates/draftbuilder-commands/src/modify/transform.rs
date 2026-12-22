@@ -10,7 +10,7 @@
 //! `p` with unit direction `u` is `x ↦ M(x − p) + p` with `M v = 2(v·u)u − v`.
 
 use arc_base::math::Point2;
-use arc_base::{Dimension, Error, ObjectId, Result, Tolerance};
+use arc_base::{Dimension, Error, ObjectId, Result};
 use arc_command::{
     Accept, CommandSpec, Context, IdParam, KeywordOption, Prompt, PromptState, Step,
 };
@@ -25,6 +25,7 @@ use super::{
 use crate::draw::create::{done, drawing_point, machine};
 use crate::error::{Message, codes};
 use crate::settings::remember::{ROTATE_ANGLE, SCALE_FACTOR, offered, remembering};
+use crate::tolerance::drafting;
 
 /// The result of a transform command: the objects it produced, in order. For move, rotate, scale
 /// and align these are the transformed entities; for copy, mirror and the copy option, the copies.
@@ -106,7 +107,7 @@ pub(crate) fn scale_about(base: [f64; 2], factor: f64) -> TransformParam {
 pub(crate) fn mirror_across(first: [f64; 2], second: [f64; 2]) -> Result<TransformParam> {
     let (dx, dy) = (second[0] - first[0], second[1] - first[1]);
     let length = dx.hypot(dy);
-    if !(length.is_finite() && length > Tolerance::DEFAULT.linear) {
+    if !(length.is_finite() && length > drafting().linear) {
         return Err(Error::new(codes::POINTS_COLLINEAR));
     }
     let (ux, uy) = (dx / length, dy / length);
@@ -452,7 +453,7 @@ fn move_check(
         && state.answer("second").is_none()
     {
         let second = drawing_point(state.snapshot, *p);
-        if (second.x - base[0]).hypot(second.y - base[1]) <= Tolerance::DEFAULT.linear {
+        if (second.x - base[0]).hypot(second.y - base[1]) <= drafting().linear {
             return Err(Error::new(codes::POINTS_COLLINEAR));
         }
     }
@@ -602,7 +603,7 @@ fn array_displacements(
         return Err(Error::new(codes::VALUE_INVALID).with_detail("field", "second"));
     }
     let (dx, dy) = (array.second[0] - base[0], array.second[1] - base[1]);
-    if dx.hypot(dy) <= Tolerance::DEFAULT.linear {
+    if dx.hypot(dy) <= drafting().linear {
         return Err(Error::new(codes::VALUE_INVALID).with_detail("field", "second"));
     }
     let divisor = if array.fitted {
@@ -680,7 +681,7 @@ fn reference_check(
 ) -> Result<()> {
     if let (arc_command::PromptInput::Point(p), Some(base)) = (input, point_answer(state, "base")) {
         let q = drawing_point(state.snapshot, *p);
-        if (q.x - base[0]).hypot(q.y - base[1]) <= Tolerance::DEFAULT.linear {
+        if (q.x - base[0]).hypot(q.y - base[1]) <= drafting().linear {
             return Err(Error::new(codes::VALUE_INVALID).with_detail("field", prompt.key.clone()));
         }
     }
@@ -835,7 +836,7 @@ fn scale_check(
             if let Some(arc_command::PromptInput::Point(a)) = state.answer("reference_length") {
                 let a = drawing_point(state.snapshot, *a);
                 let q = drawing_point(state.snapshot, *p);
-                if (q.x - a.x).hypot(q.y - a.y) <= Tolerance::DEFAULT.linear {
+                if (q.x - a.x).hypot(q.y - a.y) <= drafting().linear {
                     return Err(
                         Error::new(codes::VALUE_INVALID).with_detail("field", "reference_second")
                     );
@@ -940,11 +941,7 @@ fn similarity(pairs: &[AlignPair], scale: bool) -> Result<TransformParam> {
     let v = (second.from[0] - fx, second.from[1] - fy);
     let w = (second.to[0] - first.to[0], second.to[1] - first.to[1]);
     let (lv, lw) = (v.0.hypot(v.1), w.0.hypot(w.1));
-    if !(lv.is_finite()
-        && lv > Tolerance::DEFAULT.linear
-        && lw.is_finite()
-        && lw > Tolerance::DEFAULT.linear)
-    {
+    if !(lv.is_finite() && lv > drafting().linear && lw.is_finite() && lw > drafting().linear) {
         return Err(Error::new(codes::POINTS_COLLINEAR));
     }
     let angle = w.1.atan2(w.0) - v.1.atan2(v.0);

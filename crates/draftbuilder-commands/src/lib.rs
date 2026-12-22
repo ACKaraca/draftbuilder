@@ -41,6 +41,7 @@ pub mod save;
 pub mod script;
 pub mod select;
 pub mod settings;
+pub mod tolerance;
 pub mod undo;
 pub mod view;
 pub mod vocabulary;

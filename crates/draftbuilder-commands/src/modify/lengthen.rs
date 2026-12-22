@@ -8,7 +8,7 @@
 //! `db.cmd.geometry_unsupported`. The angle form, splines, ellipses and the dynamic drag are not built.
 
 use arc_base::math::Point2;
-use arc_base::{Error, ObjectId, Result, Tolerance};
+use arc_base::{Error, ObjectId, Result};
 use arc_command::{CommandSpec, Context, IdParam};
 use arc_geom::{Arc2, Curve2, Polyline2, PolylineSegment, Segment2};
 use schemars::JsonSchema;
@@ -17,6 +17,7 @@ use serde::Deserialize;
 use super::transform::Changed;
 use super::{entities, refuse_locked, replace_geometry};
 use crate::error::{Message, codes};
+use crate::tolerance::drafting;
 
 /// How the new length is given.
 #[derive(Debug, Clone, Copy, Deserialize, JsonSchema, PartialEq, Eq)]
@@ -101,7 +102,7 @@ fn lengthen_curve(
             let length = a.radius() * a.sweep().abs();
             let wanted = new_length(length, mode, value)?;
             let sweep = a.sweep().signum() * wanted / a.radius();
-            if sweep.abs() >= std::f64::consts::TAU - Tolerance::DEFAULT.angular {
+            if sweep.abs() >= std::f64::consts::TAU - drafting().angular {
                 // A sweep of a full turn or more is a circle, which an arc cannot be.
                 return Err(Error::new(codes::VALUE_INVALID).with_detail("field", "value"));
             }
@@ -182,7 +183,7 @@ fn new_length(length: f64, mode: LengthenMode, value: f64) -> Result<f64> {
         LengthenMode::Percent => length * (1.0 + value / 100.0),
         LengthenMode::Total => value,
     };
-    if !(wanted.is_finite() && wanted > Tolerance::DEFAULT.linear) {
+    if !(wanted.is_finite() && wanted > drafting().linear) {
         return Err(Error::new(codes::VALUE_INVALID).with_detail("field", "value"));
     }
     Ok(wanted)

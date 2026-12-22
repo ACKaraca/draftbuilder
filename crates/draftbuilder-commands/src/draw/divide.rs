@@ -22,6 +22,7 @@ use serde::Deserialize;
 
 use super::create::{Created, Creator, done, from_meters, machine, point_of};
 use crate::error::{Message, codes};
+use crate::tolerance::drafting;
 
 /// The fewest segments of DIVIDE.
 const MIN_SEGMENTS: u32 = 2;
@@ -110,7 +111,7 @@ fn bounded_length(curve: &Curve2, tolerance: &Tolerance) -> Result<f64> {
 ///
 /// As [`bounded_length`], and the errors of the parameter lookup.
 fn divide_points(curve: &Curve2, segments: u32) -> Result<Vec<Point2>> {
-    let tolerance = Tolerance::DEFAULT;
+    let tolerance = drafting();
     let total = bounded_length(curve, &tolerance)?;
     let first = if curve.is_closed() { 0 } else { 1 };
     let mut points = Vec::new();
@@ -130,7 +131,7 @@ fn divide_points(curve: &Curve2, segments: u32) -> Result<Vec<Point2>> {
 /// As [`bounded_length`]; `db.cmd.limit_exceeded` when more than [`MAX_POINTS`] points would be
 /// placed; `db.cmd.value_invalid` (detail `length`) for a length that is not above zero.
 fn measure_positions(curve: &Curve2, step: f64, pick: Point2) -> Result<Vec<f64>> {
-    let tolerance = Tolerance::DEFAULT;
+    let tolerance = drafting();
     if !(step.is_finite() && step > 0.0) {
         return Err(Error::new(codes::VALUE_INVALID).with_detail("field", "length"));
     }
@@ -192,7 +193,7 @@ fn measure(ctx: &mut Context<'_>, p: MeasureParams) -> Result<Created> {
     }
     let curve = crate::modify::required_curve(ctx.snapshot(), p.object.0)?;
     let positions = measure_positions(&curve, p.length, Point2::new(p.pick[0], p.pick[1]))?;
-    let tolerance = Tolerance::DEFAULT;
+    let tolerance = drafting();
     let mut points = Vec::with_capacity(positions.len());
     for position in positions {
         let t = curve.parameter_at_length(position, &tolerance)?;

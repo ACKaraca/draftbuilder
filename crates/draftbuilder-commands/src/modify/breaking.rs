@@ -10,7 +10,7 @@
 //! is refused as well: nothing is reported as broken.
 
 use arc_base::math::Point2;
-use arc_base::{Error, Result, Tolerance};
+use arc_base::{Error, Result};
 use arc_command::{
     Accept, CommandSpec, Context, IdParam, KeywordOption, Prompt, PromptInput, PromptState, Step,
 };
@@ -22,6 +22,7 @@ use super::transform::Changed;
 use super::{entities, refuse_locked, replace_with_pieces};
 use crate::draw::create::{accept_all, done, machine};
 use crate::error::{Message, codes};
+use crate::tolerance::drafting;
 
 /// Parameters of `draftbuilder.modify.break`.
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -59,7 +60,7 @@ fn run(ctx: &mut Context<'_>, p: BreakParams) -> Result<Changed> {
     refuse_locked(&snapshot, &ids)?;
     let id = ids[0];
     let curve = super::required_curve(&snapshot, id)?;
-    let tolerance = Tolerance::DEFAULT;
+    let tolerance = drafting();
     if !p.first.iter().all(|v| v.is_finite())
         || !p.second.unwrap_or([0.0, 0.0]).iter().all(|v| v.is_finite())
     {

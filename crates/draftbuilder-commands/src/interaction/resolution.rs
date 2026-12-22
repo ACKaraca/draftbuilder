@@ -4,7 +4,7 @@
 //! space changes; tracking points are acquired when the cursor hovers an object snap point.
 
 use arc_base::math::{Point2, Vector2};
-use arc_base::{ObjectId, Result, Tolerance};
+use arc_base::{ObjectId, Result};
 use arc_doc::Snapshot;
 use arc_draft::snap::{
     ConstraintSource, Frame, MAX_ACQUIRED, SnapIndex, SnapKind, SnapModes, SnapQuery, track,
@@ -15,6 +15,7 @@ use crate::draw::create::{from_meters, meters_per_unit};
 use crate::precision::resolve::{self, Request};
 use crate::precision::snaps::Override;
 use crate::settings::store::Values;
+use crate::tolerance::drafting;
 
 /// The resolved cursor, in meters.
 #[derive(Debug, Clone)]
@@ -73,12 +74,7 @@ impl Resolver {
         if !fresh {
             // The bounds and tolerance of the query are the defaults of every query of the
             // controller, so the index serves all of them.
-            let query = SnapQuery::new(
-                Point2::new(0.0, 0.0),
-                1.0,
-                SnapModes::ALL,
-                Tolerance::DEFAULT,
-            );
+            let query = SnapQuery::new(Point2::new(0.0, 0.0), 1.0, SnapModes::ALL, drafting());
             let index = SnapIndex::build(snapshot, space, &query)?;
             self.builds += 1;
             self.cache = Some(Cached {
@@ -154,7 +150,7 @@ impl Resolver {
                 &frame,
                 polar.as_ref(),
                 aperture,
-                &Tolerance::DEFAULT,
+                &drafting(),
             )?;
             if let Some(hit) = hit {
                 tracked = Some([hit.point.x, hit.point.y]);
