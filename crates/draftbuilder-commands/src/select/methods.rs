@@ -5,10 +5,12 @@
 //! Exact rules. A bounded curve lies inside a closed area when every stretch of it between the
 //! points where it meets the boundary lies inside: each stretch is tested at its midpoint. It
 //! crosses the area when it meets the boundary or any stretch lies inside. A point lies inside
-//! when it is inside or on the boundary. An unbounded curve is never inside a closed area. The
-//! boundary contact of a curve with the boundary counts for a crossing, and a curve that only
-//! touches the boundary from inside counts as inside. Fills, masks and region loops are tested by
-//! their boundaries, and a block reference by all of its primitives (see [`super::candidates`]).
+//! when it is inside or on the boundary. A fence selects a curve that meets it within the geometry
+//! tolerance, and a point that lies within that tolerance of one of its straight segments. An
+//! unbounded curve is never inside a closed area. The boundary contact of a curve with the boundary
+//! counts for a crossing, and a curve that only touches the boundary from inside counts as inside.
+//! Fills, masks and region loops are tested by their boundaries, and a block reference by all of
+//! its primitives (see [`super::candidates`]).
 //!
 //! Results are in draw order (the candidates' order), which is the order the methods return.
 
@@ -310,7 +312,30 @@ pub fn select_crossing_polygon(
     select_in(snapshot, space, &polygon(points)?, true, options)
 }
 
-/// Selects the objects of `space` that the open polyline through `points` crosses.
+/// Whether `point` lies within the geometry tolerance of a straight segment of the fence through
+/// `fence`. The distance is taken to the segment itself, not its support line: a point past an end
+/// is measured to that end. The fence is built from the same points, so every segment is straight
+/// and non-degenerate; a segment that is not is simply never matched.
+fn point_on_fence(point: Point2, fence: &[Point2]) -> bool {
+    let tolerance = Tolerance::DEFAULT.linear;
+    fence.windows(2).any(|pair| {
+        let (start, end) = (pair[0], pair[1]);
+        let (dx, dy) = (end.x - start.x, end.y - start.y);
+        let length_sq = dx * dx + dy * dy;
+        if !length_sq.is_finite() || length_sq == 0.0 {
+            return false;
+        }
+        let (ox, oy) = (point.x - start.x, point.y - start.y);
+        // The point of the segment nearest to `point`: the projection parameter, clamped to it.
+        let nearest = ((ox * dx + oy * dy) / length_sq).clamp(0.0, 1.0);
+        let (px, py) = (ox - nearest * dx, oy - nearest * dy);
+        px.hypot(py) <= tolerance
+    })
+}
+
+/// Selects the objects of `space` that the open polyline through `points` crosses: a curve that
+/// meets it within the geometry tolerance, and a point within that tolerance of one of its straight
+/// segments.
 ///
 /// # Errors
 ///
@@ -331,14 +356,19 @@ pub fn select_fence(
         .collect::<Vec<_>>();
     let fence = Curve2::Polyline(Polyline2::new(vertices, false).map_err(|_| invalid("fence"))?);
     let candidates = gather(snapshot, space, *options)?;
-    let bounds = Aabb2::from_points(points.iter());
+    // A point within the tolerance of the fence may lie outside its box, so the box the index is
+    // asked for is grown by the tolerance; every candidate it returns is still tested exactly.
+    let bounds = Aabb2::from_points(points.iter()).expanded(Tolerance::DEFAULT.linear);
     let mut ids = Vec::new();
     for position in candidates.crossing(&bounds)? {
         let item = &candidates.items[position];
         let mut hit = false;
         for part in &item.parts {
-            if let Part::Curve(curve) = part {
-                hit |= !intersect(curve, &fence, &Tolerance::DEFAULT)?.is_empty();
+            match part {
+                Part::Point(point) => hit |= point_on_fence(*point, points),
+                Part::Curve(curve) => {
+                    hit |= !intersect(curve, &fence, &Tolerance::DEFAULT)?.is_empty();
+                }
             }
         }
         if hit {

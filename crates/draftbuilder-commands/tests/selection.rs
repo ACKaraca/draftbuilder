@@ -215,6 +215,94 @@ fn a_fence_that_misses_everything_selects_nothing() {
     assert!(names(&result).is_empty(), "{result}");
 }
 
+/// Draws point entities at `positions` and returns their identifiers, in order.
+fn draw_points(env: &mut Env, positions: &[[f64; 2]]) -> Vec<String> {
+    env.run("draftbuilder.draw.point", json!({"points": positions}))["ids"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|value| value.as_str().unwrap().to_owned())
+        .collect()
+}
+
+#[test]
+fn a_fence_selects_the_point_entities_on_its_path() {
+    let mut env = Env::new();
+    env.run("draftbuilder.drawing.new", json!({}));
+    let ids = draw_points(&mut env, &[[5.0, 5.0], [5.0, 6.0], [0.0, 10.0]]);
+    let result = env.run(
+        "draftbuilder.select.fence",
+        json!({"points": [[0.0, 0.0], [10.0, 10.0]]}),
+    );
+    // On the path; off the path but inside the fence's box; in the box's far corner.
+    assert_eq!(names(&result), set(&[&ids[0]]), "{result}");
+}
+
+#[test]
+fn a_fence_selects_a_point_within_its_tolerance_of_any_segment() {
+    let mut env = Env::new();
+    env.run("draftbuilder.drawing.new", json!({}));
+    let tolerance = arc_base::Tolerance::DEFAULT.linear;
+    let ids = draw_points(
+        &mut env,
+        &[
+            [5.0, tolerance / 2.0],         // within the tolerance of the first segment
+            [5.0, tolerance * 2.0],         // beyond it
+            [10.0, 0.0],                    // the vertex the two segments share
+            [10.0, 5.0],                    // on the second segment
+            [10.0 + tolerance / 2.0, 10.0], // within the tolerance past the fence's end
+        ],
+    );
+    let result = env.run(
+        "draftbuilder.select.fence",
+        json!({"points": [[0.0, 0.0], [10.0, 0.0], [10.0, 10.0]]}),
+    );
+    assert_eq!(
+        names(&result),
+        set(&[&ids[0], &ids[2], &ids[3], &ids[4]]),
+        "{result}"
+    );
+}
+
+#[test]
+fn a_fence_selects_points_and_curves_together() {
+    let mut env = Env::new();
+    env.run("draftbuilder.drawing.new", json!({}));
+    let ids = draw_points(&mut env, &[[4.0, 4.0], [50.0, 50.0]]);
+    // A line the fence crosses, and a block reference whose point the fence passes through.
+    let line = add(
+        &mut env,
+        json!({"kind": "segment", "start": [0.0, 4.0], "end": [6.0, 4.0]}),
+        None,
+    );
+    let inner = draw_points(&mut env, &[[0.0, 0.0]]);
+    let block = env.run(
+        "core.draft.block.define",
+        json!({"name": "PT", "objects": [inner[0].clone()]}),
+    )["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let space = env.space().to_string();
+    let reference = env.run(
+        "core.draft.block.insert",
+        json!({"owner": space, "block": block, "position": [2.0, 2.0]}),
+    )["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+
+    let result = env.run(
+        "draftbuilder.select.fence",
+        json!({"points": [[0.0, 0.0], [10.0, 10.0]]}),
+    );
+    assert_eq!(
+        names(&result),
+        set(&[&ids[0], &line, &reference]),
+        "{result}"
+    );
+}
+
 #[test]
 fn all_and_last_follow_the_draw_order() {
     let mut env = Env::new();
