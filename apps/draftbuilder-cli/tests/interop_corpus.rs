@@ -79,7 +79,7 @@ fn assert_corpus_drawing(saved: &str) {
 
 /// The handle of each entity of a saved DXF text, in record order.
 fn entity_handles(saved: &str) -> Vec<String> {
-    dxf_records(&saved)
+    dxf_records(saved)
         .iter()
         .filter(|r| matches!(r[0].1.as_str(), "LINE" | "CIRCLE" | "TEXT"))
         .filter_map(|r| handle_of(r))

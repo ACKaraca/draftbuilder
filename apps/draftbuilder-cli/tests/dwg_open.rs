@@ -218,7 +218,7 @@ fn hostile_dwg_input_is_a_typed_error_and_never_a_panic() {
         state ^= state << 13;
         state ^= state >> 7;
         state ^= state << 17;
-        let offset = (state as usize) % bytes.len();
+        let offset = usize::try_from(state % bytes.len() as u64).unwrap();
         let mut mutated = bytes.to_vec();
         mutated[offset] ^= 0xFF;
         let mut options = ReadOptions::with_limits(Limits::CONSTRAINED);
