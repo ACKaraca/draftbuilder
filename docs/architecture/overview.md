@@ -342,7 +342,7 @@ family under `modify/` (`transform`, `erase`, `array`, `explode`, `stretch`, `tr
 `breaking`, `join`, `lengthen`, `reverse`, `pedit`, `change`, `flatten`, `order`, `overkill`). Each command has a typed form and a prompt machine that ends in the same
 invocation, so one invocation is one undo step. The product's own writes apply the foundation's rules:
 entities on a locked layer are refused with `draft.layer.locked`, and a copy of an entity that refers to
-another entity (a dimension, a hatch boundary, a path array) is refused with `db.cmd.copy_associated`.
+another entity (a hatch boundary, a path array) is refused with `db.cmd.copy_associated`.
 Transforms go through the foundation's entity transform (`arc_draft::apply_entity_transform`), so the
 foundation's refusals (associated objects, text mirror, kinds that cannot take a transform) pass through
 with their own codes. Geometry changes use `arc-geom` (`trim`, `extend`, `split_at_parameters`, `offset`,
@@ -355,7 +355,7 @@ with their own codes. Geometry changes use `arc-geom` (`trim`, `extend`, `split_
 | Rotate | `draftbuilder.modify.rotate` (`ROTATE`, `RO`) | An angle or a reference pair; the copy option. The prompt form takes the reference angles as typed angles or as picked points (the direction from the base to the point); a picked point at the base is refused | Picked reference points in the typed form (it takes numbers) |
 | Scale | `draftbuilder.modify.scale` (`SCALE`, `SC`) | A factor or a reference length; the copy option. The prompt form takes the reference length as a typed length or the distance between two picked points, and the new length as a typed length or the distance from the base to a picked point | Picked reference points in the typed form (it takes numbers) |
 | Mirror | `draftbuilder.modify.mirror` (`MIRROR`, `MI`) | Across two points, keeping or erasing the source | The text reading-direction setting (text is refused by the foundation) |
-| Stretch | `draftbuilder.modify.stretch` (`STRETCH`, `S`) | Entities inside the window move as a whole; lines, polylines and arcs that the window crosses change at the points inside it (an arc through its moved end, its other end and its midpoint). Locked entities that the window moves or crosses are refused with `draft.layer.locked`. A stretched arc that would turn the other way is refused (`db.cmd.stretch_unsupported`, reason `direction`). Finite inputs only | Splines, hatches, dimensions, block references; circles and other crossed kinds are refused (`db.cmd.stretch_unsupported`) |
+| Stretch | `draftbuilder.modify.stretch` (`STRETCH`, `S`) | Entities inside the window move as a whole; lines, polylines and arcs that the window crosses change at the points inside it (an arc through its moved end, its other end and its midpoint). A dimension follows the geometry it refers to; its free points, its line and its text move when they are inside the window. Locked entities that the window moves or crosses are refused with `draft.layer.locked`. A stretched arc that would turn the other way is refused (`db.cmd.stretch_unsupported`, reason `direction`). Finite inputs only | Splines, hatches, block references; circles and other crossed kinds are refused (`db.cmd.stretch_unsupported`) |
 | Align | `draftbuilder.modify.align` (`ALIGN`, `AL`) | One, two or three pairs, a similarity (scale option); three pairs must agree | Three-dimensional alignment |
 | Reference input | Reference input of rotate and scale | Typed reference values (angles, lengths); picked points as reference values in the prompt forms of rotate and scale | Picked points in the typed forms, which take numbers |
 | Drag-and-drop editing | Drag-and-drop editing | Not built | Pointer gestures |
@@ -389,9 +389,11 @@ with their own codes. Geometry changes use `arc-geom` (`trim`, `extend`, `split_
 
 A copy keeps the stored values of its source: its layer, its appearance and the fields of its kind. A block
 reference keeps its block definition and its attribute values (the attributes are values of the reference,
-not separate entities), so the copy inserts the same definition. A kind that refers to another entity
-(a dimension, a hatch with a boundary, a path array) is refused with `db.cmd.copy_associated`, because the
-copy would keep pointing at the source's entities.
+not separate entities), so the copy inserts the same definition. A dimension copied with its geometry refers
+to the copied geometry. A dimension that is copied, moved, rotated or scaled without an entity it refers to
+lets go of it: the point stays where it was taken and no longer follows. Another kind that refers to an
+entity (a hatch with a boundary, a path array) is refused with `db.cmd.copy_associated`, because the copy
+would keep pointing at the source's entities.
 
 Replace or create, per command. The rule for the pieces of a changed geometry: the first piece of the
 source's own kind keeps the identifier and handle and replaces the geometry in place; every other piece is
@@ -442,6 +444,31 @@ refused (`db.cmd.value_invalid`), and an unknown style is `db.cmd.text_style_unk
 | Text styles | `draftbuilder.text.style` (`STYLE`) | Creates a style, or changes the values given of the style with the name: font, fixed height, width factor, oblique angle, backwards, upside down (the last two in the typed form) | A current style; the vertical flag (the foundation stores it and does not apply it); the annotation flag |
 
 Tests: `crates/draftbuilder-commands/tests/text.rs`.
+
+### Dimension commands (Phase-1 rows of DB-DIM)
+
+The dimension commands are the `draftbuilder.dimension.*` family in `draftbuilder-commands`, one module per
+kind under `dimension/`. The entity, its measurement, its drawing and its styles are the foundation's. A point
+given on a key point of an entity of the model space (the end, middle, center or quadrant of a curve, a
+vertex or segment middle of a polyline, a point entity) refers to that entity, the topmost one when several
+have a key point there, so the dimension follows it. Each command takes a dimension style by name; the prompt
+forms use the last style set with `DIMSTYLE`. A dimension that measures nothing is refused
+(`draft.dimension.degenerate`), and an unknown style is `db.cmd.dimension_style_unknown`.
+
+| Capability ([rows of 09-dimensions-leaders](../product/capabilities/09-dimensions-leaders.md)) | Command (typed name) | Built | Not built |
+|---|---|---|---|
+| Linear and rotated | `draftbuilder.dimension.linear` (`DIMLINEAR`, `DLI`) | Two points, or the ends of a line or an arc; horizontal, vertical or along an angle. Without a direction the side of the points on which the line lies decides; the text, with `<>` for the measured value | Paragraph text; the angle of the text |
+| Aligned | `draftbuilder.dimension.aligned` (`DIMALIGNED`, `DAL`) | Two points, or the ends of a line or an arc | As above |
+| Angular | `draftbuilder.dimension.angular` (`DIMANGULAR`, `DAN`) | Two lines, an arc, or a vertex and two points; the position of the dimension arc chooses the angle | The angle of two points of a circle picked on it |
+| Radius and diameter | `draftbuilder.dimension.radius` (`DIMRADIUS`, `DRA`), `draftbuilder.dimension.diameter` (`DIMDIAMETER`, `DDI`) | A circle or an arc; the dimension meets the curve toward its text | Jogged radius; center marks |
+| Baseline and continued | `draftbuilder.dimension.baseline` (`DIMBASELINE`, `DBA`), `draftbuilder.dimension.continue` (`DIMCONTINUE`, `DCO`) | From a linear or an aligned dimension, the last one by default, any number of points in one undo step; baseline lines lie four text heights of the style apart unless a spacing is given | Chains of angular dimensions; evening out existing chains |
+| Dimension styles | `draftbuilder.dimension.style` (`DIMSTYLE`, `D`, `DST`) | Creates a style, or changes the values given of the style with the name: overall scale, text height, text gap, arrow size, extension line gap and length, measurement scale, decimals (the prompt form takes the scale, text height, arrow size and decimals) | The other values of the foundation's style, which the DXF mapping does not keep; sub-styles; overrides; a style manager panel |
+| Arc length and ordinate | Not built | The foundation measures and draws both | The DXF mapping does not write arc length |
+
+Limits: a dimension cannot be mirrored or put in an array; a line that a dimension refers to is erased only
+together with the dimension.
+
+Tests: `crates/draftbuilder-commands/tests/dimension.rs`.
 
 ### Settings, precision and inquiry
 

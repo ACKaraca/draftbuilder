@@ -21,9 +21,9 @@
 //! - An entity on a locked layer is refused with the foundation's `draft.layer.locked`, which the
 //!   foundation's own transform applies; the product's writes apply the same rule
 //!   (`arc_draft::lock::check_entity`).
-//! - A copy never copies a reference to another entity (dimensions, hatches with boundaries and
-//!   path arrays are associated with the entities they name): such a kind is refused with
-//!   `db.cmd.copy_associated`.
+//! - A copy never keeps a reference to an entity of its source. A copied dimension refers to the copies
+//!   of its entities, and its points on entities that are not copied become free; a hatch with
+//!   boundaries and a path array are refused with `db.cmd.copy_associated`.
 //! - Coordinates are in the drawing's units, angles in radians counterclockwise; the prompts answer
 //!   in meters and degrees (the session's context units).
 
@@ -45,12 +45,15 @@ pub mod stretch;
 pub mod transform;
 pub mod trim;
 
+use std::collections::BTreeMap;
+
 use arc_base::{Error, Limits, ObjectId, Result};
 use arc_command::{
     Accept, CommandSpec, Context, IdParam, Permission, PointDims, PromptInput, PromptState,
     Registry, UndoBehavior,
 };
-use arc_doc::{Snapshot, Value};
+use arc_doc::{FieldPath, Snapshot, Value};
+use arc_draft::dimension::{DIMENSION, DefinitionPoint, points_of, resolve_definition_point};
 use arc_draft::types::ENTITIES;
 use arc_draft_dxf::fields::Reader;
 use arc_geom::Curve2;
@@ -226,21 +229,71 @@ pub(crate) fn refuse_locked(snapshot: &Snapshot, ids: &[ObjectId]) -> Result<()>
 
 /// Copies the entities `ids` in the drawing: each copy has a new identifier and the stored values of
 /// its source, on the same layer, owned by the same owner, with a new draw order. Returns the new
-/// identifiers in order. Refuses a kind that refers to another entity.
+/// identifiers in order. A copied dimension refers to the copies of its entities, and is free where they
+/// are not copied; another kind that refers to an entity is refused.
 ///
 /// # Errors
 ///
 /// `db.cmd.copy_associated`, the copy errors of the transaction, and the errors of [`Creator`].
 pub(crate) fn copy_entities(ctx: &mut Context<'_>, ids: &[ObjectId]) -> Result<Vec<ObjectId>> {
     let snapshot = ctx.snapshot().clone();
+    let mut dimensions = Vec::new();
     for id in ids {
-        refuse_associated_copy(&snapshot, *id)?;
+        if entity_key(&snapshot, *id)? == DIMENSION {
+            dimensions.push(*id);
+        } else {
+            refuse_associated_copy(&snapshot, *id)?;
+        }
     }
     let mut creator = Creator::new(&snapshot)?;
+    let mut copies = BTreeMap::new();
     for id in ids {
-        creator.copy_of(ctx, *id)?;
+        copies.insert(*id, creator.copy_of(ctx, *id)?);
+    }
+    for id in dimensions {
+        if let Some(copy) = copies.get(&id) {
+            refer_points(ctx, id, *copy, |object| copies.get(&object).copied())?;
+        }
     }
     Ok(creator.into_ids())
+}
+
+/// Stores in the dimension `target` the points of the dimension `source`, with `entity_for` giving the
+/// entity a point on an entity refers to from now on. A point without one becomes free at the place it
+/// has now.
+///
+/// # Errors
+///
+/// The errors of the object lookup, of the resolution of a point and of the transaction.
+pub(crate) fn refer_points(
+    ctx: &mut Context<'_>,
+    source: ObjectId,
+    target: ObjectId,
+    entity_for: impl Fn(ObjectId) -> Option<ObjectId>,
+) -> Result<()> {
+    let txn = ctx.txn()?;
+    let snapshot = txn.snapshot();
+    let mut points = points_of(&snapshot.get(snapshot.resolve(source)?)?.values);
+    let mut changed = false;
+    for p in &mut points {
+        let Some(object) = p.object else {
+            continue;
+        };
+        let entity = entity_for(object);
+        if entity.is_none() {
+            let now = resolve_definition_point(snapshot, p)?.unwrap_or(p.position);
+            *p = DefinitionPoint::free(now);
+        } else if entity == p.object {
+            continue;
+        }
+        p.object = entity;
+        changed = true;
+    }
+    if changed {
+        let points = points.iter().map(DefinitionPoint::to_value).collect();
+        txn.modify(target, FieldPath::new("points"), Some(Value::List(points)))?;
+    }
+    Ok(())
 }
 
 /// Fails with `db.cmd.erase_dependent` (detail `id`, the referring entity) when an entity outside `ids`

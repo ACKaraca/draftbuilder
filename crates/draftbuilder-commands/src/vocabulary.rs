@@ -23,6 +23,8 @@ pub enum Area {
     Draw,
     /// Text and text styles.
     Text,
+    /// Dimensions and dimension styles.
+    Dimension,
     /// Changing entities.
     Modify,
     /// Selecting entities.
@@ -347,6 +349,54 @@ pub const NAMES: &[Name] = &[
         area: Area::Text,
         typed: Some("STYLE"),
         aliases: &["ST"],
+    },
+    Name {
+        id: "draftbuilder.dimension.linear",
+        area: Area::Dimension,
+        typed: Some("DIMLINEAR"),
+        aliases: &["DLI"],
+    },
+    Name {
+        id: "draftbuilder.dimension.aligned",
+        area: Area::Dimension,
+        typed: Some("DIMALIGNED"),
+        aliases: &["DAL"],
+    },
+    Name {
+        id: "draftbuilder.dimension.angular",
+        area: Area::Dimension,
+        typed: Some("DIMANGULAR"),
+        aliases: &["DAN"],
+    },
+    Name {
+        id: "draftbuilder.dimension.radius",
+        area: Area::Dimension,
+        typed: Some("DIMRADIUS"),
+        aliases: &["DRA"],
+    },
+    Name {
+        id: "draftbuilder.dimension.diameter",
+        area: Area::Dimension,
+        typed: Some("DIMDIAMETER"),
+        aliases: &["DDI"],
+    },
+    Name {
+        id: "draftbuilder.dimension.baseline",
+        area: Area::Dimension,
+        typed: Some("DIMBASELINE"),
+        aliases: &["DBA"],
+    },
+    Name {
+        id: "draftbuilder.dimension.continue",
+        area: Area::Dimension,
+        typed: Some("DIMCONTINUE"),
+        aliases: &["DCO"],
+    },
+    Name {
+        id: "draftbuilder.dimension.style",
+        area: Area::Dimension,
+        typed: Some("DIMSTYLE"),
+        aliases: &["DST", "D"],
     },
     Name {
         id: "draftbuilder.draw.divide",

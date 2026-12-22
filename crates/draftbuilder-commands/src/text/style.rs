@@ -79,7 +79,7 @@ fn width_ok(factor: f64) -> bool {
     factor.is_finite() && factor > 0.0
 }
 
-fn check_name(name: &str) -> Result<()> {
+pub(crate) fn check_name(name: &str) -> Result<()> {
     if valid_name(name) {
         Ok(())
     } else {
@@ -98,7 +98,7 @@ fn run(ctx: &mut Context<'_>, p: TextStyleParams) -> Result<TextStyleResult> {
     if !p.oblique.is_none_or(|o| o.abs() <= MAX_OBLIQUE) {
         return Err(invalid("oblique"));
     }
-    let existing = style_named(ctx.snapshot(), &p.name);
+    let existing = style_named(ctx.snapshot(), TEXT_STYLE, &p.name);
     let id = match existing {
         Some(id) => id,
         None => {
@@ -141,7 +141,7 @@ fn next(state: &PromptState<'_>) -> Result<Step> {
         )));
     };
     let snapshot = state.snapshot;
-    let object = style_named(snapshot, name)
+    let object = style_named(snapshot, TEXT_STYLE, name)
         .and_then(|id| snapshot.resolve(id).ok())
         .and_then(|handle| snapshot.get(handle).ok());
     // The defaults of the prompts are the values of the style, when the drawing has it.

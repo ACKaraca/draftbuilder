@@ -9,7 +9,7 @@
 mod edit;
 mod line;
 mod paragraph;
-mod style;
+pub(crate) mod style;
 
 use arc_base::math::Point2;
 use arc_base::{Error, ObjectId, Result};
@@ -135,10 +135,10 @@ const BOX: [(&str, Message); 9] = [
     ),
 ];
 
-/// The text style named `name`, compared without regard to case.
-fn style_named(snapshot: &Snapshot, name: &str) -> Option<ObjectId> {
+/// The style of the type `key` named `name`, compared without regard to case.
+pub(crate) fn style_named(snapshot: &Snapshot, key: &str, name: &str) -> Option<ObjectId> {
     snapshot
-        .iter_type(TEXT_STYLE)
+        .iter_type(key)
         .ok()?
         .map(|(_, object)| object.id)
         .find(|id| {
@@ -150,7 +150,7 @@ fn style_named(snapshot: &Snapshot, name: &str) -> Option<ObjectId> {
 /// The style a text names, `None` when it names none.
 fn style_of(snapshot: &Snapshot, name: Option<&str>) -> Result<Option<ObjectId>> {
     name.map(|name| {
-        style_named(snapshot, name)
+        style_named(snapshot, TEXT_STYLE, name)
             .ok_or_else(|| Error::new(codes::TEXT_STYLE_UNKNOWN).with_detail("name", name))
     })
     .transpose()
@@ -162,7 +162,7 @@ fn fixed_height(snapshot: &Snapshot, style: Option<ObjectId>) -> Option<f64> {
     f64_at(&object.values, style_field::HEIGHT).filter(|h| *h > 0.0)
 }
 
-fn invalid(field: &str) -> Error {
+pub(crate) fn invalid(field: &str) -> Error {
     Error::new(codes::VALUE_INVALID).with_detail("field", field)
 }
 
@@ -174,7 +174,7 @@ fn check_height(height: Option<f64>, fixed: Option<f64>) -> Result<()> {
     }
 }
 
-fn check_finite(field: &str, values: &[f64]) -> Result<()> {
+pub(crate) fn check_finite(field: &str, values: &[f64]) -> Result<()> {
     if values.iter().all(|v| v.is_finite()) {
         Ok(())
     } else {
@@ -230,7 +230,7 @@ impl Told {
     fn fixed_height(&self, state: &PromptState<'_>) -> Option<f64> {
         fixed_height(
             state.snapshot,
-            style_named(state.snapshot, self.style.as_deref()?),
+            style_named(state.snapshot, TEXT_STYLE, self.style.as_deref()?),
         )
     }
 
@@ -255,7 +255,7 @@ impl Told {
     }
 }
 
-fn text(min_chars: usize) -> Accept {
+pub(crate) fn text(min_chars: usize) -> Accept {
     Accept::Text {
         min_chars,
         max_chars: None,
