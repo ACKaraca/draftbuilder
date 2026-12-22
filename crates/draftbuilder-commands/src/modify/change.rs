@@ -5,7 +5,7 @@
 //! including text and block references, are refused with `db.cmd.geometry_unsupported`.
 
 use arc_base::math::Point2;
-use arc_base::{Error, Result, Tolerance};
+use arc_base::{Error, Result};
 use arc_command::{Accept, CommandSpec, Context, IdParam, Prompt, PromptInput, PromptState, Step};
 use arc_draft::types::{CIRCLE, LINE};
 use arc_geom::{Circle2, Curve2, Segment2};
@@ -16,6 +16,7 @@ use super::transform::Changed;
 use super::{entities, point_answer, refuse_locked, replace_geometry};
 use crate::draw::create::{done, machine};
 use crate::error::{Message, codes};
+use crate::tolerance::drafting;
 
 /// Parameters of `draftbuilder.modify.change`. A resulting line or radius at or below the linear tolerance is refused
 /// with `db.cmd.value_invalid`.
@@ -61,7 +62,7 @@ fn run(ctx: &mut Context<'_>, p: ChangeParams) -> Result<Changed> {
             let near_end = (s.end() - pick).norm() <= (s.start() - pick).norm();
             // The line keeps its other end: the new length must be above the linear tolerance.
             let other = if near_end { s.start() } else { s.end() };
-            if (to - other).norm() <= Tolerance::DEFAULT.linear {
+            if (to - other).norm() <= drafting().linear {
                 return Err(Error::new(codes::VALUE_INVALID).with_detail("field", "point"));
             }
             Curve2::Segment(if near_end {
@@ -72,7 +73,7 @@ fn run(ctx: &mut Context<'_>, p: ChangeParams) -> Result<Changed> {
         }
         Curve2::Circle(c) => {
             let radius = (to - c.center()).norm();
-            if radius <= Tolerance::DEFAULT.linear {
+            if radius <= drafting().linear {
                 return Err(Error::new(codes::VALUE_INVALID).with_detail("field", "point"));
             }
             Curve2::Circle(Circle2::new(c.center(), radius)?)

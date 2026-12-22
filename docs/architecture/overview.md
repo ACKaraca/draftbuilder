@@ -729,7 +729,7 @@ the selection methods.
   the same (see [Undo directives](#undo-directives)); `undo_steps` lists the stacks for a host to show.
 - A lasso (`Event::Lasso`, the free-hand outline from the press to the release, in meters) selects by
   window polygon when the drag ends at or right of its start, else by crossing polygon, with the same
-  gestures as a prompt polygon. Vertices within the linear tolerance (`Tolerance::DEFAULT`) of the one
+  gestures as a prompt polygon. Vertices within the linear tolerance (`tolerance::drafting`) of the one
   before are dropped, and so is a closing vertex, before the polygon is built; a self-crossing outline is
   refused by the polygon rule (`db.cmd.selection_invalid`, reason `polygon`), it is not split or repaired.
   A lasso while a window or a polygon of a keyword is pending is refused (`db.cmd.selection_invalid`,

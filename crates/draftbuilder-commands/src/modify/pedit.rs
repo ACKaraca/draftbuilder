@@ -6,7 +6,7 @@
 //! left as it is. Other kinds are refused with `db.cmd.geometry_unsupported`, and no object changes when one is
 //! refused. Joining, uniform width, vertex editing, curve fitting and line conversion are not built.
 
-use arc_base::{Error, Result, Tolerance};
+use arc_base::{Error, Result};
 use arc_command::{
     Accept, CommandSpec, Context, IdParam, KeywordOption, Prompt, PromptState, Step,
 };
@@ -19,6 +19,7 @@ use super::transform::Changed;
 use super::{entities, keyword_answer, refuse_locked, replace_geometry, selection_answer};
 use crate::draw::create::{done, machine};
 use crate::error::{Message, codes};
+use crate::tolerance::drafting;
 
 /// The state a polyline is put in.
 #[derive(Debug, Clone, Copy, Deserialize, JsonSchema, PartialEq, Eq)]
@@ -87,7 +88,7 @@ fn run(ctx: &mut Context<'_>, p: PeditParams) -> Result<Changed> {
                     Error::new(codes::GEOMETRY_UNSUPPORTED).with_detail("id", id.to_string())
                 );
             };
-            if (last.point - first.point).norm() <= Tolerance::DEFAULT.linear {
+            if (last.point - first.point).norm() <= drafting().linear {
                 vertices.pop();
             } else if let Some(last) = vertices.last_mut() {
                 // Otherwise the closing segment is added straight.

@@ -21,6 +21,7 @@ use serde::{Deserialize, Serialize};
 
 use super::{entities, erase_entities, refuse_locked, replace_with_pieces};
 use crate::error::{Message, codes};
+use crate::tolerance::drafting;
 
 /// Parameters of `draftbuilder.modify.join`.
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -147,8 +148,8 @@ fn run(ctx: &mut Context<'_>, p: JoinParams) -> Result<Joined> {
         }
     }
     let tolerance = Tolerance {
-        linear: p.fuzz.unwrap_or(Tolerance::DEFAULT.linear),
-        ..Tolerance::DEFAULT
+        linear: p.fuzz.unwrap_or(drafting().linear),
+        ..drafting()
     };
     if !(tolerance.linear.is_finite() && tolerance.linear > 0.0) {
         return Err(Error::new(codes::VALUE_INVALID).with_detail("field", "fuzz"));

@@ -9,7 +9,7 @@ use std::f64::consts::TAU;
 
 use arc_base::Limits;
 use arc_base::math::{Point2, Vector2};
-use arc_base::{Dimension, DisplayFormat, Error, Quantity, Result, Tolerance, Unit};
+use arc_base::{Dimension, DisplayFormat, Error, Quantity, Result, Unit};
 use arc_command::{
     Accept, CommandSpec, Context, IdParam, KeywordOption, Permission, Prompt, PromptInput,
     PromptState, Registry, Step, UndoBehavior,
@@ -26,6 +26,7 @@ use crate::error::Message;
 use crate::select::candidates::{default_layer, reference};
 use crate::settings::store::Values;
 use crate::settings::{self};
+use crate::tolerance::drafting;
 
 /// The unit lengths are displayed in: the drawing's length unit, the meter for a unitless drawing.
 fn length_unit(snapshot: &Snapshot) -> Result<&'static Unit> {
@@ -177,7 +178,7 @@ pub fn identity(snapshot: &Snapshot, point: [f64; 2]) -> Result<Identity> {
 
 /// The area of a closed figure of the drawing, from its boundary curves.
 fn measure(curves: Vec<Curve2>) -> Result<(f64, f64)> {
-    let tolerance = Tolerance::DEFAULT;
+    let tolerance = drafting();
     let measured = Loop2::new(curves, &tolerance)?.measure(&tolerance)?;
     Ok((measured.area, measured.perimeter))
 }
@@ -402,7 +403,7 @@ fn length(ctx: &mut Context<'_>, p: ObjectsParams) -> Result<Lengths> {
     check_count(p.objects.len())?;
     let snapshot = ctx.snapshot();
     let values = Values::of(snapshot, &|_| None);
-    let tolerance = Tolerance::DEFAULT;
+    let tolerance = drafting();
     let mut items = Vec::new();
     for id in p.objects {
         let object = entity_of(snapshot, id)?;
@@ -468,7 +469,7 @@ fn properties(snapshot: &Snapshot, id: IdParam) -> Result<Properties> {
         .or_else(|| default_layer(snapshot))
         .and_then(|l| name_of(snapshot, Some(l)));
     let curve = curve_of(snapshot, object)?;
-    let tolerance = Tolerance::DEFAULT;
+    let tolerance = drafting();
     Ok(Properties {
         id,
         kind: key,
@@ -763,7 +764,7 @@ fn mass(ctx: &mut Context<'_>, p: MassParams) -> Result<MassProperties> {
     if !curve.is_closed() {
         return Err(Error::new(codes::NOT_CLOSED).with_detail("id", id.to_string()));
     }
-    let tolerance = Tolerance::DEFAULT;
+    let tolerance = drafting();
     let measured = Loop2::new(vec![curve], &tolerance)?.measure(&tolerance)?;
     let centroid = system.local([measured.centroid.x, measured.centroid.y]);
     let moments = measured.about_axes(

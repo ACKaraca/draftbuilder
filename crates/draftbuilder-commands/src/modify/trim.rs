@@ -20,7 +20,7 @@
 //! refused when another entity refers to it.
 
 use arc_base::math::Point2;
-use arc_base::{Error, ObjectId, Result, Tolerance};
+use arc_base::{Error, ObjectId, Result};
 use arc_command::{
     Accept, CommandSpec, Context, IdParam, KeywordOption, Prompt, PromptInput, PromptState, Step,
 };
@@ -38,6 +38,7 @@ use super::{
 use crate::draw::create::{done, machine};
 use crate::error::{Message, codes};
 use crate::select::{candidates::Options, methods};
+use crate::tolerance::drafting;
 
 /// A target a trim or an extend could not process, with the code of its error.
 #[derive(Debug, Serialize, JsonSchema)]
@@ -211,7 +212,7 @@ fn trim_one(
     pick: Point2,
     limits: &[Curve2],
 ) -> Result<Vec<ObjectId>> {
-    let tolerance = Tolerance::DEFAULT;
+    let tolerance = drafting();
     let at = curve.closest_point(pick, &tolerance)?.parameter;
     let parts = arc_geom::trim(curve, limits, at, &tolerance)?;
     replace_with_pieces(ctx, id, &parts)
@@ -225,7 +226,7 @@ fn extend_one(
     pick: Point2,
     limits: &[Curve2],
 ) -> Result<Vec<ObjectId>> {
-    let tolerance = Tolerance::DEFAULT;
+    let tolerance = drafting();
     let (Some(start), Some(end)) = (curve.start_point(), curve.end_point()) else {
         return Err(Error::new(codes::GEOMETRY_UNSUPPORTED).with_detail("id", id.to_string()));
     };

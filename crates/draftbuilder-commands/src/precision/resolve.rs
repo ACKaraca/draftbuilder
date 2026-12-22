@@ -9,7 +9,7 @@
 //! host whether a typed coordinate also wins over a running snap at the same place.
 
 use arc_base::math::{Point2, Vector2};
-use arc_base::{ObjectId, Result, Tolerance};
+use arc_base::{ObjectId, Result};
 use arc_command::{
     Accept, CommandSpec, Context, Permission, Point as PromptPoint, PointDims, Prompt, PromptInput,
     PromptState, Registry, Step, UndoBehavior,
@@ -28,6 +28,7 @@ use crate::error::Message;
 use crate::error::codes as base_codes;
 use crate::settings::store::Values;
 use crate::settings::{self, Value};
+use crate::tolerance::drafting;
 
 /// The setting names the resolution reads.
 const OBJECT_ON: &str = "snap.object.on";
@@ -109,7 +110,7 @@ fn query_of(request: &Request<'_>, modes: SnapModes) -> SnapQuery {
         Point2::new(request.cursor[0], request.cursor[1]),
         request.aperture,
         modes,
-        Tolerance::DEFAULT,
+        drafting(),
     );
     query.from = request.from.map(|p| Point2::new(p[0], p[1]));
     query.ucs_x = ucs_x_of(request.snapshot);

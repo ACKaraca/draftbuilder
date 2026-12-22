@@ -4,7 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use arc_base::{Error, ObjectId, Result, Tolerance};
+use arc_base::{Error, ObjectId, Result};
 use arc_command::history::{self, Direction};
 use arc_command::prompt::PromptSession;
 use arc_command::{
@@ -32,6 +32,7 @@ use crate::select::candidates::Options;
 use crate::select::{Mode, combine, methods};
 use crate::settings;
 use crate::settings::store::Values;
+use crate::tolerance::drafting;
 
 /// The command whose point prompt reads typed points for a waiting modifier: a single point, with
 /// no other effect.
@@ -1240,7 +1241,7 @@ impl Controller {
         }
         // Vertices within the linear tolerance of the one before make no edge (a resting pointer,
         // jitter), and a drag that returns to its start closes the outline: both are dropped.
-        let linear = Tolerance::DEFAULT.linear;
+        let linear = drafting().linear;
         let near = |a: [f64; 2], b: [f64; 2]| (a[0] - b[0]).hypot(a[1] - b[1]) < linear;
         let mut outline: Vec<[f64; 2]> = Vec::with_capacity(path.len());
         for point in path {

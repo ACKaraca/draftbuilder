@@ -10,7 +10,7 @@
 //! appearance of the first entity; the inputs keep their identifiers when they keep their kind.
 
 use arc_base::math::Point2;
-use arc_base::{Error, ObjectId, Result, Tolerance};
+use arc_base::{Error, ObjectId, Result};
 use arc_command::{
     Accept, CommandSpec, Context, IdParam, KeywordOption, Prompt, PromptInput, PromptState, Step,
 };
@@ -24,6 +24,7 @@ use crate::error::{Message, codes};
 use crate::settings::remember::{
     CHAMFER_FIRST, CHAMFER_SECOND, FILLET_RADIUS, offered, remembering,
 };
+use crate::tolerance::drafting;
 
 /// An entity of a corner and the point that picks the part kept.
 #[derive(Debug, Clone, Copy, Deserialize, JsonSchema)]
@@ -226,7 +227,7 @@ fn fillet_run(ctx: &mut Context<'_>, p: FilletParams) -> Result<Corners> {
                 Error::new(codes::GEOMETRY_UNSUPPORTED).with_detail("id", polyline.0.to_string())
             );
         };
-        let result = arc_geom::fillet_polyline_vertices(&source, p.radius, &Tolerance::DEFAULT)?;
+        let result = arc_geom::fillet_polyline_vertices(&source, p.radius, &drafting())?;
         let objects = replace_with_pieces(ctx, polyline.0, &[Curve2::Polyline(result.polyline)])?;
         return Ok(Corners {
             objects: objects.into_iter().map(IdParam).collect(),
@@ -280,7 +281,7 @@ fn fillet_pair(
         Point2::new(second.pick[0], second.pick[1]),
         radius,
         mode(trim),
-        &Tolerance::DEFAULT,
+        &drafting(),
     )?;
     apply(
         ctx,
@@ -301,8 +302,7 @@ fn chamfer_run(ctx: &mut Context<'_>, p: ChamferParams) -> Result<Corners> {
                 return Err(Error::new(codes::GEOMETRY_UNSUPPORTED)
                     .with_detail("id", polyline.0.to_string()));
             };
-            let result =
-                arc_geom::chamfer_polyline_vertices(&source, distance, &Tolerance::DEFAULT)?;
+            let result = arc_geom::chamfer_polyline_vertices(&source, distance, &drafting())?;
             let objects =
                 replace_with_pieces(ctx, polyline.0, &[Curve2::Polyline(result.polyline)])?;
             Ok(Corners {
@@ -342,7 +342,7 @@ fn chamfer_run(ctx: &mut Context<'_>, p: ChamferParams) -> Result<Corners> {
                 Point2::new(second.pick[0], second.pick[1]),
                 size,
                 mode(p.trim),
-                &Tolerance::DEFAULT,
+                &drafting(),
             )?;
             let objects = apply(
                 ctx,

@@ -7,7 +7,7 @@
 
 use arc_base::Result;
 use arc_base::math::Point2;
-use arc_base::{Dimension, Error, Tolerance};
+use arc_base::{Dimension, Error};
 use arc_command::{
     Accept, CommandSpec, Context, KeywordOption, PointDims, Prompt, PromptInput, PromptState, Step,
 };
@@ -23,6 +23,7 @@ use super::create::{
 };
 use super::geometry::{rectangle_corners, rectangle_rotated, rectangle_sized};
 use crate::error::{Message, codes};
+use crate::tolerance::drafting;
 
 /// How a rectangle is placed.
 #[derive(Debug, Clone, Copy, Deserialize, JsonSchema)]
@@ -403,11 +404,10 @@ fn run(ctx: &mut Context<'_>, p: RectangleParams) -> Result<Created> {
         .collect();
     let mut polyline = Polyline2::new(vertices, true)?;
     if p.fillet > 0.0 {
-        polyline =
-            corner::fillet_polyline_vertices(&polyline, p.fillet, &Tolerance::DEFAULT)?.polyline;
+        polyline = corner::fillet_polyline_vertices(&polyline, p.fillet, &drafting())?.polyline;
     }
     if p.chamfer > 0.0 {
-        let cut = corner::chamfer_polyline_vertices(&polyline, p.chamfer, &Tolerance::DEFAULT)?;
+        let cut = corner::chamfer_polyline_vertices(&polyline, p.chamfer, &drafting())?;
         if !cut.skipped.is_empty() {
             return Err(Error::new(codes::VALUE_INVALID).with_detail("field", "chamfer"));
         }

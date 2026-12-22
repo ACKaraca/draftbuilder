@@ -6,7 +6,7 @@
 //! not built.
 
 use arc_base::math::Point2;
-use arc_base::{Error, Result, Tolerance};
+use arc_base::{Error, Result};
 use arc_command::{
     Accept, CommandSpec, Context, IdParam, KeywordOption, Prompt, PromptInput, PromptState, Step,
 };
@@ -22,6 +22,7 @@ use super::create::{
 };
 use super::geometry::coincident;
 use crate::error::{Message, codes};
+use crate::tolerance::drafting;
 
 /// The fewest corners of a wipeout boundary.
 const MIN_CORNERS: usize = 3;
@@ -130,7 +131,7 @@ fn run(ctx: &mut Context<'_>, p: WipeoutParams) -> Result<Created> {
     let Curve2::Polyline(polyline) = &boundary else {
         return Err(Error::new(codes::VALUE_INVALID).with_detail("field", "boundary"));
     };
-    let linear = Tolerance::DEFAULT.linear;
+    let linear = drafting().linear;
     if enclosed_area(polyline).abs() <= linear * linear {
         return Err(Error::new(codes::VALUE_INVALID).with_detail("field", "boundary"));
     }

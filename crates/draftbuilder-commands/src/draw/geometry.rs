@@ -11,16 +11,12 @@ use std::cmp::Ordering;
 use std::f64::consts::{PI, TAU};
 
 use arc_base::math::{Point2, Vector2};
-use arc_base::{Error, Result, Tolerance};
+use arc_base::{Error, Result};
 use arc_geom::construct::{self, EdgeSide, TangentCircle};
 use arc_geom::{Arc2, Circle2, Curve2, Ellipse2, Line2};
 
 use crate::error::codes;
-
-/// Distances at or below this are zero, in drawing units.
-fn linear() -> f64 {
-    Tolerance::DEFAULT.linear
-}
+use crate::tolerance::drafting;
 
 /// The angle of a vector, in (−π, π].
 fn angle_of(v: Vector2) -> f64 {
@@ -45,12 +41,12 @@ fn unit_at(angle: f64) -> Vector2 {
 /// Whether two points are within the linear tolerance of each other.
 #[must_use]
 pub(crate) fn coincident(a: Point2, b: Point2) -> bool {
-    (b - a).norm() <= linear()
+    (b - a).norm() <= drafting().linear
 }
 
 /// Fails when two points are closer than the linear tolerance.
 fn distinct(a: Point2, b: Point2) -> Result<()> {
-    if (b - a).norm() <= linear() {
+    if (b - a).norm() <= drafting().linear {
         Err(Error::new(codes::POINTS_COLLINEAR))
     } else {
         Ok(())
@@ -89,7 +85,7 @@ pub(crate) fn circle_through(a: Point2, b: Point2, c: Point2) -> Result<Circle2>
     distinct(a, b)?;
     distinct(a, c)?;
     distinct(b, c)?;
-    construct::circle_through_points(a, b, c, &Tolerance::DEFAULT).map_err(points_collinear)
+    construct::circle_through_points(a, b, c, &drafting()).map_err(points_collinear)
 }
 
 /// The arc from `a` through `b` to `c`.
@@ -98,7 +94,7 @@ pub(crate) fn circle_through(a: Point2, b: Point2, c: Point2) -> Result<Circle2>
 ///
 /// As [`circle_through`].
 pub(crate) fn arc_through(a: Point2, b: Point2, c: Point2) -> Result<Arc2> {
-    construct::arc_through_points(a, b, c, &Tolerance::DEFAULT).map_err(points_collinear)
+    construct::arc_through_points(a, b, c, &drafting()).map_err(points_collinear)
 }
 
 /// The arc from `start` counterclockwise about `center` to `end`; the radius is the distance
@@ -108,7 +104,7 @@ pub(crate) fn arc_through(a: Point2, b: Point2, c: Point2) -> Result<Arc2> {
 ///
 /// `db.cmd.no_solution` when `start` is at the center or `end` is at the same angle as `start`.
 pub(crate) fn arc_center_end(start: Point2, center: Point2, end: Point2) -> Result<Arc2> {
-    if (start - center).norm() <= linear() {
+    if (start - center).norm() <= drafting().linear {
         return Err(Error::new(codes::NO_SOLUTION));
     }
     let sweep = ccw_between(angle_of(start - center), angle_of(end - center));
@@ -125,11 +121,11 @@ pub(crate) fn arc_center_end(start: Point2, center: Point2, end: Point2) -> Resu
 /// `db.cmd.no_solution` when `start` is at the center; the arc's own errors for a zero angle or
 /// one larger than a full turn.
 pub(crate) fn arc_center_angle(start: Point2, center: Point2, angle: f64) -> Result<Arc2> {
-    construct::arc_from_start_center(start, center, angle, &Tolerance::DEFAULT).map_err(|error| {
-        match error.code() {
-            "geom.construct.coincident_points" => Error::new(codes::NO_SOLUTION),
-            _ => error,
-        }
+    construct::arc_from_start_center(start, center, angle, &drafting()).map_err(|error| match error
+        .code()
+    {
+        "geom.construct.coincident_points" => Error::new(codes::NO_SOLUTION),
+        _ => error,
     })
 }
 
@@ -139,7 +135,7 @@ fn chord_center(start: Point2, end: Point2, angle: f64) -> Result<(Point2, f64)>
     let chord = d.norm();
     let half = angle / 2.0;
     let sin = half.sin();
-    if chord <= linear() || !angle.is_finite() || sin.abs() <= 1e-12 {
+    if chord <= drafting().linear || !angle.is_finite() || sin.abs() <= 1e-12 {
         return Err(Error::new(codes::NO_SOLUTION));
     }
     let left = perp(d) / chord;
@@ -166,12 +162,12 @@ pub(crate) fn arc_start_end_angle(start: Point2, end: Point2, angle: f64) -> Res
 /// or not finite, or the chord is longer than the diameter.
 pub(crate) fn arc_start_end_radius(start: Point2, end: Point2, radius: f64) -> Result<Arc2> {
     distinct(start, end)?;
-    construct::arc_from_ends_and_radius(start, end, radius, &Tolerance::DEFAULT).map_err(|error| {
-        match error.code() {
+    construct::arc_from_ends_and_radius(start, end, radius, &drafting()).map_err(
+        |error| match error.code() {
             "geom.construct.coincident_points" => Error::new(codes::POINTS_COLLINEAR),
             _ => Error::new(codes::NO_SOLUTION),
-        }
-    })
+        },
+    )
 }
 
 /// The bulge of the arc through `a`, `b` and `c`.
@@ -233,7 +229,7 @@ pub(crate) fn bulge_direction(start: Point2, tangent: Vector2, end: Point2) -> R
     let d = end - start;
     let n = perp(t);
     let normal = n.dot(&d);
-    if normal.abs() <= linear() {
+    if normal.abs() <= drafting().linear {
         return if t.dot(&d) > 0.0 {
             Ok(0.0)
         } else {
@@ -268,7 +264,7 @@ pub(crate) fn arc_tangent_end(start: Point2, tangent: Vector2, end: Point2) -> R
     let d = end - start;
     let n = perp(t);
     let normal = n.dot(&d);
-    if normal.abs() <= linear() {
+    if normal.abs() <= drafting().linear {
         return Err(Error::new(codes::NO_SOLUTION));
     }
     let radius = d.norm_squared() / (2.0 * normal);
@@ -292,7 +288,11 @@ pub(crate) fn arc_tangent_end(start: Point2, tangent: Vector2, end: Point2) -> R
 /// center.
 pub(crate) fn arc_center_chord(start: Point2, center: Point2, chord: f64) -> Result<Arc2> {
     let radius = (start - center).norm();
-    if radius.is_nan() || radius <= linear() || chord.abs() <= linear() || !chord.is_finite() {
+    if radius.is_nan()
+        || radius <= drafting().linear
+        || chord.abs() <= drafting().linear
+        || !chord.is_finite()
+    {
         return Err(Error::new(codes::NO_SOLUTION));
     }
     // A chord at the diameter may exceed it by rounding; anything beyond that is refused.
@@ -336,7 +336,7 @@ pub(crate) fn polygon_about(
 ) -> Result<Vec<Point2>> {
     let offset = point - center;
     let distance = offset.norm();
-    if distance <= linear() {
+    if distance <= drafting().linear {
         return Err(Error::new(codes::NO_SOLUTION));
     }
     let circle = Circle2::new(center, distance)?;
@@ -374,7 +374,7 @@ pub(crate) fn ellipse_from_half_axis(
     minor: f64,
 ) -> Result<Ellipse2> {
     let major = half.norm();
-    if major <= linear() {
+    if major <= drafting().linear {
         return Err(Error::new(codes::NO_SOLUTION));
     }
     if minor <= major {
@@ -428,7 +428,7 @@ pub(crate) fn rectangle_rotated(first: Point2, angle: f64, other: Point2) -> Res
     let v = perp(u);
     let d = other - first;
     let (length, width) = (d.dot(&u), d.dot(&v));
-    if length.abs() <= linear() || width.abs() <= linear() {
+    if length.abs() <= drafting().linear || width.abs() <= drafting().linear {
         return Err(Error::new(codes::NO_SOLUTION));
     }
     let along = u * length;
@@ -493,7 +493,7 @@ fn within_extent(object: Tangent, point: Point2) -> bool {
     match object {
         Tangent::Line { origin, unit, span } => {
             let q = (point - origin).dot(&unit);
-            span.is_none_or(|len| q >= -linear() && q <= len + linear())
+            span.is_none_or(|len| q >= -drafting().linear && q <= len + drafting().linear)
         }
         Tangent::Circle { .. } => true,
     }
@@ -511,7 +511,7 @@ fn curve_of(object: Tangent) -> Result<Curve2> {
 /// (`geom.construct.degenerate`) and a radius that is not positive have no single answer and give none.
 fn tangent_solutions(a: Tangent, b: Tangent, radius: f64) -> Result<Vec<TangentCircle>> {
     let (first, second) = (curve_of(a)?, curve_of(b)?);
-    match construct::tangent_circles(&first, &second, radius, &Tolerance::DEFAULT) {
+    match construct::tangent_circles(&first, &second, radius, &drafting()) {
         Ok(solutions) => Ok(solutions),
         Err(error) if error.code() == "geom.construct.degenerate" => Ok(Vec::new()),
         Err(error) => Err(error),
@@ -522,7 +522,7 @@ fn tangent_solutions(a: Tangent, b: Tangent, radius: f64) -> Result<Vec<TangentC
 /// comes first, then the smaller x, then the smaller y. Distances within the linear tolerance are equal.
 fn tie_order(a: Point2, b: Point2, pick: Point2) -> Ordering {
     let (da, db) = ((a - pick).norm(), (b - pick).norm());
-    if (da - db).abs() > linear() {
+    if (da - db).abs() > drafting().linear {
         return da.total_cmp(&db);
     }
     a.x.total_cmp(&b.x).then(a.y.total_cmp(&b.y))
@@ -557,7 +557,7 @@ pub(crate) fn tangent_circle(
         let better = match best {
             None => true,
             Some((best_score, best_center)) => {
-                if (score - best_score).abs() <= linear() {
+                if (score - best_score).abs() <= drafting().linear {
                     tie_order(center, best_center, pick_a) == Ordering::Less
                 } else {
                     score < best_score
