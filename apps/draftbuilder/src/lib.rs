@@ -190,7 +190,11 @@ pub fn config(seed: u64) -> Result<ShellConfig> {
         work_plane: None,
         initial_view: None,
         toolbar: chrome::toolbar(),
+        command_tabs: Vec::new(),
+        quick_access: Vec::new(),
+        icons: Vec::new(),
         status: chrome::status(),
+        status_text: None,
         seed,
     })
 }

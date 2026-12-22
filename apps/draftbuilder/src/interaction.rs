@@ -199,6 +199,7 @@ impl DrawingInteraction {
                 }
             }
             DynamicEvent::Tab { .. } => Event::Tab,
+            DynamicEvent::Cancel { .. } => Event::Escape,
             DynamicEvent::Enter { .. } => Event::Submit(String::new()),
         };
         self.pending = self.run(document, event);
@@ -362,6 +363,7 @@ impl DrawingInteraction {
                 .map(|d| self.dynamic_output(d, shown)),
             selection: Some(shown.selection.clone()),
             inline_arguments: false,
+            ..InteractionOutput::default()
         }
     }
 
@@ -516,6 +518,9 @@ impl DrawingInteraction {
                 // The fields never take the keyboard: typed text goes to the command line, which
                 // accepts coordinates and distances; a click puts the cursor in a field.
                 focused: false,
+                select_all: false,
+                // Escape stays with the shell, which cancels the command through the line.
+                escape_cancels: false,
             })
             .collect();
         DynamicOutput {

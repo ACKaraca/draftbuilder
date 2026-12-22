@@ -342,13 +342,15 @@ mod tests {
         let mut ids: Vec<String> = Vec::new();
         for item in toolbar() {
             match item {
-                ToolItem::Button { label, line, .. } => {
+                ToolItem::Button { label, line, .. } | ToolItem::IconButton { label, line, .. } => {
                     let known = NAMES.iter().any(|n| n.typed == Some(line.as_str()))
                         || [history_words::UNDO, history_words::REDO].contains(&line.as_str());
                     assert!(known, "{line} is not a typed command");
                     ids.push(label);
                 }
-                ToolItem::ZoomExtents { label } => ids.push(label),
+                ToolItem::ZoomExtents { label } | ToolItem::ZoomExtentsIcon { label, .. } => {
+                    ids.push(label);
+                }
                 ToolItem::Choice { hint, .. } => ids.extend(hint),
                 ToolItem::Separator => {}
             }
