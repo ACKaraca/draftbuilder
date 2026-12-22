@@ -59,6 +59,12 @@ pub const NAMES: &[Name] = &[
         aliases: &["Z"],
     },
     Name {
+        id: "draftbuilder.view.pan",
+        area: Area::View,
+        typed: Some("PAN"),
+        aliases: &["P"],
+    },
+    Name {
         id: "draftbuilder.drawing.open",
         area: Area::Drawing,
         typed: Some("OPEN"),

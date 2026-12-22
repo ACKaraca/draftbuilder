@@ -627,6 +627,13 @@ impl Controller {
                     role: LineRole::Command,
                     text: command.clone(),
                 });
+                // A transparent run ends beside the prompt it ran in, which the foundation leaves
+                // in place: the prompt keeps its answers, its gathered picks, a locked dynamic
+                // field, a waiting modifier and a repeat loop (DB-CMD-012, DB-CMD-037, DB-CMD-038).
+                // An ordinary run retires its session first, so none waits here.
+                if self.line.active().is_some() {
+                    return;
+                }
                 self.command_ended();
                 if command == OFFSET && self.repeat.is_none() {
                     self.repeat = Some(Repeat::default());
@@ -1634,6 +1641,12 @@ impl Controller {
         }
     }
 
+    /// The pan displacement a PAN asked for, taken from the session once.
+    fn take_pan(&mut self) -> Option<[f64; 2]> {
+        let request = self.session.remove_setting(crate::view::PAN_REQUEST)?;
+        serde_json::from_value(request).ok()
+    }
+
     #[allow(
         clippy::too_many_lines,
         reason = "one assembly of everything a window shows"
@@ -1645,6 +1658,7 @@ impl Controller {
         let snapshot = document.snapshot();
         self.session.units = crate::script::session_units(&snapshot);
         let view = self.take_view();
+        let pan = self.take_pan();
         let prompt = self.prompt_out();
         // A prompt for a distance or an angle is answered by a click too, so it draws the rubber
         // line from the last point like a point prompt does.
@@ -1698,6 +1712,7 @@ impl Controller {
             history_first: self.history_dropped,
             recalled: self.recalled.take(),
             view,
+            pan,
             band,
             snap: cursor.and_then(|r| {
                 r.snap.map(|kind| SnapOut {
