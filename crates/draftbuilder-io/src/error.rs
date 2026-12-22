@@ -78,4 +78,18 @@ mod tests {
             assert!(ALL.iter().skip(n + 1).all(|r| r.code != reason.code));
         }
     }
+
+    #[test]
+    fn every_reason_has_a_message_of_its_own() {
+        for (n, reason) in ALL.iter().enumerate() {
+            assert!(
+                ALL.iter()
+                    .skip(n + 1)
+                    .all(|other| other.message_id != reason.message_id),
+                "{} and {} share a message",
+                reason.code,
+                reason.message_id
+            );
+        }
+    }
 }
