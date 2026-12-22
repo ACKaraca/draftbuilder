@@ -123,7 +123,7 @@ impl Candidates {
 }
 
 /// The entities whose owner is `space`, in no particular order.
-fn entities_of(snapshot: &Snapshot, space: ObjectId) -> Vec<ObjectId> {
+pub(crate) fn entities_of(snapshot: &Snapshot, space: ObjectId) -> Vec<ObjectId> {
     snapshot
         .referrers(space)
         .filter(|r| r.field == ReferenceField::Owner)

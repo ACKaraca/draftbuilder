@@ -82,7 +82,7 @@ const OPTION_BELOW: Message = Message {
 };
 
 /// The entities of `space` with their draw-order keys, as the foundation reads them.
-fn members(snapshot: &Snapshot, space: ObjectId) -> Vec<(ObjectId, i64)> {
+pub(crate) fn members(snapshot: &Snapshot, space: ObjectId) -> Vec<(ObjectId, i64)> {
     snapshot
         .referrers(space)
         .filter(|r| r.field == ReferenceField::Owner)
@@ -98,6 +98,24 @@ fn members(snapshot: &Snapshot, space: ObjectId) -> Vec<(ObjectId, i64)> {
             }
         })
         .collect()
+}
+
+/// Puts the entities `ids` of `space` at `place` in its draw order.
+///
+/// # Errors
+///
+/// The errors of the foundation's placement rule and of the transaction.
+pub(crate) fn place(
+    ctx: &mut Context<'_>,
+    space: ObjectId,
+    ids: &[ObjectId],
+    place: Place,
+) -> Result<()> {
+    let txn = ctx.txn()?;
+    for (id, key) in reorder(&members(txn.snapshot(), space), ids, place)? {
+        txn.modify(id, FieldPath::new("draw_order"), Some(Value::I64(key)))?;
+    }
+    Ok(())
 }
 
 fn run(ctx: &mut Context<'_>, p: DrawOrderParams) -> Result<Changed> {
@@ -124,12 +142,7 @@ fn run(ctx: &mut Context<'_>, p: DrawOrderParams) -> Result<Changed> {
         .header
         .owner
         .ok_or_else(|| Error::new(codes::PARAMS_CONFLICT).with_detail("field", "objects"))?;
-    let moved: Vec<ObjectId> = ids.clone();
-    let changes = reorder(&members(&snapshot, space), &moved, place)?;
-    let txn = ctx.txn()?;
-    for (id, key) in changes {
-        txn.modify(id, FieldPath::new("draw_order"), Some(Value::I64(key)))?;
-    }
+    self::place(ctx, space, &ids, place)?;
     ctx.set_selection(ids.clone())?;
     Ok(Changed {
         objects: ids.into_iter().map(IdParam).collect(),

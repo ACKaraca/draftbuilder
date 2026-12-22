@@ -10,9 +10,11 @@
 //!   arc moves as a whole.
 //!
 //! - a dimension: its points on geometry follow the geometry; its other points, its dimension line and
-//!   its text move when they are inside the window or the whole dimension is.
+//!   its text move when they are inside the window or the whole dimension is;
+//! - a hatch that follows its boundary changes with it; the vertices of another hatch move when they are
+//!   inside the window.
 //!
-//! Other kinds that the window crosses (circles, texts, hatches and the rest) are refused
+//! Other kinds that the window crosses (circles, texts and the rest) are refused
 //! with `db.cmd.stretch_unsupported`: which of their points move is not defined for them. The selection
 //! includes locked entities, and a locked entity that the window moves or crosses is refused with
 //! `draft.layer.locked`, so no joint is torn silently. An arc whose stretched form would turn the other way
@@ -21,10 +23,12 @@
 use arc_base::math::Point2;
 use arc_base::{Error, ObjectId, Result};
 use arc_command::{CommandSpec, Context, IdParam};
-use arc_doc::{FieldPath, Value};
+use arc_doc::{FieldPath, GeometryBytes, Value};
 use arc_draft::dimension::{DIMENSION, DefinitionPoint, points_of, resolve_definition_point};
+use arc_draft::hatch::HATCH;
 use arc_draft::types::{ARC, LINE, POLYLINE};
 use arc_draft_dxf::fields::Reader;
+use arc_geom::encoding::GeomCodec;
 use arc_geom::{Arc2, Curve2, Polyline2, Segment2};
 use schemars::JsonSchema;
 use serde::Deserialize;
@@ -33,6 +37,7 @@ use super::transform::{Changed, transform_entities, translation};
 use super::{entity_key, refuse_locked, replace_geometry};
 use crate::draw::geometry::arc_through;
 use crate::error::{Message, codes};
+use crate::hatch::boundary_objects;
 use crate::select::{candidates::Options, methods};
 
 /// Parameters of `draftbuilder.modify.stretch`.
@@ -150,6 +155,42 @@ fn stretched(key: &str, curve: &Curve2, window: [Point2; 2], d: Point2) -> Resul
     }
 }
 
+/// Stretches the hatch `id`. One that follows its boundary only keeps the point it was made around
+/// inside the area; the loops of another one change like polylines.
+fn stretch_hatch(
+    ctx: &mut Context<'_>,
+    id: ObjectId,
+    window: [Point2; 2],
+    d: Point2,
+) -> Result<()> {
+    let snapshot = ctx.txn()?.snapshot().clone();
+    let object = snapshot.get(snapshot.resolve(id)?)?;
+    let reader = Reader::new(snapshot.registry(), HATCH, &object.values);
+    if !boundary_objects(&snapshot, id)?.is_empty() {
+        if let Some(Value::Point2(pick)) = reader.get("pick")
+            && inside(window, *pick)
+        {
+            let to = Value::Point2(Point2::new(pick.x + d.x, pick.y + d.y));
+            ctx.txn()?.modify(id, FieldPath::new("pick"), Some(to))?;
+        }
+        return Ok(());
+    }
+    let Some(Value::List(loops)) = reader.get("loops") else {
+        return Ok(());
+    };
+    let mut new = Vec::with_capacity(loops.len());
+    for item in loops {
+        let Value::Geometry(bytes) = item else {
+            continue;
+        };
+        let curve = Curve2::decode(&bytes.0, ctx.limits())?;
+        let curve = stretched(POLYLINE, &curve, window, d)?.unwrap_or(curve);
+        new.push(Value::Geometry(GeometryBytes(curve.encode())));
+    }
+    ctx.txn()?
+        .modify(id, FieldPath::new("loops"), Some(Value::List(new)))
+}
+
 /// Moves the points of the dimension `id` that the window takes along; `whole` when all of it lies
 /// inside. A point associated with geometry follows that geometry by itself.
 fn stretch_dimension(
@@ -223,10 +264,15 @@ fn run(ctx: &mut Context<'_>, p: StretchParams) -> Result<Changed> {
     refuse_locked(&snapshot, &partly)?;
     let mut planned: Vec<(ObjectId, Curve2)> = Vec::new();
     let mut dimensions = Vec::new();
+    let mut hatches = Vec::new();
     let mut moving = Vec::new();
     for id in &whole {
         if entity_key(&snapshot, *id)? == DIMENSION {
             dimensions.push((*id, true));
+        } else if entity_key(&snapshot, *id)? == HATCH
+            && !boundary_objects(&snapshot, *id)?.is_empty()
+        {
+            hatches.push(*id);
         } else {
             moving.push(*id);
         }
@@ -235,6 +281,10 @@ fn run(ctx: &mut Context<'_>, p: StretchParams) -> Result<Changed> {
         let key = entity_key(&snapshot, *id)?;
         if key == DIMENSION {
             dimensions.push((*id, false));
+            continue;
+        }
+        if key == HATCH {
+            hatches.push(*id);
             continue;
         }
         let curve = super::required_curve(&snapshot, *id)?;
@@ -251,6 +301,9 @@ fn run(ctx: &mut Context<'_>, p: StretchParams) -> Result<Changed> {
     let d = Point2::new(displacement[0], displacement[1]);
     for (id, whole) in dimensions {
         stretch_dimension(ctx, id, whole, window, d)?;
+    }
+    for id in hatches {
+        stretch_hatch(ctx, id, window, d)?;
     }
     transform_entities(ctx, &moving, translation(displacement[0], displacement[1]))?;
     for (id, curve) in &planned {

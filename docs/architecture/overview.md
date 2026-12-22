@@ -342,7 +342,7 @@ family under `modify/` (`transform`, `erase`, `array`, `explode`, `stretch`, `tr
 `breaking`, `join`, `lengthen`, `reverse`, `pedit`, `change`, `flatten`, `order`, `overkill`). Each command has a typed form and a prompt machine that ends in the same
 invocation, so one invocation is one undo step. The product's own writes apply the foundation's rules:
 entities on a locked layer are refused with `draft.layer.locked`, and a copy of an entity that refers to
-another entity (a hatch boundary, a path array) is refused with `db.cmd.copy_associated`.
+another entity (a path array) is refused with `db.cmd.copy_associated`; dimensions and hatches are copied.
 Transforms go through the foundation's entity transform (`arc_draft::apply_entity_transform`), so the
 foundation's refusals (associated objects, text mirror, kinds that cannot take a transform) pass through
 with their own codes. Geometry changes use `arc-geom` (`trim`, `extend`, `split_at_parameters`, `offset`,
@@ -355,7 +355,7 @@ with their own codes. Geometry changes use `arc-geom` (`trim`, `extend`, `split_
 | Rotate | `draftbuilder.modify.rotate` (`ROTATE`, `RO`) | An angle or a reference pair; the copy option. The prompt form takes the reference angles as typed angles or as picked points (the direction from the base to the point); a picked point at the base is refused | Picked reference points in the typed form (it takes numbers) |
 | Scale | `draftbuilder.modify.scale` (`SCALE`, `SC`) | A factor or a reference length; the copy option. The prompt form takes the reference length as a typed length or the distance between two picked points, and the new length as a typed length or the distance from the base to a picked point | Picked reference points in the typed form (it takes numbers) |
 | Mirror | `draftbuilder.modify.mirror` (`MIRROR`, `MI`) | Across two points, keeping or erasing the source | The text reading-direction setting (text is refused by the foundation) |
-| Stretch | `draftbuilder.modify.stretch` (`STRETCH`, `S`) | Entities inside the window move as a whole; lines, polylines and arcs that the window crosses change at the points inside it (an arc through its moved end, its other end and its midpoint). A dimension follows the geometry it refers to; its free points, its line and its text move when they are inside the window. Locked entities that the window moves or crosses are refused with `draft.layer.locked`. A stretched arc that would turn the other way is refused (`db.cmd.stretch_unsupported`, reason `direction`). Finite inputs only | Splines, hatches, block references; circles and other crossed kinds are refused (`db.cmd.stretch_unsupported`) |
+| Stretch | `draftbuilder.modify.stretch` (`STRETCH`, `S`) | Entities inside the window move as a whole; lines, polylines and arcs that the window crosses change at the points inside it (an arc through its moved end, its other end and its midpoint). A dimension follows the geometry it refers to; its free points, its line and its text move when they are inside the window. A hatch follows its boundary; the vertices of a hatch without one move when they are inside the window. Locked entities that the window moves or crosses are refused with `draft.layer.locked`. A stretched arc that would turn the other way is refused (`db.cmd.stretch_unsupported`, reason `direction`). Finite inputs only | Splines, block references; circles and other crossed kinds are refused (`db.cmd.stretch_unsupported`) |
 | Align | `draftbuilder.modify.align` (`ALIGN`, `AL`) | One, two or three pairs, a similarity (scale option); three pairs must agree | Three-dimensional alignment |
 | Reference input | Reference input of rotate and scale | Typed reference values (angles, lengths); picked points as reference values in the prompt forms of rotate and scale | Picked points in the typed forms, which take numbers |
 | Drag-and-drop editing | Drag-and-drop editing | Not built | Pointer gestures |
@@ -391,8 +391,9 @@ A copy keeps the stored values of its source: its layer, its appearance and the 
 reference keeps its block definition and its attribute values (the attributes are values of the reference,
 not separate entities), so the copy inserts the same definition. A dimension copied with its geometry refers
 to the copied geometry. A dimension that is copied, moved, rotated or scaled without an entity it refers to
-lets go of it: the point stays where it was taken and no longer follows. Another kind that refers to an
-entity (a hatch with a boundary, a path array) is refused with `db.cmd.copy_associated`, because the copy
+lets go of it: the point stays where it was taken and no longer follows. A hatch follows the same
+rule: with all of its boundary it refers to the copies, without it keeps the shape it has and follows
+nothing. Another kind that refers to an entity (a path array) is refused with `db.cmd.copy_associated`, because the copy
 would keep pointing at the source's entities.
 
 Replace or create, per command. The rule for the pieces of a changed geometry: the first piece of the
@@ -469,6 +470,26 @@ Limits: a dimension cannot be mirrored or put in an array; a line that a dimensi
 together with the dimension.
 
 Tests: `crates/draftbuilder-commands/tests/dimension.rs`.
+
+### Hatch commands (Phase-1 rows of DB-HATCH)
+
+The hatch commands are the `draftbuilder.hatch.*` family in `draftbuilder-commands`, one module per command
+under `hatch/`. The entity, the tracing of areas, the patterns and their drawing are the foundation's. A
+hatch refers only to the entities that bound its area, so other entities change and are erased without it.
+When these entities are closed by themselves the hatch follows them anywhere; when they only enclose the area
+together, it also keeps the picked point and fills the area around that point.
+
+| Capability ([rows of 10-hatch-fill](../product/capabilities/10-hatch-fill.md)) | Command (typed name) | Built | Not built |
+|---|---|---|---|
+| Hatch | `draftbuilder.hatch.create` (`HATCH`, `H`, `BH`) | The areas around points, each a hatch of its own, or the areas inside closed objects as one hatch; bounded by visible lines, arcs, circles, ellipses and polylines of the model space. A solid fill, a pattern by name (of the drawing, then of the built-in library), or parallel or crossed lines at a distance; scale, angle, origin; every second nested area, the outermost one, or everything; with or without association; behind or in front of the boundary, or at the back or front of the draw order. The prompt form offers the pattern, scale and angle used last | Gap tolerance; splines and block content as boundaries; text as islands; gradients; background color; a live preview |
+| Edit hatch | `draftbuilder.hatch.edit` (`HATCHEDIT`, `HE`) | The fill, scale, angle, origin and nested areas of any number of hatches; freeing them from their boundary with the shape they have | Adding and removing boundaries; making a boundary again; matching the properties of a hatch; a panel |
+| Pattern files | `draftbuilder.hatch.load_patterns` (`HATCHLOAD`) | The patterns of a PAT file up to 4 MiB. A name the drawing has already is kept as it is and listed in `kept`; a line that is not in the format refuses the file with `db.cmd.pattern_file_invalid` and its number (`line`) | Pattern management; the text is read as UTF-8, so accents of files in a code page are replaced |
+
+Limits: a hatch with a pattern cannot be mirrored; an entity that a hatch refers to is erased only together
+with the hatch; while the boundary of a hatch encloses nothing, the hatch is not drawn, and a save writes the
+loops it was made with.
+
+Tests: `crates/draftbuilder-commands/tests/hatch.rs`.
 
 ### Settings, precision and inquiry
 

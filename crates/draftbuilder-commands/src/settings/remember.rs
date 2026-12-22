@@ -34,6 +34,11 @@ pub const TEXT_HEIGHT: &str = "draftbuilder.remembered.text_height";
 /// The remembered rotation of a single-line text (radians).
 pub const TEXT_ROTATION: &str = "draftbuilder.remembered.text_rotation";
 
+/// The remembered scale of a hatch pattern.
+pub const HATCH_SCALE: &str = "draftbuilder.remembered.hatch_scale";
+/// The remembered angle of a hatch pattern (radians).
+pub const HATCH_ANGLE: &str = "draftbuilder.remembered.hatch_angle";
+
 /// Whether `value` lies within `min` and `max`, each bound taken when given.
 fn within(value: f64, min: Option<f64>, max: Option<f64>) -> bool {
     min.is_none_or(|m| value >= m) && max.is_none_or(|m| value <= m)

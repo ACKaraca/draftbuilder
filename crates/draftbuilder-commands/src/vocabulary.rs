@@ -25,6 +25,8 @@ pub enum Area {
     Text,
     /// Dimensions and dimension styles.
     Dimension,
+    /// Hatches and hatch patterns.
+    Hatch,
     /// Changing entities.
     Modify,
     /// Selecting entities.
@@ -397,6 +399,24 @@ pub const NAMES: &[Name] = &[
         area: Area::Dimension,
         typed: Some("DIMSTYLE"),
         aliases: &["DST", "D"],
+    },
+    Name {
+        id: "draftbuilder.hatch.create",
+        area: Area::Hatch,
+        typed: Some("HATCH"),
+        aliases: &["H", "BH"],
+    },
+    Name {
+        id: "draftbuilder.hatch.edit",
+        area: Area::Hatch,
+        typed: Some("HATCHEDIT"),
+        aliases: &["HE"],
+    },
+    Name {
+        id: "draftbuilder.hatch.load_patterns",
+        area: Area::Hatch,
+        typed: Some("HATCHLOAD"),
+        aliases: &[],
     },
     Name {
         id: "draftbuilder.draw.divide",
