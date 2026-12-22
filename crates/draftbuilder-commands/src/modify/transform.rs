@@ -9,18 +9,22 @@
 //! is `b − R b`; a scale by `f` about `b` is `x ↦ f(x − b) + b`; a mirror across the line through
 //! `p` with unit direction `u` is `x ↦ M(x − p) + p` with `M v = 2(v·u)u − v`.
 
+use std::collections::BTreeSet;
+
 use arc_base::math::Point2;
 use arc_base::{Dimension, Error, ObjectId, Result};
 use arc_command::{
     Accept, CommandSpec, Context, IdParam, KeywordOption, Prompt, PromptState, Step,
 };
+use arc_draft::dimension::DIMENSION;
 use arc_draft::{EntityTransformParams, TransformParam, apply_entity_transform};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::{
-    angle_answer, copy_entities, distance_answer, entities, entity_selection, erase_entities,
-    keyword_answer, number_answer, point, point_answer, refuse_locked, selection_answer,
+    angle_answer, copy_entities, distance_answer, entities, entity_key, entity_selection,
+    erase_entities, keyword_answer, number_answer, point, point_answer, refer_points,
+    refuse_locked, selection_answer,
 };
 use crate::draw::create::{done, drawing_point, machine};
 use crate::error::{Message, codes};
@@ -41,7 +45,8 @@ fn changed(ids: Vec<ObjectId>) -> Changed {
     }
 }
 
-/// Applies `transform` to the entities `ids` in the drawing (through the foundation).
+/// Applies `transform` to the entities `ids` in the drawing (through the foundation). A dimension
+/// whose geometry is not among them is freed from it.
 ///
 /// # Errors
 ///
@@ -54,6 +59,15 @@ pub(crate) fn transform_entities(
 ) -> Result<()> {
     if ids.is_empty() {
         return Ok(());
+    }
+    let selected: BTreeSet<ObjectId> = ids.iter().copied().collect();
+    for id in ids {
+        let snapshot = ctx.txn()?.snapshot();
+        if entity_key(snapshot, *id)? == DIMENSION {
+            refer_points(ctx, *id, *id, |object| {
+                Some(object).filter(|o| selected.contains(o))
+            })?;
+        }
     }
     apply_entity_transform(
         ctx,

@@ -19,6 +19,7 @@ use arc_gpu::extract;
 use arc_ui::{Axis, Binding, Dock, DockLayout};
 
 pub mod chrome;
+mod display;
 pub mod interaction;
 mod preview;
 
@@ -130,6 +131,7 @@ pub fn product(clock: Arc<dyn Clock>, owner: LockOwner) -> Result<Product> {
             })
         }),
     })?;
+    builder.extraction_dependents(display::dependents);
     builder.build(clock, owner)
 }
 

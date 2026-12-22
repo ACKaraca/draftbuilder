@@ -9,7 +9,10 @@
 //!   other end and the midpoint of the original arc; both ends inside move with the displacement, and the
 //!   arc moves as a whole.
 //!
-//! Other kinds that the window crosses (circles, texts, dimensions, hatches and the rest) are refused
+//! - a dimension: its points on geometry follow the geometry; its other points, its dimension line and
+//!   its text move when they are inside the window or the whole dimension is.
+//!
+//! Other kinds that the window crosses (circles, texts, hatches and the rest) are refused
 //! with `db.cmd.stretch_unsupported`: which of their points move is not defined for them. The selection
 //! includes locked entities, and a locked entity that the window moves or crosses is refused with
 //! `draft.layer.locked`, so no joint is torn silently. An arc whose stretched form would turn the other way
@@ -18,7 +21,10 @@
 use arc_base::math::Point2;
 use arc_base::{Error, ObjectId, Result};
 use arc_command::{CommandSpec, Context, IdParam};
+use arc_doc::{FieldPath, Value};
+use arc_draft::dimension::{DIMENSION, DefinitionPoint, points_of, resolve_definition_point};
 use arc_draft::types::{ARC, LINE, POLYLINE};
+use arc_draft_dxf::fields::Reader;
 use arc_geom::{Arc2, Curve2, Polyline2, Segment2};
 use schemars::JsonSchema;
 use serde::Deserialize;
@@ -144,6 +150,48 @@ fn stretched(key: &str, curve: &Curve2, window: [Point2; 2], d: Point2) -> Resul
     }
 }
 
+/// Moves the points of the dimension `id` that the window takes along; `whole` when all of it lies
+/// inside. A point associated with geometry follows that geometry by itself.
+fn stretch_dimension(
+    ctx: &mut Context<'_>,
+    id: ObjectId,
+    whole: bool,
+    window: [Point2; 2],
+    d: Point2,
+) -> Result<()> {
+    let txn = ctx.txn()?;
+    let snapshot = txn.snapshot();
+    let object = snapshot.get(snapshot.resolve(id)?)?;
+    let moved = |p: Point2| (whole || inside(window, p)).then(|| Point2::new(p.x + d.x, p.y + d.y));
+    let mut changes = Vec::new();
+    let mut points = points_of(&object.values);
+    let mut changed = false;
+    for p in &mut points {
+        if resolve_definition_point(snapshot, p)?.is_none()
+            && let Some(to) = moved(p.position)
+        {
+            p.position = to;
+            changed = true;
+        }
+    }
+    if changed {
+        let points = points.iter().map(DefinitionPoint::to_value).collect();
+        changes.push(("points", Value::List(points)));
+    }
+    let reader = Reader::new(snapshot.registry(), DIMENSION, &object.values);
+    for name in ["line_position", "text_position"] {
+        if let Some(Value::Point2(p)) = reader.get(name)
+            && let Some(to) = moved(*p)
+        {
+            changes.push((name, Value::Point2(to)));
+        }
+    }
+    for (name, value) in changes {
+        txn.modify(id, FieldPath::new(name), Some(value))?;
+    }
+    Ok(())
+}
+
 fn run(ctx: &mut Context<'_>, p: StretchParams) -> Result<Changed> {
     let displacement = match (p.displacement, p.base, p.to) {
         (Some(d), None, None) => d,
@@ -174,8 +222,21 @@ fn run(ctx: &mut Context<'_>, p: StretchParams) -> Result<Changed> {
     refuse_locked(&snapshot, &whole)?;
     refuse_locked(&snapshot, &partly)?;
     let mut planned: Vec<(ObjectId, Curve2)> = Vec::new();
+    let mut dimensions = Vec::new();
+    let mut moving = Vec::new();
+    for id in &whole {
+        if entity_key(&snapshot, *id)? == DIMENSION {
+            dimensions.push((*id, true));
+        } else {
+            moving.push(*id);
+        }
+    }
     for id in &partly {
         let key = entity_key(&snapshot, *id)?;
+        if key == DIMENSION {
+            dimensions.push((*id, false));
+            continue;
+        }
         let curve = super::required_curve(&snapshot, *id)?;
         if let Some(new) = stretched(
             &key,
@@ -186,7 +247,12 @@ fn run(ctx: &mut Context<'_>, p: StretchParams) -> Result<Changed> {
             planned.push((*id, new));
         }
     }
-    transform_entities(ctx, &whole, translation(displacement[0], displacement[1]))?;
+    // The dimensions go first: their points are read before the geometry changes.
+    let d = Point2::new(displacement[0], displacement[1]);
+    for (id, whole) in dimensions {
+        stretch_dimension(ctx, id, whole, window, d)?;
+    }
+    transform_entities(ctx, &moving, translation(displacement[0], displacement[1]))?;
     for (id, curve) in &planned {
         replace_geometry(ctx, *id, curve)?;
     }
