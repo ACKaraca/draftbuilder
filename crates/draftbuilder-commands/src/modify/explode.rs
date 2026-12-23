@@ -29,8 +29,8 @@ use arc_draft::TransformParam;
 
 use super::transform::transform_entities;
 use super::{
-    entities, entity_key, entity_selection, erase_entities, refuse_associated_copy, refuse_locked,
-    selection_answer,
+    entities, entity_key, entity_selection, erase_entities, follows, refer, refuse_associated_copy,
+    refuse_locked, selection_answer,
 };
 use crate::draw::create::{Creator, accept_all, done, machine};
 use crate::error::{Message, codes};
@@ -122,6 +122,9 @@ fn unsupported(key: &str, reason: &str) -> Error {
 /// A component to create: its type key and its stored values.
 type Component = (&'static str, Vec<Option<Value>>);
 
+/// A component of a block reference with the entity of the definition it comes from.
+type Member = (ObjectId, Component);
+
 /// The components of a polyline: one line or arc per segment, with the polyline's values.
 fn polyline_components(
     snapshot: &Snapshot,
@@ -201,7 +204,7 @@ fn placement(snapshot: &Snapshot, insert: &[Option<Value>], key: &str) -> Result
 /// The components of a block reference: the entities of its definition, with the reference's layer
 /// and appearance where the definition leaves them to the reference. Returns each with the key and
 /// the values, and the transform that places them.
-fn block_components(snapshot: &Snapshot, id: ObjectId) -> Result<(Vec<Component>, TransformParam)> {
+fn block_components(snapshot: &Snapshot, id: ObjectId) -> Result<(Vec<Member>, TransformParam)> {
     let key = entity_key(snapshot, id)?;
     let object = snapshot.get(snapshot.resolve(id)?)?;
     let insert = &object.values;
@@ -224,7 +227,9 @@ fn block_components(snapshot: &Snapshot, id: ObjectId) -> Result<(Vec<Component>
             if member.header.owner != Some(block) {
                 continue;
             }
-            refuse_associated_copy(snapshot, member.id)?;
+            if !follows(member_key) {
+                refuse_associated_copy(snapshot, member.id)?;
+            }
             let mut values = member.values.clone();
             // A layer-0 component takes the layer of the reference.
             if layer_name(snapshot, &member.values).as_deref() == Some("0")
@@ -245,9 +250,13 @@ fn block_components(snapshot: &Snapshot, id: ObjectId) -> Result<(Vec<Component>
                     }
                 }
             }
-            out.push((*member_key, values));
+            out.push((member.id, (*member_key, values)));
         }
     }
+    out.sort_by_key(|(_, (_, values))| match values.get(entity::DRAW_ORDER) {
+        Some(Some(Value::I64(order))) => *order,
+        _ => 0,
+    });
     Ok((out, placement))
 }
 
@@ -285,8 +294,17 @@ fn run(ctx: &mut Context<'_>, p: ExplodeParams) -> Result<Exploded> {
             BLOCK_REF => {
                 let (members, placement) = block_components(&snapshot, *id)?;
                 let mut created = Vec::with_capacity(members.len());
-                for (member_key, values) in members {
-                    created.push(creator.add_values(ctx, member_key, owner, values)?);
+                let mut made = std::collections::BTreeMap::new();
+                for (member, (member_key, values)) in members {
+                    let new = creator.add_values(ctx, member_key, owner, values)?;
+                    created.push(new);
+                    made.insert(member, (new, follows(member_key)));
+                }
+                // A dimension or a hatch refers to the new entities as it did to the members.
+                for (member, (new, follower)) in &made {
+                    if *follower {
+                        refer(ctx, *member, *new, |e| made.get(&e).map(|(id, _)| *id))?;
+                    }
                 }
                 transform_entities(ctx, &created, placement)?;
                 out.extend(created);

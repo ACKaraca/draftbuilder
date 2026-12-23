@@ -74,6 +74,18 @@ pub mod codes {
         category: Category::NotFound,
         message_id: "db-cmd-text-style-unknown",
     };
+    /// A block has the name given and the command was not told to redefine it (detail `name`).
+    pub const BLOCK_EXISTS: ErrorCode = ErrorCode {
+        code: "db.cmd.block_exists",
+        category: Category::Conflict,
+        message_id: "db-cmd-block-exists",
+    };
+    /// No block has the name given (detail `name`).
+    pub const BLOCK_UNKNOWN: ErrorCode = ErrorCode {
+        code: "db.cmd.block_unknown",
+        category: Category::InvalidInput,
+        message_id: "db-cmd-block-unknown",
+    };
     /// A pattern file does not follow the format (detail `line`).
     pub const PATTERN_FILE_INVALID: ErrorCode = ErrorCode {
         code: "db.cmd.pattern_file_invalid",
@@ -340,6 +352,8 @@ pub mod codes {
         TEXT_STYLE_UNKNOWN,
         DIMENSION_STYLE_UNKNOWN,
         PATTERN_FILE_INVALID,
+        BLOCK_EXISTS,
+        BLOCK_UNKNOWN,
         LINETYPE_UNKNOWN,
         NAME_INVALID,
         VALUE_INVALID,

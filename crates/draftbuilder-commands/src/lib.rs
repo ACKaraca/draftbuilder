@@ -25,6 +25,7 @@
 //! No function in this crate panics.
 
 pub mod audit;
+pub mod block;
 pub mod dimension;
 pub mod draw;
 pub mod error;
@@ -97,6 +98,7 @@ pub fn registry() -> Result<Registry> {
     text::register(&mut registry)?;
     dimension::register(&mut registry)?;
     hatch::register(&mut registry)?;
+    block::register(&mut registry)?;
     precision::register(&mut registry)?;
     view::register(&mut registry)?;
     vocabulary::register_names(&mut registry, vocabulary::Area::Drawing)?;
