@@ -26,6 +26,7 @@ arc-gpu = { git = "https://github.com/ACKaraca/arc-core", rev = "5bc1cc773bb766b
 arc-ui = { git = "https://github.com/ACKaraca/arc-core", rev = "5bc1cc773bb766b109b149d2a251167784917595" }
 arc-io-dxf = { git = "https://github.com/ACKaraca/arc-core", rev = "5bc1cc773bb766b109b149d2a251167784917595" }
 arc-io-dwg = { git = "https://github.com/ACKaraca/arc-core", rev = "5bc1cc773bb766b109b149d2a251167784917595" }
+arc-io-pdf = { git = "https://github.com/ACKaraca/arc-core", rev = "5bc1cc773bb766b109b149d2a251167784917595" }
 
 # Image decoding in tests and PNG output only; every other format stays off (as in arc-core).
 image = { version = "0.25.10", default-features = false, features = ["png"] }

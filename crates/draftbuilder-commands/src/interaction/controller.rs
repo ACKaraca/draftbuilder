@@ -317,7 +317,8 @@ impl Controller {
     /// automation and CLI root rules are not touched; they never go through here.
     fn grant_typed_paths(&mut self, text: &str) {
         let mut changed = false;
-        for token in text.split_whitespace() {
+        // The whole line too: the answer to a path prompt may hold spaces.
+        for token in std::iter::once(text.trim()).chain(text.split_whitespace()) {
             let path = std::path::Path::new(token.trim_matches(['"', '\'']));
             let looks_like_path =
                 path.extension().is_some() || token.contains('/') || token.contains('\\');

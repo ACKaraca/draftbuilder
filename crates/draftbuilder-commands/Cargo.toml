@@ -17,6 +17,7 @@ arc-draft = { workspace = true }
 arc-draft-dxf = { workspace = true }
 arc-io-dwg = { workspace = true }
 arc-io-dxf = { workspace = true }
+arc-io-pdf = { workspace = true }
 draftbuilder-io = { path = "../draftbuilder-io" }
 draftbuilder-model = { path = "../draftbuilder-model" }
 schemars = { workspace = true }

@@ -508,6 +508,18 @@ loops it was made with.
 
 Tests: `crates/draftbuilder-commands/tests/hatch.rs`.
 
+### Plotting (Phase-1 rows of DB-PLOT)
+
+`draftbuilder.plot.file` in `draftbuilder-commands` (`plot`) writes one page. The page and the writers are
+the foundation's (`arc-draft`, `arc-io-pdf`). The command changes nothing in the document and makes no undo
+step; the file replaces an older one only when it is complete.
+
+| Capability ([rows of 14-layouts-plotting](../product/capabilities/14-layouts-plotting.md)) | Command (typed name) | Built | Not built |
+|---|---|---|---|
+| Plot, PDF output, SVG output | `draftbuilder.plot.file` (`PLOT`, `PRINT`) | The model space on one page of a `.pdf` or `.svg` file: everything drawn or the part between two corners, on A4 to A0 across or upright, at 1:N or fitted to the page, centered inside 10 mm margins. Lineweights and plottable layers hold, and white objects plot black. `cropped` tells that the area at the scale does not fit the page. The prompt form asks for every setting | Layouts, viewports and page setups; plot style tables; other paper sizes and margins; raster output; preview; plotting in the background; text that can be searched, layers and bookmarks in the PDF |
+
+Tests: `crates/draftbuilder-commands/tests/plot.rs`.
+
 ### Settings, precision and inquiry
 
 The settings table (`draftbuilder-commands`, `settings`) lists each setting with its product name,

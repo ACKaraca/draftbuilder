@@ -36,6 +36,12 @@ pub mod codes {
         category: Category::Unsupported,
         message_id: "db-cmd-format-unsupported",
     };
+    /// The name of a plot file has an extension that is neither `.pdf` nor `.svg`.
+    pub const PLOT_FORMAT_UNKNOWN: ErrorCode = ErrorCode {
+        code: "db.cmd.plot_format_unknown",
+        category: Category::InvalidInput,
+        message_id: "db-cmd-plot-format-unknown",
+    };
     /// The save target exists and is not a regular file (a directory, a link or a device).
     pub const TARGET_NOT_FILE: ErrorCode = ErrorCode {
         code: "db.cmd.target_not_file",
@@ -345,6 +351,7 @@ pub mod codes {
         FORMAT_UNKNOWN,
         FORMAT_MISMATCH,
         FORMAT_UNSUPPORTED,
+        PLOT_FORMAT_UNKNOWN,
         TARGET_NOT_FILE,
         SELECTION_INVALID,
         LIMIT_EXCEEDED,
