@@ -83,6 +83,10 @@ fn the_product_opens_a_dxf_drawing_and_draws_every_entity() {
         localizer.format("app-command-undo", &[]).text,
         "app-command-undo"
     );
+    // The prompts of the commands follow the language too.
+    let turkish = draftbuilder::localizer(&["tr-TR".to_owned()]).unwrap();
+    let prompt = turkish.format("db-cmd-plot-paper", &[]).text;
+    assert_eq!(prompt, "Kağıt boyutunu seçin:");
     draftbuilder::config(1).unwrap();
     let _ = std::fs::remove_dir_all(&dir);
 }
