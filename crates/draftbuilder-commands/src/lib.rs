@@ -33,6 +33,7 @@ pub mod fold;
 pub mod hatch;
 pub mod interaction;
 pub mod layer;
+pub mod layout;
 pub mod modify;
 pub mod names;
 pub mod new_drawing;
