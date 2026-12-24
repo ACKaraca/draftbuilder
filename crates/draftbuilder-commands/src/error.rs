@@ -92,6 +92,18 @@ pub mod codes {
         category: Category::InvalidInput,
         message_id: "db-cmd-block-unknown",
     };
+    /// No layout has the name given (detail `name`).
+    pub const LAYOUT_UNKNOWN: ErrorCode = ErrorCode {
+        code: "db.cmd.layout_unknown",
+        category: Category::InvalidInput,
+        message_id: "db-cmd-layout-unknown",
+    };
+    /// The model space draws nothing, so there is nothing to fit.
+    pub const NOTHING_DRAWN: ErrorCode = ErrorCode {
+        code: "db.cmd.nothing_drawn",
+        category: Category::InvalidInput,
+        message_id: "db-cmd-nothing-drawn",
+    };
     /// A pattern file does not follow the format (detail `line`).
     pub const PATTERN_FILE_INVALID: ErrorCode = ErrorCode {
         code: "db.cmd.pattern_file_invalid",
@@ -361,6 +373,8 @@ pub mod codes {
         PATTERN_FILE_INVALID,
         BLOCK_EXISTS,
         BLOCK_UNKNOWN,
+        LAYOUT_UNKNOWN,
+        NOTHING_DRAWN,
         LINETYPE_UNKNOWN,
         NAME_INVALID,
         VALUE_INVALID,

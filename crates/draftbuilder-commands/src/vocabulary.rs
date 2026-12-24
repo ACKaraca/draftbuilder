@@ -441,6 +441,18 @@ pub const NAMES: &[Name] = &[
         aliases: &["PRINT"],
     },
     Name {
+        id: "draftbuilder.layout.edit",
+        area: Area::Plot,
+        typed: Some("LAYOUT"),
+        aliases: &["LO"],
+    },
+    Name {
+        id: "draftbuilder.viewport.create",
+        area: Area::Plot,
+        typed: Some("MVIEW"),
+        aliases: &["MV"],
+    },
+    Name {
         id: "draftbuilder.draw.divide",
         area: Area::Draw,
         typed: Some("DIVIDE"),
