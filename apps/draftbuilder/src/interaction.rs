@@ -339,6 +339,8 @@ impl DrawingInteraction {
                                 id: o.id.clone(),
                                 label: o.label.clone(),
                                 shortcut: o.shortcut,
+                                tooltip: None,
+                                selected: false,
                             })
                             .collect()
                     })
@@ -519,6 +521,9 @@ impl DrawingInteraction {
                 // accepts coordinates and distances; a click puts the cursor in a field.
                 focused: false,
                 select_all: false,
+                unit: String::new(),
+                note: String::new(),
+                warning: false,
                 // Escape stays with the shell, which cancels the command through the line.
                 escape_cancels: false,
             })
