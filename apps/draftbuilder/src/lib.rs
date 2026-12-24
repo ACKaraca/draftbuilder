@@ -211,7 +211,7 @@ pub fn os_locales() -> Vec<String> {
 }
 
 /// The message catalogs the application formats with, for the requested languages: the shell's
-/// ([`arc_app::locale::shell_catalogs`]) with the application's and the crates' English
+/// ([`arc_app::locale::shell_catalogs`]) with the application's and the crates'
 /// messages appended.
 ///
 /// # Errors
@@ -225,10 +225,13 @@ pub fn localizer(requested: &[String]) -> Result<arc_app::locale::Localizer> {
     ]
     .concat();
     catalogs.append("en-US", &english)?;
-    catalogs.append(
-        "tr-TR",
+    let turkish = [
         include_str!("../../../locales/tr-TR/draftbuilder.ftl"),
-    )?;
+        include_str!("../../../locales/tr-TR/draftbuilder-commands.ftl"),
+        include_str!("../../../locales/tr-TR/draftbuilder-io.ftl"),
+    ]
+    .concat();
+    catalogs.append("tr-TR", &turkish)?;
     arc_app::locale::Localizer::new(catalogs, requested)
 }
 
