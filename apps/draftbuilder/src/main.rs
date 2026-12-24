@@ -139,10 +139,12 @@ fn start() -> Result<(), String> {
         recent,
     };
     let mut app = Application::new(product, config);
+    let mut problems = Vec::new();
     for file in std::env::args_os().skip(1).map(PathBuf::from) {
         // A file that cannot be opened is reported and the application still starts.
         if let Err(e) = app.open(&file) {
             report(&e, &localizer);
+            problems.push(e);
         }
     }
     if app.tabs().is_empty() {
@@ -162,6 +164,7 @@ fn start() -> Result<(), String> {
             recent: recent_path,
         }),
         os_locales,
+        problems,
         log_dir: Some(dir.join("logs")),
         instance: None,
         automation_dir: None,
