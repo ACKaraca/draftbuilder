@@ -28,6 +28,7 @@ third_party = [
   "arc-gpu",
   "arc-io-dwg",
   "arc-io-dxf",
+  "arc-io-pdf",
   "arc-ui",
   "image",
   "schemars",

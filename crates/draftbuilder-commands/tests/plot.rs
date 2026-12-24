@@ -1,0 +1,167 @@
+//! The plot command: the page, the scale on paper, the area, both formats, the typed form, and what it
+//! refuses. A plot changes nothing in the document.
+
+#![allow(clippy::unwrap_used, clippy::panic, reason = "test code")]
+
+mod common;
+
+use std::collections::BTreeMap;
+
+use arc_command::{CommandLine, Submitted, Target};
+use common::Env;
+use serde_json::{Value, json};
+
+const PLOT: &str = "draftbuilder.plot.file";
+
+/// A drawing in meters with a wall of 20 m by 10 m.
+fn drawing() -> Env {
+    let mut env = Env::new();
+    env.run("draftbuilder.drawing.new", json!({"unit": "meter"}));
+    env.session.units = vec![*arc_base::Unit::by_name("meter").unwrap()];
+    let corners = [
+        [0.0, 0.0],
+        [20.0, 0.0],
+        [20.0, 10.0],
+        [0.0, 10.0],
+        [0.0, 0.0],
+    ];
+    env.run("draftbuilder.draw.line", json!({"points": corners}));
+    env
+}
+
+fn plot(env: &mut Env, name: &str, mut params: Value) -> (Value, String) {
+    params["path"] = json!(env.path(name));
+    let result = env.run(PLOT, params);
+    let bytes = std::fs::read(env.path(name)).unwrap();
+    (result, String::from_utf8_lossy(&bytes).into_owned())
+}
+
+/// The bounding box of the absolute `M x y` and `L x y` points of the paths of an SVG.
+fn drawn_size(svg: &str) -> [f64; 2] {
+    let (mut low, mut high) = ([f64::MAX; 2], [f64::MIN; 2]);
+    for path in svg.split(" d=\"").skip(1) {
+        let data = path.split('"').next().unwrap();
+        let numbers: Vec<f64> = data
+            .split(|c: char| c.is_ascii_alphabetic() || c == ' ' || c == ',')
+            .filter_map(|n| n.parse().ok())
+            .collect();
+        for point in numbers.chunks_exact(2) {
+            for axis in 0..2 {
+                low[axis] = low[axis].min(point[axis]);
+                high[axis] = high[axis].max(point[axis]);
+            }
+        }
+    }
+    [high[0] - low[0], high[1] - low[1]]
+}
+
+fn is_size(svg: &str, expected: [f64; 2]) {
+    let size = drawn_size(svg);
+    let near = size.iter().zip(expected).all(|(a, b)| (a - b).abs() < 1e-3);
+    assert!(near, "{size:?} {expected:?}\n{svg}");
+}
+
+#[test]
+fn a_plot_has_the_scale_on_paper_and_changes_nothing() {
+    let mut env = drawing();
+    let before = env.document.snapshot().revision();
+    // 20 m by 10 m at 1:100 is 200 mm by 100 mm.
+    let (result, svg) = plot(&mut env, "plan.svg", json!({"scale": 100.0}));
+    assert_eq!(result["page"], json!([297.0, 210.0]));
+    assert_eq!(result["cropped"], json!(false));
+    is_size(&svg, [200.0, 100.0]);
+    // Fitted: the 277 mm between the margins of an A4 page across.
+    let (_, svg) = plot(&mut env, "fit.svg", json!({}));
+    is_size(&svg, [277.0, 138.5]);
+    let (result, pdf) = plot(
+        &mut env,
+        "plan.pdf",
+        json!({"paper": "a3", "orientation": "portrait"}),
+    );
+    assert_eq!(result["page"], json!([297.0, 420.0]));
+    assert!(pdf.starts_with("%PDF-"));
+    assert_eq!(env.document.snapshot().revision(), before);
+}
+
+#[test]
+fn an_area_larger_than_the_page_is_reported_and_a_window_plots_its_part() {
+    let mut env = drawing();
+    let (result, _) = plot(&mut env, "large.svg", json!({"scale": 10.0}));
+    assert_eq!(result["cropped"], json!(true));
+    // The corners come in any order; the window holds the lower left quarter.
+    let window = json!([[10.0, 5.0], [-1.0, -1.0]]);
+    let (result, svg) = plot(
+        &mut env,
+        "part.svg",
+        json!({"scale": 100.0, "window": window}),
+    );
+    assert_eq!(result["cropped"], json!(false));
+    assert!(svg.contains("clip"), "{svg}");
+}
+
+#[test]
+fn a_refused_plot_leaves_the_file_as_it_was() {
+    let mut env = drawing();
+    env.write("kept.pdf", b"before");
+    env.write("kept.png", b"before");
+    let refused = [
+        (json!({"scale": 0.0}), "kept.pdf", "db.cmd.value_invalid"),
+        (
+            json!({"window": [[0.0, 0.0], [0.0, 5.0]]}),
+            "kept.pdf",
+            "db.cmd.value_invalid",
+        ),
+        (json!({}), "kept.png", "db.cmd.plot_format_unknown"),
+    ];
+    for (mut params, name, code) in refused {
+        params["path"] = json!(env.path(name));
+        assert_eq!(env.invoke(PLOT, params).unwrap_err().code(), code);
+        assert_eq!(std::fs::read(env.path(name)).unwrap(), b"before");
+    }
+    let outside = std::env::temp_dir().join("draftbuilder-outside.pdf");
+    let error = env.invoke(PLOT, json!({"path": outside})).unwrap_err();
+    assert_eq!(error.code(), "cmd.path.outside_roots");
+
+    let mut empty = Env::new();
+    empty.run("draftbuilder.drawing.new", json!({"unit": "meter"}));
+    let path = empty.path("empty.pdf");
+    let error = empty.invoke(PLOT, json!({"path": path})).unwrap_err();
+    assert_eq!(error.code(), "draft.plot.option_invalid");
+}
+
+#[test]
+fn the_typed_form_asks_for_every_setting() {
+    let env = drawing();
+    let path = env.path("typed plan.svg");
+    let lines = [
+        "PLOT",
+        "Window",
+        "-1,-1",
+        "21,11",
+        "A3",
+        "Landscape",
+        "50",
+        &path,
+    ];
+    let mut line = CommandLine::new();
+    let localized = BTreeMap::new();
+    let mut last = None;
+    for (seed, text) in (5_000..).zip(lines) {
+        let target = Target {
+            registry: &env.commands,
+            document: &env.document,
+            session: &env.session,
+            selection: &[],
+            localized: &localized,
+            seed,
+        };
+        last = Some(line.submit(&target, text).unwrap());
+    }
+    let Some(Submitted::Ran(outcome)) = last else {
+        panic!("{last:?}");
+    };
+    assert_eq!(outcome.value["page"], json!([420.0, 297.0]));
+    // 20 m at 1:50 is 400 mm, the whole width between the margins.
+    let svg = std::fs::read_to_string(path).unwrap();
+    assert!((drawn_size(&svg)[1] - 200.0).abs() < 1e-3);
+}

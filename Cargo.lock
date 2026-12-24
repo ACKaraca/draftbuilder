@@ -270,6 +270,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "arc-io-pdf"
+version = "0.1.0"
+source = "git+https://github.com/ACKaraca/arc-core?rev=5bc1cc773bb766b109b149d2a251167784917595#5bc1cc773bb766b109b149d2a251167784917595"
+dependencies = [
+ "arc-base",
+ "arc-command",
+ "arc-draft",
+ "arc-geom",
+ "arc-io-common",
+ "schemars",
+ "serde",
+ "serde_json",
+ "skrifa",
+]
+
+[[package]]
 name = "arc-mesh"
 version = "0.1.0"
 source = "git+https://github.com/ACKaraca/arc-core?rev=5bc1cc773bb766b109b149d2a251167784917595#5bc1cc773bb766b109b149d2a251167784917595"
@@ -772,6 +788,7 @@ dependencies = [
  "arc-geom",
  "arc-io-dwg",
  "arc-io-dxf",
+ "arc-io-pdf",
  "draftbuilder-io",
  "draftbuilder-model",
  "schemars",

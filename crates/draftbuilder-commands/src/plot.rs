@@ -1,0 +1,375 @@
+//! PLOT (`draftbuilder.plot.file`, area `plot`): writes the model space as one page of a PDF or SVG
+//! file, on an ISO paper size, at a scale or fitted to the page.
+//!
+//! The page and both writers are the foundation's (`arc-draft`, `arc-io-pdf`). The rows of the
+//! capability document, with what the command supports, are in `docs/architecture/overview.md`.
+
+use std::path::Path;
+
+use arc_base::math::Point2;
+use arc_base::{Dimension, Error, Result};
+use arc_command::{
+    Accept, CommandSpec, Context, Permission, PointDims, Prompt, PromptInput, PromptState,
+    Registry, Step, UndoBehavior,
+};
+use arc_draft::display::{DisplayOptions, Lists};
+use arc_draft::plot::{Paper as Page, PlotArea, PlotOptions, PlotScale, model_stream};
+use arc_io_pdf::{WriteOptions, write_pdf, write_svg};
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+
+use crate::draw::create::{done, keyword_of, machine, option, point_of};
+use crate::error::{Message, codes};
+use crate::save::write_atomic;
+use crate::text::{check_finite, invalid, text};
+use crate::vocabulary::{Area, register_names};
+
+/// The blank margin at every edge of the page, in millimeters.
+const MARGIN_MM: f64 = 10.0;
+
+/// An ISO 216 paper size.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Paper {
+    /// 210 by 297 mm.
+    #[default]
+    A4,
+    /// 297 by 420 mm.
+    A3,
+    /// 420 by 594 mm.
+    A2,
+    /// 594 by 841 mm.
+    A1,
+    /// 841 by 1189 mm.
+    A0,
+}
+
+impl Paper {
+    /// The short and the long side in millimeters.
+    fn sides(self) -> (f64, f64) {
+        match self {
+            Self::A4 => (210.0, 297.0),
+            Self::A3 => (297.0, 420.0),
+            Self::A2 => (420.0, 594.0),
+            Self::A1 => (594.0, 841.0),
+            Self::A0 => (841.0, 1189.0),
+        }
+    }
+}
+
+/// Which way the page lies.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Orientation {
+    /// The long side across.
+    #[default]
+    Landscape,
+    /// The short side across.
+    Portrait,
+}
+
+/// Parameters of `draftbuilder.plot.file`.
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct PlotParams {
+    /// The file to write, inside the session's write roots; its extension, `.pdf` or `.svg`, is the
+    /// format.
+    #[schemars(length(min = 1, max = 4095))]
+    pub path: String,
+    /// Two opposite corners of the plotted area; everything drawn when absent.
+    #[serde(default)]
+    pub window: Option<[[f64; 2]; 2]>,
+    /// The paper size; A4 when absent.
+    #[serde(default)]
+    pub paper: Paper,
+    /// The orientation; landscape when absent.
+    #[serde(default)]
+    pub orientation: Orientation,
+    /// The drawing length one paper length stands for, both in one unit: 100 is 1:100. Fitted to the
+    /// page when absent. A drawing without a unit counts in millimeters.
+    #[serde(default)]
+    pub scale: Option<f64>,
+}
+
+/// The result of `draftbuilder.plot.file`.
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct PlotResult {
+    /// The file written.
+    pub path: String,
+    /// The width and height of the page in millimeters.
+    pub page: [f64; 2],
+    /// Whether the area at the scale asked for is larger than the page, so its edges are missing.
+    pub cropped: bool,
+    /// What the file does not hold as drawn, in the form of the foundation's loss reports.
+    pub report: serde_json::Value,
+    /// Problems that did not stop the plot.
+    pub warnings: Vec<String>,
+}
+
+const LABEL: Message = Message {
+    message_id: "db-cmd-plot-label",
+};
+const DESCRIPTION: Message = Message {
+    message_id: "db-cmd-plot-description",
+};
+const AREA: Message = Message {
+    message_id: "db-cmd-plot-area",
+};
+const CORNER: Message = Message {
+    message_id: "db-cmd-plot-corner",
+};
+const OTHER_CORNER: Message = Message {
+    message_id: "db-cmd-plot-other-corner",
+};
+const PAPER: Message = Message {
+    message_id: "db-cmd-plot-paper",
+};
+const ORIENTATION: Message = Message {
+    message_id: "db-cmd-plot-orientation",
+};
+const SCALE: Message = Message {
+    message_id: "db-cmd-plot-scale",
+};
+const PATH: Message = Message {
+    message_id: "db-cmd-plot-path",
+};
+const OPTION_ALL: Message = Message {
+    message_id: "db-cmd-plot-option-all",
+};
+const OPTION_WINDOW: Message = Message {
+    message_id: "db-cmd-plot-option-window",
+};
+const OPTION_LANDSCAPE: Message = Message {
+    message_id: "db-cmd-plot-option-landscape",
+};
+const OPTION_PORTRAIT: Message = Message {
+    message_id: "db-cmd-plot-option-portrait",
+};
+const OPTION_FIT: Message = Message {
+    message_id: "db-cmd-plot-option-fit",
+};
+/// The papers in the order the prompt lists them.
+const PAPERS: [(&str, Message); 5] = [
+    (
+        "a4",
+        Message {
+            message_id: "db-cmd-plot-option-a4",
+        },
+    ),
+    (
+        "a3",
+        Message {
+            message_id: "db-cmd-plot-option-a3",
+        },
+    ),
+    (
+        "a2",
+        Message {
+            message_id: "db-cmd-plot-option-a2",
+        },
+    ),
+    (
+        "a1",
+        Message {
+            message_id: "db-cmd-plot-option-a1",
+        },
+    ),
+    (
+        "a0",
+        Message {
+            message_id: "db-cmd-plot-option-a0",
+        },
+    ),
+];
+
+/// Whether the file is a PDF; otherwise it is an SVG.
+fn is_pdf(path: &str) -> Result<bool> {
+    let extension = Path::new(path).extension().and_then(|e| e.to_str());
+    match extension.map(str::to_ascii_lowercase).as_deref() {
+        Some("pdf") => Ok(true),
+        Some("svg") => Ok(false),
+        _ => Err(Error::new(codes::PLOT_FORMAT_UNKNOWN)),
+    }
+}
+
+/// The rectangle between two opposite corners.
+fn area([a, b]: [[f64; 2]; 2]) -> Result<PlotArea> {
+    check_finite("window", &[a[0], a[1], b[0], b[1]])?;
+    if a[0] == b[0] || a[1] == b[1] {
+        return Err(invalid("window"));
+    }
+    Ok(PlotArea::Window {
+        min: Point2::new(a[0].min(b[0]), a[1].min(b[1])),
+        max: Point2::new(a[0].max(b[0]), a[1].max(b[1])),
+    })
+}
+
+fn run(ctx: &mut Context<'_>, p: PlotParams) -> Result<PlotResult> {
+    let pdf = is_pdf(&p.path)?;
+    let space =
+        crate::model_space(ctx.snapshot()).ok_or_else(|| Error::new(codes::NO_MODEL_SPACE))?;
+    let (short, long) = p.paper.sides();
+    let (width, height) = match p.orientation {
+        Orientation::Landscape => (long, short),
+        Orientation::Portrait => (short, long),
+    };
+    let page = Page {
+        width,
+        height,
+        margins: [MARGIN_MM; 4],
+    };
+    // The other defaults are what a plot of a drawing needs: centered, lineweights on, white paper.
+    let options = PlotOptions {
+        area: p.window.map_or(Ok(PlotArea::Extents), area)?,
+        scale: match p.scale {
+            Some(n) if n.is_finite() && n > 0.0 => PlotScale::Ratio(n.recip()),
+            Some(_) => return Err(invalid("scale")),
+            None => PlotScale::Fit,
+        },
+        ..PlotOptions::default()
+    };
+    let display = DisplayOptions::default();
+    let stream = model_stream(
+        ctx.snapshot(),
+        Lists::Direct,
+        space,
+        &page,
+        &options,
+        &display,
+    )?;
+    ctx.checkpoint()?;
+    // The area is centered, so one that is too large is cut to the full printable side.
+    let [low, high] = stream.area;
+    let cropped = p.scale.is_some()
+        && (high.x - low.x >= width - 2.0 * MARGIN_MM
+            || high.y - low.y >= height - 2.0 * MARGIN_MM);
+    let mut write = WriteOptions {
+        limits: *ctx.limits(),
+        ..WriteOptions::default()
+    };
+    let mut output = if pdf {
+        write_pdf(&[&stream], &mut write)?
+    } else {
+        write_svg(&stream, &mut write)?
+    };
+    ctx.checkpoint()?;
+    let warnings = write_atomic(ctx.session(), Path::new(&p.path), &output.bytes)?;
+    output.report.header.file_name = Some(p.path.clone());
+    Ok(PlotResult {
+        path: p.path,
+        page: [width, height],
+        cropped,
+        report: serde_json::to_value(&output.report)
+            .map_err(|_| Error::new(arc_command::error::codes::RESULT_INVALID))?,
+        warnings,
+    })
+}
+
+fn corner_prompt(key: &'static str, message: Message) -> Result<Step> {
+    let accept = Accept::Point {
+        dims: PointDims::Two,
+    };
+    Ok(Step::Ask(Prompt::new(key, message.message_id, accept)))
+}
+
+fn next(state: &PromptState<'_>) -> Result<Step> {
+    let word = |key| state.answer(key).and_then(keyword_of);
+    let corner = |key| state.answer(key).and_then(|input| point_of(state, input));
+    let window = match word("area") {
+        None => {
+            let words = [
+                option("all", OPTION_ALL, Some('a')),
+                option("window", OPTION_WINDOW, Some('w')),
+            ];
+            return Ok(Step::Ask(
+                Prompt::new("area", AREA.message_id, Accept::keywords(words))
+                    .with_default(PromptInput::Keyword("all".to_owned())),
+            ));
+        }
+        Some("window") => {
+            let Some(a) = corner("corner") else {
+                return corner_prompt("corner", CORNER);
+            };
+            let Some(b) = corner("other_corner") else {
+                return corner_prompt("other_corner", OTHER_CORNER);
+            };
+            Some([[a.x, a.y], [b.x, b.y]])
+        }
+        Some(_) => None,
+    };
+    let Some(paper) = word("paper") else {
+        let words = PAPERS.map(|(id, label)| option(id, label, None));
+        return Ok(Step::Ask(
+            Prompt::new("paper", PAPER.message_id, Accept::keywords(words))
+                .with_default(PromptInput::Keyword("a4".to_owned())),
+        ));
+    };
+    let Some(orientation) = word("orientation") else {
+        let words = [
+            option("landscape", OPTION_LANDSCAPE, Some('l')),
+            option("portrait", OPTION_PORTRAIT, Some('p')),
+        ];
+        return Ok(Step::Ask(
+            Prompt::new(
+                "orientation",
+                ORIENTATION.message_id,
+                Accept::keywords(words),
+            )
+            .with_default(PromptInput::Keyword("landscape".to_owned())),
+        ));
+    };
+    let scale = match state.answer("scale") {
+        Some(PromptInput::Number(n)) => Some(n.value()),
+        Some(_) => None,
+        None => {
+            return Ok(Step::Ask(
+                Prompt::new("scale", SCALE.message_id, Accept::number(Dimension::NONE))
+                    .or(Accept::keywords([option("fit", OPTION_FIT, Some('f'))]))
+                    .with_default(PromptInput::Keyword("fit".to_owned())),
+            ));
+        }
+    };
+    match state.answer("path") {
+        Some(PromptInput::Text(path)) => done(serde_json::json!({
+            "path": path, "window": window, "paper": paper, "orientation": orientation,
+            "scale": scale
+        })),
+        _ => Ok(Step::Ask(Prompt::new("path", PATH.message_id, text(1)))),
+    }
+}
+
+fn check(state: &PromptState<'_>, prompt: &Prompt, input: &PromptInput) -> Result<()> {
+    match (prompt.key.as_str(), input) {
+        ("other_corner", input) => {
+            let first = state.answer("corner").and_then(|i| point_of(state, i));
+            match (first, point_of(state, input)) {
+                (Some(a), Some(b)) => area([[a.x, a.y], [b.x, b.y]]).map(|_| ()),
+                _ => Ok(()),
+            }
+        }
+        ("scale", PromptInput::Number(n)) if n.value() <= 0.0 => Err(invalid("scale")),
+        ("path", PromptInput::Text(path)) => is_pdf(path).map(|_| ()),
+        _ => Ok(()),
+    }
+}
+
+/// Registers the command of the area and applies its names.
+///
+/// # Errors
+///
+/// `cmd.duplicate` when the identifier is already registered, and the errors of
+/// [`register_names`].
+pub fn register(registry: &mut Registry) -> Result<()> {
+    registry.register(
+        CommandSpec::new(
+            "draftbuilder.plot.file",
+            LABEL.message_id,
+            DESCRIPTION.message_id,
+            run,
+        )
+        .with_undo(UndoBehavior::NotUndoable)
+        .with_permissions([Permission::Read, Permission::FileWrite])
+        .with_prompt(machine(next, check)),
+    )?;
+    register_names(registry, Area::Plot)
+}

@@ -29,6 +29,8 @@ pub enum Area {
     Block,
     /// Hatches and hatch patterns.
     Hatch,
+    /// Output to PDF and SVG files.
+    Plot,
     /// Changing entities.
     Modify,
     /// Selecting entities.
@@ -431,6 +433,12 @@ pub const NAMES: &[Name] = &[
         area: Area::Hatch,
         typed: Some("HATCHLOAD"),
         aliases: &[],
+    },
+    Name {
+        id: "draftbuilder.plot.file",
+        area: Area::Plot,
+        typed: Some("PLOT"),
+        aliases: &["PRINT"],
     },
     Name {
         id: "draftbuilder.draw.divide",

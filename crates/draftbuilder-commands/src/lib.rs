@@ -37,6 +37,7 @@ pub mod modify;
 pub mod names;
 pub mod new_drawing;
 pub mod open;
+pub mod plot;
 pub mod precision;
 pub mod property;
 pub mod purge;
@@ -99,6 +100,7 @@ pub fn registry() -> Result<Registry> {
     dimension::register(&mut registry)?;
     hatch::register(&mut registry)?;
     block::register(&mut registry)?;
+    plot::register(&mut registry)?;
     precision::register(&mut registry)?;
     view::register(&mut registry)?;
     vocabulary::register_names(&mut registry, vocabulary::Area::Drawing)?;

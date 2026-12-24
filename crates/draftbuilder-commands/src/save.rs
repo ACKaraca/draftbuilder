@@ -145,7 +145,7 @@ fn check_target_writable(session: &Session, path: &Path) -> Result<()> {
 /// application created beside its target; this writes that file, and the application renames it over the
 /// target. The application does not carry the target's permissions over, so a native save takes the
 /// permissions of its temporary file.
-fn write_atomic(session: &Session, path: &Path, bytes: &[u8]) -> Result<Vec<String>> {
+pub(crate) fn write_atomic(session: &Session, path: &Path, bytes: &[u8]) -> Result<Vec<String>> {
     static NEXT: AtomicU64 = AtomicU64::new(0);
     check_target_writable(session, path)?;
     let name = format!(
