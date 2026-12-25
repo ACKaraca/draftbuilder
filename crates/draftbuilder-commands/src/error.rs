@@ -98,6 +98,12 @@ pub mod codes {
         category: Category::InvalidInput,
         message_id: "db-cmd-layout-unknown",
     };
+    /// The drawing has no plot style table of the name given (detail `name`).
+    pub const PLOT_STYLE_TABLE_UNKNOWN: ErrorCode = ErrorCode {
+        code: "db.cmd.plot_style_table_unknown",
+        category: Category::NotFound,
+        message_id: "db-cmd-plot-style-table-unknown",
+    };
     /// The model space draws nothing, so there is nothing to fit.
     pub const NOTHING_DRAWN: ErrorCode = ErrorCode {
         code: "db.cmd.nothing_drawn",
@@ -374,6 +380,7 @@ pub mod codes {
         BLOCK_EXISTS,
         BLOCK_UNKNOWN,
         LAYOUT_UNKNOWN,
+        PLOT_STYLE_TABLE_UNKNOWN,
         NOTHING_DRAWN,
         LINETYPE_UNKNOWN,
         NAME_INVALID,

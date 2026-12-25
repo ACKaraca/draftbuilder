@@ -54,6 +54,23 @@ pub const CURRENT_LAYER_FALLBACK: Reason = Reason {
     message_id: "db-io-loss-current-layer-fallback",
 };
 
+/// The drawing has plot style tables, which a DXF file has no place for; the layouts keep their names.
+pub const PLOT_STYLE_TABLE_LEFT_OUT: Reason = Reason {
+    code: "db.io.plot_style_table_left_out",
+    outcome: Outcome::Dropped,
+    severity: Severity::Warning,
+    message_id: "db-io-loss-plot-style-table-left-out",
+};
+
+/// A plotted layout names a plot style table the drawing does not have; its objects plot in their own
+/// colors and lineweights.
+pub const PLOT_STYLE_TABLE_MISSING: Reason = Reason {
+    code: "db.io.plot_style_table_missing",
+    outcome: Outcome::Approximated,
+    severity: Severity::Warning,
+    message_id: "db-io-loss-plot-style-table-missing",
+};
+
 /// Every reason of this crate.
 pub const ALL: &[Reason] = &[
     FINGERPRINT_ASSIGNED,
@@ -62,6 +79,8 @@ pub const ALL: &[Reason] = &[
     HEADER_VALUE_IGNORED,
     HEADER_VALUE_CLAMPED,
     CURRENT_LAYER_FALLBACK,
+    PLOT_STYLE_TABLE_LEFT_OUT,
+    PLOT_STYLE_TABLE_MISSING,
 ];
 
 #[cfg(test)]

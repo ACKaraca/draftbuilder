@@ -16,7 +16,8 @@ use crate::draw::spec;
 use crate::error::{Message, codes};
 use crate::layout::{current, held, name_prompt, named, remember, unit_of};
 use crate::plot::{OPTION_WINDOW, ORIENTATIONS, Orientation, PAPERS, Paper, corner_prompt, window};
-use crate::text::invalid;
+use crate::plot_style::stored_name;
+use crate::text::{invalid, text};
 
 /// Parameters of `draftbuilder.layout.page_setup`. A setting that is absent stays as it is; the paper
 /// and the margins do not move what is drawn on the sheet.
@@ -42,6 +43,10 @@ pub struct PageSetupParams {
     /// at half of it.
     #[serde(default)]
     pub scale: Option<f64>,
+    /// The name of the plot style table of the drawing that sets the pens; an empty name for none.
+    #[serde(default)]
+    #[schemars(length(max = 255))]
+    pub style_table: Option<String>,
 }
 
 /// The part of a sheet that is plotted.
@@ -86,6 +91,12 @@ const AREA: Message = Message {
 };
 const SCALE: Message = Message {
     message_id: "db-cmd-page-setup-scale",
+};
+pub(crate) const STYLE_TABLE: Message = Message {
+    message_id: "db-cmd-page-setup-style-table",
+};
+pub(crate) const OPTION_NONE: Message = Message {
+    message_id: "db-cmd-page-setup-option-none",
 };
 const OPTION_KEEP: Message = Message {
     message_id: "db-cmd-page-setup-option-keep",
@@ -158,6 +169,14 @@ fn run(ctx: &mut Context<'_>, p: PageSetupParams) -> Result<PageSetupResult> {
         }
         changes.push(("plot_scale", Value::F64(ratio)));
     }
+    if let Some(name) = &p.style_table {
+        let name = if name.is_empty() {
+            String::new()
+        } else {
+            stored_name(&snapshot, name)?
+        };
+        changes.push(("plot_style_table", Value::String(name)));
+    }
     if changes.is_empty() {
         return Err(Error::new(codes::NOTHING_TO_CHANGE));
     }
@@ -227,6 +246,22 @@ fn next(state: &PromptState<'_>) -> Result<Step> {
     if state.answer("scale").is_none() {
         return Ok(number("scale", SCALE));
     }
+    let table = match state.answer("style_table") {
+        Some(PromptInput::Text(name)) => Some(name.as_str()),
+        Some(input) if keyword_of(input) == Some("none") => Some(""),
+        None if crate::plot_style::count(state.snapshot) > 0 => {
+            let words = [
+                option("none", OPTION_NONE, None),
+                option("keep", OPTION_KEEP, None),
+            ];
+            return Ok(Step::Ask(
+                Prompt::new("style_table", STYLE_TABLE.message_id, text(1))
+                    .or(Accept::keywords(words))
+                    .with_default(kept()),
+            ));
+        }
+        _ => None,
+    };
     let chosen = |key| word(key).filter(|word| *word != "keep");
     let typed = |key| match state.answer(key) {
         Some(PromptInput::Number(n)) => Some(n.value()),
@@ -234,7 +269,8 @@ fn next(state: &PromptState<'_>) -> Result<Step> {
     };
     done(serde_json::json!({
         "layout": layout, "paper": chosen("paper"), "orientation": chosen("orientation"),
-        "margin": typed("margin"), "area": area, "scale": typed("scale")
+        "margin": typed("margin"), "area": area, "scale": typed("scale"),
+        "style_table": table
     }))
 }
 

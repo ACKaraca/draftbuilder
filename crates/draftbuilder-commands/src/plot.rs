@@ -24,6 +24,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::draw::create::{done, keyword_of, machine, option, point_of};
 use crate::error::{Message, codes};
+use crate::page_setup::{OPTION_NONE, STYLE_TABLE};
+use crate::plot_style::stored_name;
 use crate::save::write_atomic;
 use crate::text::{check_finite, invalid, text};
 use crate::vocabulary::{Area, register_names};
@@ -113,6 +115,11 @@ pub struct PlotParams {
     /// page when absent. A drawing without a unit counts in millimeters.
     #[serde(default)]
     pub scale: Option<f64>,
+    /// The name of the plot style table of the drawing that sets the pens; the objects' own colors and
+    /// lineweights when absent.
+    #[serde(default)]
+    #[schemars(length(min = 1, max = 255))]
+    pub style_table: Option<String>,
 }
 
 /// The result of `draftbuilder.plot.file`.
@@ -268,6 +275,11 @@ fn model_page(snapshot: &Snapshot, p: &PlotParams) -> Result<(PlotStream, bool)>
             Some(_) => return Err(invalid("scale")),
             None => PlotScale::Fit,
         },
+        style_table: p
+            .style_table
+            .as_deref()
+            .map(|name| stored_name(snapshot, name))
+            .transpose()?,
         ..PlotOptions::default()
     };
     let display = DisplayOptions::default();
@@ -280,13 +292,15 @@ fn model_page(snapshot: &Snapshot, p: &PlotParams) -> Result<(PlotStream, bool)>
     Ok((stream, cropped))
 }
 
-/// The page of the layout named `name`, as its settings say.
-fn layout_page(snapshot: &Snapshot, name: &str, p: &PlotParams) -> Result<PlotStream> {
+/// The page of the layout named `name`, as its settings say, and whether the plot style table they name is
+/// missing, as in a drawing from a file.
+fn layout_page(snapshot: &Snapshot, name: &str, p: &PlotParams) -> Result<(PlotStream, bool)> {
     let given = [
         ("window", p.window.is_some()),
         ("paper", p.paper.is_some()),
         ("orientation", p.orientation.is_some()),
         ("scale", p.scale.is_some()),
+        ("style_table", p.style_table.is_some()),
     ];
     if let Some((field, _)) = given.iter().find(|(_, given)| *given) {
         return Err(invalid(field));
@@ -294,7 +308,12 @@ fn layout_page(snapshot: &Snapshot, name: &str, p: &PlotParams) -> Result<PlotSt
     let layout = crate::layout::named(snapshot, name)?;
     let options = PlotOptions::from_layout(snapshot, layout)?;
     let display = DisplayOptions::default();
-    layout_stream(snapshot, Lists::Direct, layout, &options, &display)
+    let missing = options
+        .style_table
+        .as_deref()
+        .is_some_and(|name| stored_name(snapshot, name).ok().as_deref() != Some(name));
+    let stream = layout_stream(snapshot, Lists::Direct, layout, &options, &display)?;
+    Ok((stream, missing))
 }
 
 /// A bookmark for each page of several layouts, without the control characters a name from a file may hold.
@@ -321,8 +340,11 @@ fn run(ctx: &mut Context<'_>, p: PlotParams) -> Result<PlotResult> {
     let names: Vec<&String> = p.layout.iter().chain(&p.layouts).collect();
     let mut streams = Vec::with_capacity(names.len().max(1));
     let mut cropped = false;
+    let mut missing_tables = 0;
     for name in &names {
-        streams.push(layout_page(ctx.snapshot(), name, &p)?);
+        let (stream, missing) = layout_page(ctx.snapshot(), name, &p)?;
+        streams.push(stream);
+        missing_tables += u64::from(missing);
         ctx.checkpoint()?;
     }
     if names.is_empty() {
@@ -349,6 +371,12 @@ fn run(ctx: &mut Context<'_>, p: PlotParams) -> Result<PlotResult> {
         crate::layout::remember(ctx, name);
     }
     output.report.header.file_name = Some(p.path.clone());
+    draftbuilder_io::report::note(
+        &mut output.report,
+        draftbuilder_io::error::PLOT_STYLE_TABLE_MISSING,
+        "PLOT_STYLE_TABLE",
+        missing_tables,
+    );
     Ok(PlotResult {
         path: p.path,
         page: [first.width, first.height],
@@ -459,10 +487,21 @@ fn next(state: &PromptState<'_>) -> Result<Step> {
             ));
         }
     };
+    let table = match state.answer("style_table") {
+        Some(PromptInput::Text(name)) => Some(name),
+        None if crate::plot_style::count(state.snapshot) > 0 => {
+            return Ok(Step::Ask(
+                Prompt::new("style_table", STYLE_TABLE.message_id, text(1))
+                    .or(Accept::keywords([option("none", OPTION_NONE, None)]))
+                    .with_default(PromptInput::Keyword("none".to_owned())),
+            ));
+        }
+        _ => None,
+    };
     match state.answer("path") {
         Some(PromptInput::Text(path)) => done(serde_json::json!({
             "path": path, "window": area, "paper": paper, "orientation": orientation,
-            "scale": scale
+            "scale": scale, "style_table": table
         })),
         _ => Ok(path_prompt()),
     }
@@ -481,6 +520,7 @@ pub(crate) fn check(state: &PromptState<'_>, prompt: &Prompt, input: &PromptInpu
         ("layout", PromptInput::Text(name)) => {
             crate::layout::named(state.snapshot, name).map(|_| ())
         }
+        ("style_table", PromptInput::Text(name)) => stored_name(state.snapshot, name).map(|_| ()),
         ("path", PromptInput::Text(path)) => is_pdf(path).map(|_| ()),
         _ => Ok(()),
     }
@@ -508,5 +548,6 @@ pub fn register(registry: &mut Registry) -> Result<()> {
         registry.register(command)?;
     }
     registry.register(crate::page_setup::command())?;
+    registry.register(crate::plot_style::command())?;
     register_names(registry, Area::Plot)
 }

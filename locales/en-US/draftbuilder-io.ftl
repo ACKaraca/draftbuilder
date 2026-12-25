@@ -7,3 +7,5 @@ db-io-loss-layer-name-case-duplicate = Some layer names of the file differ only 
 db-io-loss-header-value-ignored = A header variable holds a value its setting cannot take; the setting keeps its default.
 db-io-loss-header-value-clamped = A header variable holds a number outside its setting's range; it is set to the nearest bound.
 db-io-loss-current-layer-fallback = The current layer of the file is frozen or missing; layer 0 is current.
+db-io-loss-plot-style-table-left-out = A DXF file cannot hold plot style tables; they stay in the open drawing and its package only.
+db-io-loss-plot-style-table-missing = A layout names a plot style table the drawing does not have; its objects plot in their own colors and lineweights.
