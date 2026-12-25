@@ -235,13 +235,13 @@ pub fn current_name(snapshot: &Snapshot) -> Option<String> {
     name_of(snapshot, Some(current(snapshot)?))
 }
 
-/// The names of the layouts, in the order they were made.
+/// The names of the layouts: those of an opened file in its order, then the others as they were made.
+// shortcut: the order is that of the storage, so a new layout takes the place of a deleted one; store the
+// order of the tabs when they can be moved.
 #[must_use]
 pub fn names(snapshot: &Snapshot) -> Vec<String> {
-    let mut spaces: Vec<_> = layouts(snapshot).collect();
-    spaces.sort_unstable();
     let name = |id| name_of(snapshot, Some(id));
-    spaces.into_iter().filter_map(name).collect()
+    layouts(snapshot).filter_map(name).collect()
 }
 
 /// Whether the drawing has a layout.
@@ -291,10 +291,8 @@ pub(crate) fn name_prompt(state: &PromptState<'_>) -> Prompt {
             find(state.snapshot, &used).map(|_| used)
         })
         .or_else(|| {
-            let snapshot = state.snapshot;
-            layouts(snapshot)
-                .min()
-                .and_then(|id| name_of(snapshot, Some(id)))
+            let first = layouts(state.snapshot).next()?;
+            name_of(state.snapshot, Some(first))
         });
     match last {
         Some(name) => prompt.with_default(PromptInput::Text(name)),

@@ -550,3 +550,15 @@ fn what_a_page_setup_and_a_plot_of_several_layouts_refuse() {
     assert_eq!(env.document.snapshot().revision(), before);
     assert!(!std::path::Path::new(&path).exists());
 }
+
+#[test]
+fn layouts_are_listed_in_the_order_they_were_made() {
+    let mut env = drawing();
+    // Not in alphabetical order; the identifiers of the spaces are random, so ten tell them apart.
+    let made: Vec<String> = (0..10).rev().map(|n| format!("Sheet {n}")).collect();
+    for name in &made {
+        env.run(EDIT, json!({"operation": {"action": "new", "name": name}}));
+    }
+    let names = draftbuilder_commands::layout::names(&env.document.snapshot());
+    assert_eq!(names, made);
+}
