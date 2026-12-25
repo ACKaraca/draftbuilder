@@ -3,6 +3,9 @@
 //! them; this module opens or creates the package, applies the roots and permissions of the flags,
 //! saves the package when the script succeeds and writes the report.
 //!
+//! With `--folder <dir>` in place of the package, the script runs on every drawing of a folder instead
+//! (module [`crate::folder`]).
+//!
 //! The arguments are `script <file.draftb> --script <file> [--create] [--save] [--allow-edit]
 //! [--report <file>] [--read-root <dir>]... [--write-root <dir>]...`. The script file is read
 //! through a read root, the report written through a write root. Standard output carries the
@@ -25,6 +28,7 @@ use arc_doc::{DocumentConfig, LoadOptions};
 #[derive(Debug, Default)]
 struct Options {
     file: Option<PathBuf>,
+    folder: Option<PathBuf>,
     script: Option<PathBuf>,
     report: Option<PathBuf>,
     seed: Option<u64>,
@@ -72,7 +76,7 @@ fn parse(args: Vec<OsString>) -> Result<Options, Error> {
                 }
                 continue;
             }
-            "--script" | "--report" | "--read-root" | "--write-root" | "--seed" => {}
+            "--script" | "--folder" | "--report" | "--read-root" | "--write-root" | "--seed" => {}
             _ => return Err(usage(format!("unknown_flag:{name}"))),
         }
         let value = match inline {
@@ -84,6 +88,7 @@ fn parse(args: Vec<OsString>) -> Result<Options, Error> {
         };
         match name.as_str() {
             "--script" if o.script.is_none() => o.script = Some(PathBuf::from(value)),
+            "--folder" if o.folder.is_none() => o.folder = Some(PathBuf::from(value)),
             "--report" if o.report.is_none() => o.report = Some(PathBuf::from(value)),
             "--seed" if o.seed.is_none() => o.seed = Some(seed_number(&value)?),
             "--read-root" => o.read_roots.push(PathBuf::from(value)),
@@ -91,7 +96,8 @@ fn parse(args: Vec<OsString>) -> Result<Options, Error> {
             _ => return Err(usage(format!("repeated:{name}"))),
         }
     }
-    if o.file.is_none() {
+    // A package or a folder, and a folder has nothing to create.
+    if o.file.is_some() == o.folder.is_some() || (o.folder.is_some() && o.create) {
         return Err(usage("arguments"));
     }
     if o.script.is_none() {
@@ -168,13 +174,21 @@ fn execute<E: Write>(
 ) -> Result<(String, Exit), Error> {
     let roots = Roots::new(&o.read_roots, &o.write_roots)?;
     let limits = Limits::DEFAULT;
-    let (Some(file), Some(script)) = (o.file.as_deref(), o.script.as_deref()) else {
-        return Err(usage("arguments"));
-    };
+    let script = o.script.as_deref().ok_or_else(|| usage("arguments"))?;
     if let Some(report) = &o.report {
         roots.check_write(report)?;
     }
     let text = read_script(&roots, script)?;
+    if let Some(folder) = &o.folder {
+        let session = || new_session(o, product);
+        let seed = || o.seed.unwrap_or_else(crate::os_seed);
+        let (report, exit) =
+            crate::folder::run(folder, &text, o.save, product, session, seed, stderr)?;
+        let json = report.to_string();
+        write_report(&roots, o, &json)?;
+        return Ok((json, exit));
+    }
+    let file = o.file.as_deref().ok_or_else(|| usage("arguments"))?;
     let created = if o.create {
         Some(roots.reserve(file)?)
     } else {
@@ -229,16 +243,22 @@ fn execute<E: Write>(
         let _ = std::fs::remove_file(&target);
     }
     let json = report.to_json().to_string();
-    if let Some(path) = &o.report {
-        let mut out = roots.create_write(path)?;
-        out.write_all(json.as_bytes())
-            .and_then(|()| out.write_all(b"\n"))
-            .map_err(|e| Error::new(codes::PATH_IO).with_source(e))?;
-    }
+    write_report(&roots, o, &json)?;
     match report.failure {
         Some(failure) => Ok((json, headless::report_error(failure.error, stderr))),
         None => Ok((json, Exit::Success)),
     }
+}
+
+/// Writes the report to the file `--report` names, if any.
+fn write_report(roots: &Roots, o: &Options, json: &str) -> Result<(), Error> {
+    let Some(path) = &o.report else {
+        return Ok(());
+    };
+    let mut out = roots.create_write(path)?;
+    out.write_all(json.as_bytes())
+        .and_then(|()| out.write_all(b"\n"))
+        .map_err(|e| Error::new(codes::PATH_IO).with_source(e))
 }
 
 /// Opens the package (in edit mode when `editing`), runs the script on its document and saves the

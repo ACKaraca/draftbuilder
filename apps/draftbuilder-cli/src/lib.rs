@@ -8,7 +8,8 @@
 //! (`render <file> --output <png> [--width N] [--height N] [--write-root D]`, module
 //! [`render`]), which draws the model space headless to a PNG file, and `script`
 //! (`script <file> --script <commands> [--create] [--save] [--report <file>]`, module
-//! [`script`]), which runs a text file of typed command lines on the package.
+//! [`script`]), which runs a text file of typed command lines on the package, or with `--folder <dir>` on
+//! every drawing of a folder (module [`folder`]).
 //!
 //! The working file is a document package (extension `draftb`): it holds the drawing database
 //! of an opened DXF drawing so that several processes can work on it. A script that opens a
@@ -16,6 +17,7 @@
 //! --allow-edit` with the protocol methods `command.run` and `history.undo`.
 
 pub mod bench;
+pub mod folder;
 pub mod render;
 pub mod script;
 
