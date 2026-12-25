@@ -459,6 +459,12 @@ pub const NAMES: &[Name] = &[
         aliases: &[],
     },
     Name {
+        id: "draftbuilder.annotation.scale",
+        area: Area::Plot,
+        typed: Some("OBJECTSCALE"),
+        aliases: &[],
+    },
+    Name {
         id: "draftbuilder.viewport.create",
         area: Area::Plot,
         typed: Some("MVIEW"),

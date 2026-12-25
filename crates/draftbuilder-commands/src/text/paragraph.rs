@@ -35,7 +35,7 @@ pub struct TextParagraphParams {
     /// Which point of the text `position` is.
     #[serde(default)]
     pub attachment: AttachmentParam,
-    /// The height, in drawing units, above zero; absent takes the style's height, else 2.5. Refused
+    /// The height, in drawing units and on paper for an annotative text, above zero; absent takes the style's height, else 2.5. Refused
     /// when the style has a fixed height.
     #[serde(default)]
     pub height: Option<f64>,
@@ -76,7 +76,11 @@ fn run(ctx: &mut Context<'_>, p: TextParagraphParams) -> Result<Created> {
         ),
         (field::ROTATION, Value::F64(p.rotation)),
         (field::HEIGHT, Value::F64(p.height.unwrap_or(0.0))),
-        (field::WIDTH, Value::F64(p.width)),
+        // The width is one in the drawing; an annotative text stores the one on paper.
+        (
+            field::WIDTH,
+            Value::F64(p.width * creator.annotation.unwrap_or(1.0)),
+        ),
         (field::ATTACHMENT, Value::Enum(p.attachment as u32)),
     ];
     fields.extend(style_value(field::STYLE, style));

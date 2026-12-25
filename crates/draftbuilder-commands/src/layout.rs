@@ -199,6 +199,16 @@ pub fn current(snapshot: &Snapshot) -> Option<ObjectId> {
     layouts(snapshot).find(|space| *space == id)
 }
 
+/// Makes a window draw the whole space again, for a change of a row that decides what it shows. The events
+/// of a document list changed objects, not rows: with its name written again the model space is listed, also
+/// on undo and redo.
+pub(crate) fn draw_again(ctx: &mut Context<'_>) -> Result<()> {
+    let model =
+        crate::model_space(ctx.snapshot()).ok_or_else(|| Error::new(codes::NO_MODEL_SPACE))?;
+    let name = name_of(ctx.snapshot(), Some(model)).map(Value::String);
+    ctx.txn()?.modify(model, FieldPath::new("name"), name)
+}
+
 /// Makes the layout `space`, or the model space, the current space. A document change, so undo
 /// returns to the space a change was made in.
 fn set_current(ctx: &mut Context<'_>, space: Option<ObjectId>) -> Result<()> {
@@ -214,13 +224,8 @@ fn set_current(ctx: &mut Context<'_>, space: Option<ObjectId>) -> Result<()> {
         data: space.to_string().into_bytes(),
         ..StoredForeign::default()
     };
-    let model =
-        crate::model_space(ctx.snapshot()).ok_or_else(|| Error::new(codes::NO_MODEL_SPACE))?;
-    let name = name_of(ctx.snapshot(), Some(model)).map(Value::String);
+    draw_again(ctx)?;
     let txn = ctx.txn()?;
-    // The events of a document list changed objects, not rows: with its name written again the model
-    // space is listed, so a window learns that it has to draw another space, also on undo and redo.
-    txn.modify(model, FieldPath::new("name"), name)?;
     match (row, space) {
         (Some(id), Some(space)) => txn.set_foreign(stored(id, space)),
         (None, Some(space)) => txn.add_foreign(stored(0, space)).map(drop),
@@ -426,7 +431,11 @@ fn edit(ctx: &mut Context<'_>, p: LayoutParams) -> Result<LayoutResult> {
 
 /// The box around everything the space draws; `None` when nothing in it has an extent.
 fn extents(snapshot: &Snapshot, space: ObjectId) -> Result<Option<Aabb2>> {
-    let list = space_list(snapshot, Lists::Direct, space, &DisplayOptions::default())?;
+    let options = DisplayOptions {
+        annotation_scale: crate::annotation::shown(snapshot, Some(space)),
+        ..DisplayOptions::default()
+    };
+    let list = space_list(snapshot, Lists::Direct, space, &options)?;
     let boxes = list.primitives.iter().filter_map(|p| match &p.shape {
         Shape::Point(at) => Some(Aabb2::from_points([at])),
         Shape::Stroke { curve, .. } => curve.bounding_box(),
@@ -530,6 +539,16 @@ fn create_viewport(ctx: &mut Context<'_>, p: ViewportParams) -> Result<ViewportR
         Value::Point2(from + (to - from) / 2.0),
     );
     set(&mut values, viewport::SCALE, Value::F64(ratio));
+    // A fitted scale is none that an object has: the viewport shows the current one.
+    let annotation = match p.scale {
+        Some(_) => ratio,
+        None => crate::annotation::shown(&snapshot, Some(model)),
+    };
+    set(
+        &mut values,
+        viewport::ANNOTATION_SCALE,
+        Value::F64(annotation),
+    );
     let id: ObjectId = ctx.new_id();
     ctx.txn()?.create(VIEWPORT, id, owned_by(layout), values)?;
     remember(ctx, &p.layout);

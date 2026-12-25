@@ -10,3 +10,4 @@ db-io-loss-current-layer-fallback = The current layer of the file is frozen or m
 db-io-loss-plot-style-table-unreadable = The file has plot style tables that could not be read; the drawing does not have them.
 db-io-loss-plot-style-table-missing = A layout names a plot style table the drawing does not have; its objects plot in their own colors and lineweights.
 db-io-loss-image-item-left-out = The image does not show some items of the page: text in outline fonts, or curves with too many points.
+db-io-loss-annotation-scales-unreadable = The file has annotation scales that could not be read or whose objects are not in the drawing; those objects have one size.

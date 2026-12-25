@@ -168,6 +168,29 @@ back. Other applications do not use the record. Its groups, in this order:
 A record of another version, with a value out of range, a linetype the file lacks or the name of an
 earlier table is left out, and the report of the import counts it.
 
+### Annotation scales in DXF
+
+A text or dimension of a DXF file has one size and place. DraftBuilder writes an annotative text as its first
+scale shows it, and a dimension at its own place with the sizes of its style. The scales are an `XRECORD` of
+the root dictionary, under the entry `ARC_ANNOTATION_SCALES`, which DraftBuilder reads back. Other
+applications do not use the record. Its groups, in this order:
+
+| Group | Content |
+|---|---|
+| 90 | Version of the record, 1 |
+| 40 | The N of the current annotation scale 1:N; absent when the drawing has none |
+| 330 | Starts an object: its handle |
+| 42 | For a viewport: its annotation scale, when it is not the scale of the viewport |
+| 290 | For a text or dimension: whether it is annotative |
+| 10, 20 | Offset of the position of a text, when its first scale has another one |
+| 41 | Starts a scale: paper size over model size, 0.01 for 1:100 |
+| 11, 21 | Offset of the position at this scale, if it has its own |
+| 12, 22 | Offset of the text of a dimension at this scale, if it has its own |
+
+Offsets are in drawing units, from the position of a text in the file and from the first point a dimension
+measures from. A record of another version, a damaged object and an object that the drawing does not have are
+left out, and the report of the import counts them.
+
 ### Status of the drawing formats
 
 | Format | Read | Write | Validation |

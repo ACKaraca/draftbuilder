@@ -19,7 +19,7 @@ use arc_gpu::draft::{
     extract_entity, extract_primitives_tolerant,
 };
 use arc_gpu::{CurveItem, CurvePath, Extraction, LineStyle, LineWidth, RenderItem};
-use draftbuilder_commands::{current_space, settings::space_unit};
+use draftbuilder_commands::{annotation, current_space, settings::space_unit};
 
 /// The color of the edge of the paper, lighter than the margins on a dark background.
 const EDGE_COLOR: Color = Color::new(0.8, 0.8, 0.8, 1.0);
@@ -29,24 +29,28 @@ pub fn types() -> impl Iterator<Item = &'static str> {
     ENTITIES.iter().copied().chain([LAYOUT, VIEWPORT])
 }
 
+/// The current space and the annotation scale it shows.
+type Shown = (Option<ObjectId>, f64);
+
 /// The extractor of the window: the drawing of one object in the current space.
 #[derive(Debug, Default)]
 pub struct Drawing {
     options: DraftOptions,
-    /// The current space of the snapshot drawn last. Looking it up reads the rows of the document, too
+    /// The current space of the snapshot drawn last and the annotation scale it shows. Looking them up reads the rows of the document, too
     /// much to do for every object.
-    space: Mutex<Option<(Snapshot, Option<ObjectId>)>>,
+    space: Mutex<Option<(Snapshot, Shown)>>,
 }
 
 impl Drawing {
-    fn space(&self, snapshot: &Snapshot) -> Option<ObjectId> {
+    fn shown(&self, snapshot: &Snapshot) -> Shown {
         let mut kept = self.space.lock().unwrap_or_else(PoisonError::into_inner);
         match &*kept {
-            Some((of, space)) if of.ptr_eq(snapshot) => *space,
+            Some((of, shown)) if of.ptr_eq(snapshot) => *shown,
             _ => {
                 let space = current_space(snapshot);
-                *kept = Some((snapshot.clone(), space));
-                space
+                let shown = (space, annotation::shown(snapshot, space));
+                *kept = Some((snapshot.clone(), shown));
+                shown
             }
         }
     }
@@ -57,7 +61,7 @@ impl Drawing {
     ///
     /// The errors of [`extract_entity`] and [`extract_primitives_tolerant`].
     pub fn extract(&self, snapshot: &Snapshot, object: &Object) -> Result<Extraction> {
-        let space = self.space(snapshot);
+        let (space, scale) = self.shown(snapshot);
         if space.is_none() || object.header.owner != space {
             return Ok(Extraction::default());
         }
@@ -67,7 +71,11 @@ impl Drawing {
         let mut out = match key {
             Some(LAYOUT) => return sheet(object),
             Some(VIEWPORT) => self.viewport(snapshot, object.id)?,
-            _ => extract_entity(snapshot, object.id, &self.options)?.extraction,
+            _ => {
+                let mut options = self.options.clone();
+                options.display.annotation_scale = scale;
+                extract_entity(snapshot, object.id, &options)?.extraction
+            }
         };
         on_screen(
             &mut out,

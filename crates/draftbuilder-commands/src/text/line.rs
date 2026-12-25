@@ -33,7 +33,7 @@ pub struct TextLineParams {
     pub lines: Vec<String>,
     /// The position of the first line, in drawing units.
     pub position: [f64; 2],
-    /// The height, in drawing units, above zero; absent takes the style's height, else 2.5. Refused
+    /// The height, in drawing units and on paper for an annotative text, above zero; absent takes the style's height, else 2.5. Refused
     /// when the style has a fixed height.
     #[serde(default)]
     pub height: Option<f64>,
@@ -73,7 +73,8 @@ fn run(ctx: &mut Context<'_>, p: TextLineParams) -> Result<Created> {
         .height
         .or_else(|| fixed_height(&snapshot, style))
         .unwrap_or(DEFAULT_HEIGHT);
-    let down = Vector2::new(p.rotation.sin(), -p.rotation.cos()) * (height * LINE_PITCH);
+    let down = Vector2::new(p.rotation.sin(), -p.rotation.cos())
+        * (height * LINE_PITCH / creator.annotation.unwrap_or(1.0));
     let mut at = Point2::new(p.position[0], p.position[1]);
     for line in p.lines {
         if !line.is_empty() {

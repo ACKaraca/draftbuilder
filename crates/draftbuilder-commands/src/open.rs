@@ -234,6 +234,7 @@ pub(crate) fn open_drawing(
     }
     let mut output = read_drawing(ctx, path, format)?;
     let tables = draftbuilder_io::plot_style::take(&mut output.drawing);
+    let scales = draftbuilder_io::annotation::take(&mut output.drawing);
     ctx.progress(0.5, OPEN_PROGRESS.message_id);
     let file_unit = unit_of(&output.drawing);
     let target = unit.unwrap_or(file_unit);
@@ -295,6 +296,13 @@ pub(crate) fn open_drawing(
         &mut plan.report,
         draftbuilder_io::error::PLOT_STYLE_TABLE_UNREADABLE,
         "PLOT_STYLE_TABLE",
+        unread,
+    );
+    let unread = crate::annotation::load(ctx, &scales, factor)?;
+    draftbuilder_io::report::note(
+        &mut plan.report,
+        draftbuilder_io::error::ANNOTATION_SCALES_UNREADABLE,
+        "ANNOTATION_SCALES",
         unread,
     );
 

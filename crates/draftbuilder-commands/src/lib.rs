@@ -24,6 +24,7 @@
 //!
 //! No function in this crate panics.
 
+pub mod annotation;
 pub mod audit;
 pub mod block;
 pub mod dimension;

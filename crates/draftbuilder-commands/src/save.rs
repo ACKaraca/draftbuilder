@@ -298,6 +298,7 @@ fn save_drawing(ctx: &mut Context<'_>, p: SaveParams) -> Result<SaveResult> {
         fingerprint_assigned: assigned,
         version_guid: fresh_fingerprint(ctx)?,
         floor: database.top(),
+        annotation_scale: crate::annotation::stored(&snapshot),
     };
     let mut exported = export(&snapshot, space, &request)?;
     // The drawing's settings replace the header values the export wrote under the same names.

@@ -9,12 +9,15 @@
 //! - [`save`]: the export with the source handles of the database and the GUIDs written back,
 //!   and the loss items of the product ([`error`]);
 //! - [`plot_style`]: the plot style tables, which the format has no place for, as records of the
-//!   root dictionary.
+//!   root dictionary;
+//! - [`annotation`]: the annotation scales of texts, dimensions and viewports, as another such record.
 //!
 //! No function in this crate panics.
 
+pub mod annotation;
 pub mod error;
 pub mod open;
 pub mod plot_style;
+mod record;
 pub mod report;
 pub mod save;

@@ -63,6 +63,15 @@ pub const PLOT_STYLE_TABLE_UNREADABLE: Reason = Reason {
     message_id: "db-io-loss-plot-style-table-unreadable",
 };
 
+/// Annotation scales of the file are damaged, of another version, or of objects the drawing does not have;
+/// those objects have one size.
+pub const ANNOTATION_SCALES_UNREADABLE: Reason = Reason {
+    code: "db.io.annotation_scales_unreadable",
+    outcome: Outcome::Dropped,
+    severity: Severity::Warning,
+    message_id: "db-io-loss-annotation-scales-unreadable",
+};
+
 /// A plotted layout names a plot style table the drawing does not have; its objects plot in their own
 /// colors and lineweights.
 pub const PLOT_STYLE_TABLE_MISSING: Reason = Reason {
@@ -92,6 +101,7 @@ pub const ALL: &[Reason] = &[
     PLOT_STYLE_TABLE_UNREADABLE,
     PLOT_STYLE_TABLE_MISSING,
     IMAGE_ITEM_LEFT_OUT,
+    ANNOTATION_SCALES_UNREADABLE,
 ];
 
 #[cfg(test)]

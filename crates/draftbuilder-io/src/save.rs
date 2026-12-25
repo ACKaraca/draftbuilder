@@ -27,6 +27,8 @@ pub struct Request {
     pub version_guid: Fingerprint,
     /// The drawing's handle high-water mark: handles the export assigns are above it.
     pub floor: u64,
+    /// The N of the current annotation scale 1:N, when the drawing stores one.
+    pub annotation_scale: Option<f64>,
 }
 
 /// The result of an export.
@@ -60,7 +62,8 @@ fn set_variable(drawing: &mut Drawing, name: &str, text: String) {
 
 /// Exports the model space `space` of `snapshot`, keeping the handles bound to the drawing's
 /// source document and assigning the others above `request.floor`. The fingerprint and the
-/// version GUID go into the header, and the plot style tables into the root dictionary.
+/// version GUID go into the header, and the plot style tables and the annotation scales into the root
+/// dictionary.
 ///
 /// # Errors
 /// The errors of [`arc_draft_dxf::export_drawing_with`].
@@ -89,12 +92,19 @@ pub fn export(snapshot: &Snapshot, space: ObjectId, request: &Request) -> Result
     let tables = crate::plot_style::write(snapshot, &mut drawing, request.floor, |id| {
         database.handle_of(id)
     });
-    let handles = exported
+    let handles: Vec<_> = exported
         .handles
         .into_iter()
         .filter_map(|(id, h)| Handle::new(h.0).map(|h| (id, h)))
         .chain(tables)
         .collect();
+    crate::annotation::write(
+        snapshot,
+        &mut drawing,
+        request.floor,
+        request.annotation_scale,
+        &handles,
+    );
     Ok(Exported {
         drawing,
         report,
