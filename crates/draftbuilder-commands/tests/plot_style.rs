@@ -1,5 +1,5 @@
 //! Plot style tables: the pens of a plot of the model space and of a layout, changing a table, undo and
-//! redo of the exact content, the typed forms, what a plot and a save report, and what is refused.
+//! redo of the exact content, the typed forms, the tables in a DXF file, what a plot and an open report, and what is refused.
 
 #![allow(clippy::unwrap_used, clippy::panic, reason = "test code")]
 
@@ -10,7 +10,9 @@ use std::collections::BTreeMap;
 use arc_command::{CommandLine, Submitted, Target};
 use arc_draft::layout::LAYOUT;
 use arc_draft::plot_style::{PLOT_STYLE_TABLE, PlotStyleTable};
+use arc_draft::types::LINETYPE;
 use common::Env;
+use draftbuilder_model::database::Database;
 use serde_json::{Value, json};
 
 const STYLE: &str = "draftbuilder.plot.style";
@@ -107,24 +109,100 @@ fn a_table_sets_the_pens_of_the_model_space_and_of_a_layout() {
     assert_eq!(pens(&mut env, json!({"layout": "A"})).0, plain);
 }
 
+/// Saves the drawing of `env` with `params` and opens the file, changed by `change`, in a new document.
+fn reopen(env: &mut Env, mut params: Value, change: impl Fn(String) -> String) -> (Env, Value) {
+    let path = env.path("styled.dxf");
+    params["path"] = json!(path);
+    env.run("draftbuilder.drawing.save_dxf", params);
+    let bytes = std::fs::read(&path).unwrap();
+    let bytes =
+        String::from_utf8(bytes).map_or_else(|e| e.into_bytes(), |t| change(t).into_bytes());
+    let mut opened = Env::new();
+    let path = opened.write("styled.dxf", &bytes);
+    let result = opened.run("draftbuilder.drawing.open_dxf", json!({"path": path}));
+    (opened, result)
+}
+
+/// The tables of the drawing as they are stored, with the name of a linetype in place of its identifier,
+/// and the handle of each.
+fn tables(env: &Env) -> Vec<(String, Option<String>)> {
+    let snapshot = env.document.snapshot();
+    let database = Database::of(&snapshot);
+    let rows = snapshot.iter_type(PLOT_STYLE_TABLE).unwrap();
+    let mut rows: Vec<_> = rows
+        .map(|(_, table)| {
+            let mut text = format!("{:?}", table.values);
+            for (_, linetype) in snapshot.iter_type(LINETYPE).unwrap() {
+                let name = common::name_of(&snapshot, linetype.id).unwrap();
+                text = text.replace(&format!("{:?}", linetype.id), &name);
+            }
+            (text, database.handle_of(table.id).map(|h| h.to_hex()))
+        })
+        .collect();
+    rows.sort();
+    rows
+}
+
 #[test]
-fn a_file_without_the_table_is_reported_when_saved_and_when_plotted() {
+fn a_dxf_file_keeps_the_tables_and_their_handles() {
+    let mut env = drawing();
+    env.run(
+        STYLE,
+        json!({"table": "Şablon", "pen": [0, 0, 0], "screening": 33.3}),
+    );
+    env.run(
+        STYLE,
+        json!({"table": "Şablon", "colors": [1], "pen": 5, "end": "round"}),
+    );
+    env.run(SETUP, json!({"layout": "A", "style_table": "Şablon"}));
+    let dashed = json!({"name": "Dashed", "elements": [{"kind": "dash", "length": 5.0}, {"kind": "gap", "length": 2.0}]});
+    let dashed = env.run("core.draft.linetype.load", dashed);
+    let named = json!({"name": "Named", "kind": "named", "styles": [
+        {"name": "Thin", "color": [0.1, 0.2, 0.3, 1.0], "lineweight": 0.13, "linetype": dashed["id"]},
+        {"name": "Line\nbreak", "join": "bevel"},
+    ]});
+    env.run("core.draft.plot_style_table.create", named);
+    let plot = json!({"layout": "A"});
+    for params in [
+        json!({}),
+        json!({"binary": true}),
+        json!({"version": "2000"}),
+    ] {
+        let (mut opened, result) = reopen(&mut env, params.clone(), |text| text);
+        assert!(
+            !result["report"].to_string().contains("XRECORD"),
+            "{result}"
+        );
+        assert_eq!(tables(&opened), tables(&env), "{params}");
+        assert!(tables(&env).iter().all(|(_, handle)| handle.is_some()));
+        assert_eq!(
+            pens(&mut opened, plot.clone()),
+            pens(&mut env, plot.clone())
+        );
+
+        // Saved again, the file has each table once, under the same handle; one more gets its own.
+        opened.run(STYLE, json!({"table": "More"}));
+        let (again, _) = reopen(&mut opened, json!({}), |text| {
+            assert_eq!(text.matches("ARC_PLOT_STYLE_TABLE_").count(), 3);
+            text
+        });
+        assert_eq!(tables(&again), tables(&opened));
+    }
+}
+
+#[test]
+fn a_table_the_file_cannot_give_is_reported_and_so_is_its_plot() {
     let mut env = drawing();
     env.run(STYLE, json!({"table": "Mono", "pen": [0, 0, 0]}));
     env.run(SETUP, json!({"layout": "A", "style_table": "Mono"}));
-    let path = env.path("styled.dxf");
-    let saved = env.run("draftbuilder.drawing.save_dxf", json!({"path": path}));
-    let left_out = |report: &Value| {
-        report
-            .to_string()
-            .contains("db.io.plot_style_table_left_out")
+    let newer = |text: String| {
+        let version = "AcDbXrecord\r\n280\r\n1\r\n 90\r\n1\r\n";
+        assert!(text.contains(version));
+        text.replace(version, "AcDbXrecord\r\n280\r\n1\r\n 90\r\n2\r\n")
     };
-    assert!(left_out(&saved["report"]), "{saved}");
-    assert_eq!(pens(&mut env, json!({"layout": "A"})).1, [""; 0]);
-
-    let mut opened = Env::new();
-    let path = opened.write("styled.dxf", &std::fs::read(&path).unwrap());
-    opened.run("draftbuilder.drawing.open_dxf", json!({"path": path}));
+    let (mut opened, result) = reopen(&mut env, json!({}), newer);
+    let report = result["report"].to_string();
+    assert!(report.contains("db.io.plot_style_table_unreadable"));
     let (_, codes) = pens(&mut opened, json!({"layout": "A"}));
     assert_eq!(codes, ["db.io.plot_style_table_missing"]);
     // Made again under the name the layout kept, the table applies.

@@ -7,11 +7,14 @@
 //!   source handle of every entity the import plan creates (the plan holds them, the import
 //!   does not apply them);
 //! - [`save`]: the export with the source handles of the database and the GUIDs written back,
-//!   and the loss items of the product ([`error`]).
+//!   and the loss items of the product ([`error`]);
+//! - [`plot_style`]: the plot style tables, which the format has no place for, as records of the
+//!   root dictionary.
 //!
 //! No function in this crate panics.
 
 pub mod error;
 pub mod open;
+pub mod plot_style;
 pub mod report;
 pub mod save;
