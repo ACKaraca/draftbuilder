@@ -72,6 +72,15 @@ pub const PLOT_STYLE_TABLE_MISSING: Reason = Reason {
     message_id: "db-io-loss-plot-style-table-missing",
 };
 
+/// A plotted image does not show items of the page: text in outline fonts, or a curve with too many
+/// points.
+pub const IMAGE_ITEM_LEFT_OUT: Reason = Reason {
+    code: "db.io.image_item_left_out",
+    outcome: Outcome::Dropped,
+    severity: Severity::Warning,
+    message_id: "db-io-loss-image-item-left-out",
+};
+
 /// Every reason of this crate.
 pub const ALL: &[Reason] = &[
     FINGERPRINT_ASSIGNED,
@@ -82,6 +91,7 @@ pub const ALL: &[Reason] = &[
     CURRENT_LAYER_FALLBACK,
     PLOT_STYLE_TABLE_UNREADABLE,
     PLOT_STYLE_TABLE_MISSING,
+    IMAGE_ITEM_LEFT_OUT,
 ];
 
 #[cfg(test)]

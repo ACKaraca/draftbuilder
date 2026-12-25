@@ -103,7 +103,7 @@ fn an_area_larger_than_the_page_is_reported_and_a_window_plots_its_part() {
 fn a_refused_plot_leaves_the_file_as_it_was() {
     let mut env = drawing();
     env.write("kept.pdf", b"before");
-    env.write("kept.png", b"before");
+    env.write("kept.jpg", b"before");
     let refused = [
         (json!({"scale": 0.0}), "kept.pdf", "db.cmd.value_invalid"),
         (
@@ -111,7 +111,7 @@ fn a_refused_plot_leaves_the_file_as_it_was() {
             "kept.pdf",
             "db.cmd.value_invalid",
         ),
-        (json!({}), "kept.png", "db.cmd.plot_format_unknown"),
+        (json!({}), "kept.jpg", "db.cmd.plot_format_unknown"),
     ];
     for (mut params, name, code) in refused {
         params["path"] = json!(env.path(name));
@@ -164,4 +164,60 @@ fn the_typed_form_asks_for_every_setting() {
     // 20 m at 1:50 is 400 mm, the whole width between the margins.
     let svg = std::fs::read_to_string(path).unwrap();
     assert!((drawn_size(&svg)[1] - 200.0).abs() < 1e-3);
+}
+
+/// The size in pixels in the header of a PNG file.
+fn png_size(bytes: &[u8]) -> [u32; 2] {
+    assert!(bytes.starts_with(b"\x89PNG\r\n\x1a\n"));
+    let at = |i: usize| u32::from_be_bytes(bytes[i..i + 4].try_into().unwrap());
+    [at(16), at(20)]
+}
+
+#[test]
+fn an_image_has_the_pixels_of_the_page_and_shows_the_drawing() {
+    let mut env = drawing();
+    // A4 across is 297 mm by 210 mm; at 25.4 pixels per inch a pixel is a millimeter.
+    let millimeter = json!({"scale": 100.0, "dpi": 25.4});
+    let (result, _) = plot(&mut env, "plan.png", millimeter.clone());
+    assert_eq!(result["page"], json!([297.0, 210.0]));
+    assert_eq!(result["report"]["header"]["format"], "png");
+    assert_eq!(result["report"]["items"], json!([]));
+    let png = std::fs::read(env.path("plan.png")).unwrap();
+    assert_eq!(png_size(&png), [297, 210]);
+
+    // The TIFF holds three plain bytes a pixel after its header: the wall of 200 mm by 100 mm in the
+    // middle of the page is dark, and the paper beside and inside it is white.
+    let (result, _) = plot(&mut env, "plan.TIF", millimeter);
+    assert_eq!(result["report"]["header"]["format"], "tiff");
+    let tiff = std::fs::read(env.path("plan.TIF")).unwrap();
+    let pixels = 297 * 210 * 3;
+    assert!(tiff.starts_with(b"II*\0") && tiff.len() > pixels);
+    let start = tiff.windows(4).position(|w| w == [255; 4]).unwrap();
+    let red = |x: usize, y: usize| tiff[start + (y * 297 + x) * 3];
+    let darkest = |xs: std::ops::Range<usize>, y| xs.map(|x| red(x, y)).min().unwrap();
+    assert!(darkest(46..51, 105) < 160, "the left wall");
+    assert_eq!(darkest(5..46, 105), 255);
+    assert_eq!(darkest(52..245, 105), 255);
+
+    let (_, _) = plot(&mut env, "default.png", json!({}));
+    let png = std::fs::read(env.path("default.png")).unwrap();
+    assert_eq!(png_size(&png), [3508, 2481], "300 pixels per inch");
+}
+
+#[test]
+fn an_image_is_refused_with_a_wrong_resolution_or_too_many_pixels() {
+    let mut env = drawing();
+    for (name, dpi, code) in [
+        ("a.pdf", 300.0, "db.cmd.value_invalid"),
+        ("a.svg", 300.0, "db.cmd.value_invalid"),
+        ("a.png", 0.0, "draft.raster.invalid"),
+        ("a.tiff", 10_001.0, "draft.raster.invalid"),
+        ("a.png", 2_000.0, "draft.raster.too_large"),
+    ] {
+        let path = env.path(name);
+        let params = json!({"path": path, "dpi": dpi});
+        let error = env.invoke(PLOT, params).unwrap_err();
+        assert_eq!(error.code(), code, "{name} {dpi}");
+        assert!(!std::path::Path::new(&path).exists());
+    }
 }
