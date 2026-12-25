@@ -406,6 +406,7 @@ pub mod codes {
 }
 
 /// A message identifier of this crate that is not an error code.
+#[derive(Clone, Copy)]
 pub struct Message {
     /// The identifier in `locales/en-US/draftbuilder-commands.ftl`.
     pub message_id: &'static str,

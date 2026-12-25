@@ -38,6 +38,7 @@ pub mod modify;
 pub mod names;
 pub mod new_drawing;
 pub mod open;
+pub mod page_setup;
 pub mod plot;
 pub mod precision;
 pub mod property;
