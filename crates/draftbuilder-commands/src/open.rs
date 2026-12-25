@@ -232,7 +232,8 @@ pub(crate) fn open_drawing(
     if !is_empty(ctx) {
         return Err(Error::new(codes::DRAWING_NOT_EMPTY));
     }
-    let output = read_drawing(ctx, path, format)?;
+    let mut output = read_drawing(ctx, path, format)?;
+    let tables = draftbuilder_io::plot_style::take(&mut output.drawing);
     ctx.progress(0.5, OPEN_PROGRESS.message_id);
     let file_unit = unit_of(&output.drawing);
     let target = unit.unwrap_or(file_unit);
@@ -287,6 +288,14 @@ pub(crate) fn open_drawing(
         draftbuilder_io::error::LAYER_NAME_CASE_DUPLICATE,
         "layer",
         groups,
+    );
+
+    let unread = crate::plot_style::load(ctx, &tables)?;
+    draftbuilder_io::report::note(
+        &mut plan.report,
+        draftbuilder_io::error::PLOT_STYLE_TABLE_UNREADABLE,
+        "PLOT_STYLE_TABLE",
+        unread,
     );
 
     let bound = created.iter().filter_map(|c| c.source).map(|h| h.0);

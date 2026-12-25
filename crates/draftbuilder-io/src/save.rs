@@ -8,7 +8,7 @@ use arc_draft_dxf::{HandlePolicy, export_drawing_with};
 use arc_io_dxf::loss::LossReport;
 use arc_io_dxf::model::HeaderVariable;
 use arc_io_dxf::{Drawing, Group};
-use draftbuilder_model::database::SOURCE_DOCUMENT;
+use draftbuilder_model::database::{Database, SOURCE_DOCUMENT};
 use draftbuilder_model::{Fingerprint, Handle};
 
 use crate::error::FINGERPRINT_ASSIGNED;
@@ -38,8 +38,8 @@ pub struct Exported {
     pub report: LossReport,
     /// The entities written, in the space and in blocks.
     pub entities: u64,
-    /// The handle written for each exported object (entities, layers, linetypes, styles and
-    /// block records).
+    /// The handle written for each exported object (entities, layers, linetypes, styles,
+    /// block records and plot style tables).
     pub handles: Vec<(ObjectId, Handle)>,
 }
 
@@ -60,7 +60,7 @@ fn set_variable(drawing: &mut Drawing, name: &str, text: String) {
 
 /// Exports the model space `space` of `snapshot`, keeping the handles bound to the drawing's
 /// source document and assigning the others above `request.floor`. The fingerprint and the
-/// version GUID go into the header.
+/// version GUID go into the header, and the plot style tables into the root dictionary.
 ///
 /// # Errors
 /// The errors of [`arc_draft_dxf::export_drawing_with`].
@@ -85,10 +85,15 @@ pub fn export(snapshot: &Snapshot, space: ObjectId, request: &Request) -> Result
         VERSION_VARIABLE,
         request.version_guid.to_braced(),
     );
+    let database = Database::of(snapshot);
+    let tables = crate::plot_style::write(snapshot, &mut drawing, request.floor, |id| {
+        database.handle_of(id)
+    });
     let handles = exported
         .handles
         .into_iter()
         .filter_map(|(id, h)| Handle::new(h.0).map(|h| (id, h)))
+        .chain(tables)
         .collect();
     Ok(Exported {
         drawing,

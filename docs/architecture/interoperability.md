@@ -143,6 +143,31 @@ file, typed objects other than dictionaries (`XRECORD`, `LAYOUT`, `GROUP`), pape
 extended data of block records. A custom entity is kept, but it cannot be selected or moved. The rules and the list of items are in
 [overview](overview.md#open-and-save).
 
+### Plot style tables in DXF
+
+DXF has no object for a plot style table; a layout only names one. DraftBuilder writes each table of the
+drawing as an `XRECORD` of the root dictionary, under the entry `ARC_PLOT_STYLE_TABLE_<n>`, and reads it
+back. Other applications do not use the record. Its groups, in this order:
+
+| Group | Content |
+|---|---|
+| 90 | Version of the record, 1 |
+| 1 | Name of the table |
+| 70 | Kind: 0 color-dependent, 1 named |
+| 3 | Description, if any |
+| 71 | Starts a style: its color index, 0 to 255, or -1 for none |
+| 2 | Name of the style, if any |
+| 40, 41, 42, 43 | Color on paper as linear red, green, blue and alpha; absent for the color of the object |
+| 62 or 4 | Index or name the color was chosen by, if any |
+| 44 | Lineweight in millimeters; absent for the lineweight of the object |
+| 45 | Ink in percent |
+| 6 | Name of the linetype; absent for the linetype of the object |
+| 72 | Line ends: 0 butt, 1 square, 2 round |
+| 73 | Line corners: 0 miter, 1 bevel, 2 round |
+
+A record of another version, with a value out of range, a linetype the file lacks or the name of an
+earlier table is left out, and the report of the import counts it.
+
 ### Status of the drawing formats
 
 | Format | Read | Write | Validation |

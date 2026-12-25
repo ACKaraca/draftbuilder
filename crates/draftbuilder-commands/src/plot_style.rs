@@ -2,16 +2,19 @@
 //! kept in a plot style table that a layout or a plot names.
 //!
 //! The tables and their effect on the pens are the foundation's (`arc-draft`). A table is an object of the
-//! drawing; a DXF file has no place for one, which a save reports.
+//! drawing, and a DXF file carries it as a record of its own (`draftbuilder-io`, `plot_style`).
 
 use std::collections::BTreeSet;
 
 use arc_base::{Dimension, Error, Result};
 use arc_command::{Accept, CommandSpec, Context, IdParam, Prompt, PromptInput, PromptState, Step};
-use arc_doc::{FieldPath, Header, Snapshot, Value};
+use arc_doc::{FieldPath, Header, Snapshot, SourceMap, Value};
 use arc_draft::plot_style::{EndStyle, JoinStyle, PLOT_STYLE_TABLE, TableKind, style, table};
-use arc_draft::types::{MAX_LINEWEIGHT_MM, defaults, enum_at};
+use arc_draft::types::{LINETYPE, MAX_LINEWEIGHT_MM, defaults, enum_at};
 use arc_draft_dxf::fields::name_of;
+use draftbuilder_io::plot_style::Record;
+use draftbuilder_model::Handle;
+use draftbuilder_model::database::{FORMAT, SOURCE_DOCUMENT};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -110,6 +113,40 @@ pub(crate) fn count(snapshot: &Snapshot) -> usize {
     snapshot
         .iter_type(PLOT_STYLE_TABLE)
         .map_or(0, Iterator::count)
+}
+
+/// The most tables an opened file brings; the rest are reported.
+const MAX_TABLES: usize = 1024;
+
+/// Creates the tables of `records` with their handles and returns how many could not be read. Of two
+/// tables whose names differ only by case, the first one counts.
+pub(crate) fn load(ctx: &mut Context<'_>, records: &[Record]) -> Result<u64> {
+    let mut unread = records.len().saturating_sub(MAX_TABLES) as u64;
+    for record in records.iter().take(MAX_TABLES) {
+        let snapshot = ctx.snapshot().clone();
+        let values = record.values(|name| style_named(&snapshot, LINETYPE, name));
+        let values = values.filter(|values| match values.get(table::NAME) {
+            Some(Some(Value::String(name))) => {
+                style_named(&snapshot, PLOT_STYLE_TABLE, name).is_none()
+            }
+            _ => false,
+        });
+        let Some(values) = values else {
+            unread += 1;
+            continue;
+        };
+        let id = ctx.new_id();
+        let txn = ctx.txn()?;
+        txn.create(PLOT_STYLE_TABLE, id, Header::default(), values)?;
+        // A handle that another object of a damaged file has stays with that object.
+        let mut map = SourceMap::of(txn.snapshot());
+        if let Some(handle) = record.handle.map(Handle::to_hex)
+            && map.resolve(FORMAT, SOURCE_DOCUMENT, &handle).is_none()
+        {
+            map.bind(txn, FORMAT, SOURCE_DOCUMENT, &handle, id)?;
+        }
+    }
+    Ok(unread)
 }
 
 /// The index of a style record.
