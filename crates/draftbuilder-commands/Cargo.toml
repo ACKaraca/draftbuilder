@@ -13,7 +13,7 @@ arc-base = { workspace = true }
 arc-geom = { workspace = true }
 arc-command = { workspace = true, features = ["headless"] }
 arc-doc = { workspace = true }
-arc-draft = { workspace = true }
+arc-draft = { workspace = true, features = ["raster"] }
 arc-draft-dxf = { workspace = true }
 arc-io-dwg = { workspace = true }
 arc-io-dxf = { workspace = true }

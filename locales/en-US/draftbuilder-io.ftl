@@ -9,3 +9,4 @@ db-io-loss-header-value-clamped = A header variable holds a number outside its s
 db-io-loss-current-layer-fallback = The current layer of the file is frozen or missing; layer 0 is current.
 db-io-loss-plot-style-table-unreadable = The file has plot style tables that could not be read; the drawing does not have them.
 db-io-loss-plot-style-table-missing = A layout names a plot style table the drawing does not have; its objects plot in their own colors and lineweights.
+db-io-loss-image-item-left-out = The image does not show some items of the page: text in outline fonts, or curves with too many points.

@@ -1,8 +1,8 @@
 //! PLOT (`draftbuilder.plot.file`, area `plot`): writes a layout, or the model space on an ISO paper
-//! size at a scale or fitted to the page, as one page of a PDF or SVG file;
+//! size at a scale or fitted to the page, as one page of a PDF or SVG file or as a PNG or TIFF image;
 //! or several layouts, each on a page of its own, as one PDF file.
 //!
-//! The page and both writers are the foundation's (`arc-draft`, `arc-io-pdf`). The rows of the
+//! The page and the writers are the foundation's (`arc-draft`, `arc-io-pdf`). The rows of the
 //! capability document, with what the command supports, are in `docs/architecture/overview.md`.
 
 use std::path::Path;
@@ -18,6 +18,8 @@ use arc_draft::display::{DisplayOptions, Lists};
 use arc_draft::plot::{
     Paper as Page, PlotArea, PlotOptions, PlotScale, PlotStream, layout_stream, model_stream,
 };
+use arc_draft::raster::{RasterOptions, render};
+use arc_io_dxf::loss::{Direction, LossHeader, LossReport, LossSummary};
 use arc_io_pdf::{MAX_LAYOUTS, OutlineEntry, WriteOptions, write_pdf, write_svg};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -32,6 +34,9 @@ use crate::vocabulary::{Area, register_names};
 
 /// The blank margin at every edge of the page, in millimeters.
 pub(crate) const MARGIN_MM: f64 = 10.0;
+
+/// The most pixels of an image: an A0 page at 300 dots per inch has 139 million.
+const MAX_PIXELS: u64 = 150_000_000;
 
 /// An ISO 216 paper size.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, JsonSchema)]
@@ -88,8 +93,8 @@ pub enum Orientation {
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct PlotParams {
-    /// The file to write, inside the session's write roots; its extension, `.pdf` or `.svg`, is the
-    /// format.
+    /// The file to write, inside the session's write roots; its extension, `.pdf`, `.svg`, `.png`,
+    /// `.tif` or `.tiff`, is the format.
     #[schemars(length(min = 1, max = 4095))]
     pub path: String,
     /// The name of the layout to plot, with its own paper, margins and scale; the settings below are for
@@ -120,6 +125,9 @@ pub struct PlotParams {
     #[serde(default)]
     #[schemars(length(min = 1, max = 255))]
     pub style_table: Option<String>,
+    /// The pixels per inch of an image, 1 to 10000; 300 when absent. Only for PNG and TIFF.
+    #[serde(default)]
+    pub dpi: Option<f64>,
 }
 
 /// The result of `draftbuilder.plot.file`.
@@ -226,12 +234,23 @@ pub(crate) const ORIENTATIONS: [(&str, Message); 2] = [
     ("portrait", OPTION_PORTRAIT),
 ];
 
-/// Whether the file is a PDF; otherwise it is an SVG.
-fn is_pdf(path: &str) -> Result<bool> {
+/// The format of a plot file.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Format {
+    Pdf,
+    Svg,
+    Png,
+    Tiff,
+}
+
+/// The format the extension of the file names.
+fn format_of(path: &str) -> Result<Format> {
     let extension = Path::new(path).extension().and_then(|e| e.to_str());
     match extension.map(str::to_ascii_lowercase).as_deref() {
-        Some("pdf") => Ok(true),
-        Some("svg") => Ok(false),
+        Some("pdf") => Ok(Format::Pdf),
+        Some("svg") => Ok(Format::Svg),
+        Some("png") => Ok(Format::Png),
+        Some("tif" | "tiff") => Ok(Format::Tiff),
         _ => Err(Error::new(codes::PLOT_FORMAT_UNKNOWN)),
     }
 }
@@ -316,6 +335,32 @@ fn layout_page(snapshot: &Snapshot, name: &str, p: &PlotParams) -> Result<(PlotS
     Ok((stream, missing))
 }
 
+/// The image of a page and the report of what it does not show.
+fn image(stream: &PlotStream, format: Format, dpi: Option<f64>) -> Result<(Vec<u8>, LossReport)> {
+    let options = RasterOptions {
+        dpi: dpi.unwrap_or(RasterOptions::default().dpi),
+        max_pixels: MAX_PIXELS,
+    };
+    let raster = render(stream, &options)?;
+    let (name, bytes) = match format {
+        Format::Tiff => ("tiff", raster.tiff()?),
+        _ => ("png", raster.png()?),
+    };
+    let mut report = LossReport {
+        header: LossHeader::new(name, "", Direction::Export, None),
+        summary: LossSummary::default(),
+        items: Vec::new(),
+        truncated: false,
+    };
+    draftbuilder_io::report::note(
+        &mut report,
+        draftbuilder_io::error::IMAGE_ITEM_LEFT_OUT,
+        "IMAGE",
+        u64::try_from(raster.skipped).unwrap_or(u64::MAX),
+    );
+    Ok((bytes, report))
+}
+
 /// A bookmark for each page of several layouts, without the control characters a name from a file may hold.
 fn bookmarks(names: &[&String]) -> Vec<OutlineEntry> {
     if names.len() < 2 {
@@ -330,10 +375,13 @@ fn bookmarks(names: &[&String]) -> Vec<OutlineEntry> {
 }
 
 fn run(ctx: &mut Context<'_>, p: PlotParams) -> Result<PlotResult> {
-    let pdf = is_pdf(&p.path)?;
+    let format = format_of(&p.path)?;
+    if p.dpi.is_some() && matches!(format, Format::Pdf | Format::Svg) {
+        return Err(invalid("dpi"));
+    }
     if p.layouts.len() > MAX_LAYOUTS
         || (p.layout.is_some() && !p.layouts.is_empty())
-        || (p.layouts.len() > 1 && !pdf)
+        || (p.layouts.len() > 1 && format != Format::Pdf)
     {
         return Err(invalid("layouts"));
     }
@@ -360,19 +408,19 @@ fn run(ctx: &mut Context<'_>, p: PlotParams) -> Result<PlotResult> {
     };
     let pages: Vec<&PlotStream> = streams.iter().collect();
     let first = streams.first().ok_or_else(|| invalid("layouts"))?;
-    let mut output = if pdf {
-        write_pdf(&pages, &mut write)?
-    } else {
-        write_svg(first, &mut write)?
+    let (bytes, mut report) = match format {
+        Format::Pdf => write_pdf(&pages, &mut write).map(|o| (o.bytes, o.report))?,
+        Format::Svg => write_svg(first, &mut write).map(|o| (o.bytes, o.report))?,
+        Format::Png | Format::Tiff => image(first, format, p.dpi)?,
     };
     ctx.checkpoint()?;
-    let warnings = write_atomic(ctx.session(), Path::new(&p.path), &output.bytes)?;
+    let warnings = write_atomic(ctx.session(), Path::new(&p.path), &bytes)?;
     if let Some(name) = names.last() {
         crate::layout::remember(ctx, name);
     }
-    output.report.header.file_name = Some(p.path.clone());
+    report.header.file_name = Some(p.path.clone());
     draftbuilder_io::report::note(
-        &mut output.report,
+        &mut report,
         draftbuilder_io::error::PLOT_STYLE_TABLE_MISSING,
         "PLOT_STYLE_TABLE",
         missing_tables,
@@ -382,7 +430,7 @@ fn run(ctx: &mut Context<'_>, p: PlotParams) -> Result<PlotResult> {
         page: [first.width, first.height],
         pages: streams.len(),
         cropped,
-        report: serde_json::to_value(&output.report)
+        report: serde_json::to_value(&report)
             .map_err(|_| Error::new(arc_command::error::codes::RESULT_INVALID))?,
         warnings,
     })
@@ -521,7 +569,7 @@ pub(crate) fn check(state: &PromptState<'_>, prompt: &Prompt, input: &PromptInpu
             crate::layout::named(state.snapshot, name).map(|_| ())
         }
         ("style_table", PromptInput::Text(name)) => stored_name(state.snapshot, name).map(|_| ()),
-        ("path", PromptInput::Text(path)) => is_pdf(path).map(|_| ()),
+        ("path", PromptInput::Text(path)) => format_of(path).map(|_| ()),
         _ => Ok(()),
     }
 }
