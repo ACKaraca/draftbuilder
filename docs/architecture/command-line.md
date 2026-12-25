@@ -173,8 +173,8 @@ designed to run interactively (with display updates) or headless through the CLI
 with a per-drawing report, and `RSCRIPT`, delays and resume points behave conventionally
 ([DB-AUTO-011](../product/capabilities/18-customization-automation.md),
 [DB-AUTO-012](../product/capabilities/18-customization-automation.md)). As implemented in M1, a script is
-typed lines run through `CommandLine` on one drawing, one package per `draftbuilder-cli script` run; the
-interactive run, the set of drawings, `RSCRIPT`, delays and resume points are not built yet. The rules and
+typed lines run through `CommandLine` on a package, or on every drawing of a folder; the
+interactive run, `RSCRIPT`, delays and resume points are not built yet. The rules and
 the report are in [overview.md](overview.md#scripts-and-workflows). A line that sets a setting beside a waiting
 prompt is refused unless the setting cannot change the meaning of an answer already given (the list is
 `settings::TRANSPARENT_SETTINGS`); a script is limited in size, line length, line count and tokens per line. A failing command stops the script for

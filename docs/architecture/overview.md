@@ -728,6 +728,19 @@ of the opens and saves, the skipped objects and the failure. The package is save
 succeeds and `--save` is given; a created package that is not saved is removed, and so is a created
 package whose run fails. Exit codes are the shared ones.
 
+`draftbuilder-cli script --folder <dir> --script <file>` runs the script on every `.dxf` and `.dwg` file
+directly in a folder, in the order of the names, each in a document of its own. The list is made before the
+first script runs, so files a script writes there are not run on. The text `{drawing}` in the script is the
+name of the file without its extension: `draftbuilder.plot.file path="out/{drawing}.pdf"` gives each drawing
+a PDF file of its own. A script that uses it refuses a drawing whose name has a quote, a backslash or a
+control character (`db.cmd.name_invalid`). The files change only with `--save`: a drawing whose script
+succeeds is then written back in place as DXF of the newest version; a DWG file cannot be saved, which fails
+that drawing. `--folder` is the permission to open the drawings; what the script may do follows
+`--allow-edit` and the roots, and it cannot undo the opening. A drawing that fails does not stop the others.
+The report has a row for each drawing in `drawings` (`file`, the import report `opened`, the report of the
+`script`, the save report `saved` and the code of the `error`) and the number of the `failed` ones; the exit
+code is that of the first drawing that failed.
+
 Handles. A save writes the handles of the objects it writes; the objects that had none get handles above
 a floor. The floor is the larger of the document's high-water mark and the highest handle the save has
 already written for this drawing in this process. That mark is kept per drawing, keyed by its fingerprint,
