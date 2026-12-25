@@ -104,6 +104,12 @@ pub mod codes {
         category: Category::NotFound,
         message_id: "db-cmd-plot-style-table-unknown",
     };
+    /// An annotative object keeps at least one annotation scale.
+    pub const ANNOTATION_LAST_SCALE: ErrorCode = ErrorCode {
+        code: "db.cmd.annotation_last_scale",
+        category: Category::Conflict,
+        message_id: "db-cmd-annotation-last-scale",
+    };
     /// The model space draws nothing, so there is nothing to fit.
     pub const NOTHING_DRAWN: ErrorCode = ErrorCode {
         code: "db.cmd.nothing_drawn",
@@ -381,6 +387,7 @@ pub mod codes {
         BLOCK_UNKNOWN,
         LAYOUT_UNKNOWN,
         PLOT_STYLE_TABLE_UNKNOWN,
+        ANNOTATION_LAST_SCALE,
         NOTHING_DRAWN,
         LINETYPE_UNKNOWN,
         NAME_INVALID,

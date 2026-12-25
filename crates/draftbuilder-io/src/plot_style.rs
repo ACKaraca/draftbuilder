@@ -14,9 +14,10 @@ use arc_doc::{ColorSource, ColorValue, Snapshot, Value};
 use arc_draft::plot_style::{MAX_STYLES, PLOT_STYLE_TABLE, style, table};
 use arc_draft::types::{MAX_LINEWEIGHT_MM, NAME_BYTES, TEXT_BYTES};
 use arc_draft_dxf::fields::name_of;
-use arc_io_dxf::model::{Dictionary, DictionaryEntry, Table, XRecord};
-use arc_io_dxf::{Drawing, Entity, EntityKind, Group, Object, ObjectKind, Value as Data};
+use arc_io_dxf::{Drawing, Group, Value as Data};
 use draftbuilder_model::Handle;
+
+use crate::record::{self, find, int};
 
 /// The start of the name of each record in the root dictionary; a number follows.
 pub const ENTRY_PREFIX: &str = "ARC_PLOT_STYLE_TABLE_";
@@ -49,62 +50,6 @@ pub struct Record {
     groups: Vec<Group>,
 }
 
-/// Every handle a drawing uses.
-fn handles(drawing: &Drawing) -> BTreeSet<u64> {
-    fn entity(e: &Entity, out: &mut BTreeSet<u64>) {
-        out.extend(e.source_id().map(|h| h.0));
-        let (children, end) = match &e.kind {
-            EntityKind::Polyline(p) => (&p.vertices, &p.seqend),
-            EntityKind::Insert(i) => (&i.attribs, &i.seqend),
-            _ => return,
-        };
-        for child in children.iter().chain(end.as_deref()) {
-            entity(child, out);
-        }
-    }
-    fn table<T>(t: Option<&Table<T>>, out: &mut BTreeSet<u64>) {
-        if let Some(t) = t {
-            out.extend(t.head.handle.map(|h| h.0));
-            out.extend(t.entries.iter().filter_map(|e| e.head.handle).map(|h| h.0));
-        }
-    }
-    let mut out = BTreeSet::new();
-    let t = &drawing.tables;
-    table(t.vports.as_ref(), &mut out);
-    table(t.linetypes.as_ref(), &mut out);
-    table(t.layers.as_ref(), &mut out);
-    table(t.styles.as_ref(), &mut out);
-    table(t.views.as_ref(), &mut out);
-    table(t.ucs.as_ref(), &mut out);
-    table(t.appids.as_ref(), &mut out);
-    table(t.dimstyles.as_ref(), &mut out);
-    table(t.block_records.as_ref(), &mut out);
-    let preserved = t.preserved.iter().flat_map(|p| &p.entries);
-    out.extend(preserved.filter_map(|r| r.handle()).map(|h| h.0));
-    for block in &drawing.blocks {
-        for e in [&block.begin, &block.end]
-            .into_iter()
-            .chain(&block.entities)
-        {
-            entity(e, &mut out);
-        }
-    }
-    for e in &drawing.entities {
-        entity(e, &mut out);
-    }
-    let objects = drawing.objects.iter().filter_map(Object::source_id);
-    out.extend(objects.map(|h| h.0));
-    out
-}
-
-/// The dictionary of an object without an owner, which the root dictionary is.
-fn root_of(object: &mut Object) -> Option<&mut Dictionary> {
-    match &mut object.kind {
-        ObjectKind::Dictionary(d) if object.head.owner.is_none_or(|h| h.0 == 0) => Some(d),
-        _ => None,
-    }
-}
-
 /// Adds the plot style tables of `snapshot` to the exported `drawing` and returns the handle of each. A
 /// table keeps the handle `bound` gives; another gets one above `floor` and every handle in use.
 pub fn write(
@@ -116,48 +61,19 @@ pub fn write(
     let Ok(tables) = snapshot.iter_type(PLOT_STYLE_TABLE) else {
         return Vec::new();
     };
-    let tables: Vec<_> = tables.map(|(_, object)| object).collect();
-    if tables.is_empty() {
-        return Vec::new();
-    }
-    let mut used = handles(drawing);
-    let mut top = used.last().copied().unwrap_or(0).max(floor);
-    let Some(at) = drawing
-        .objects
-        .iter_mut()
-        .position(|o| root_of(o).is_some())
-    else {
-        return Vec::new();
-    };
-    let owner = drawing.objects.get(at).and_then(|o| o.head.handle);
-    let mut written = Vec::new();
-    let mut entries = Vec::new();
-    for (number, object) in (1..).zip(tables) {
-        let kept = bound(object.id).filter(|h| used.insert(h.value()));
-        let handle = kept.or_else(|| {
-            top = top.saturating_add(1);
-            Handle::new(top)
-        });
-        let Some(handle) = handle else { continue };
-        let mut record = Object::new(ObjectKind::XRecord(XRecord {
-            cloning: Some(1),
-            data: groups(snapshot, &object.values),
-        }));
-        let number: u64 = number;
-        record.head.handle = Some(arc_io_dxf::Handle(handle.value()));
-        record.head.owner = owner;
-        drawing.objects.push(record);
-        entries.push(DictionaryEntry {
-            name: format!("{ENTRY_PREFIX}{number}"),
-            handle: arc_io_dxf::Handle(handle.value()),
-            hard_owner: true,
-        });
-        written.push((object.id, handle));
-    }
-    if let Some(root) = drawing.objects.get_mut(at).and_then(root_of) {
-        root.entries.extend(entries);
-    }
-    written
+    let (ids, records): (Vec<_>, Vec<_>) = (1_u64..)
+        .zip(tables)
+        .map(|(number, (_, object))| {
+            let name = format!("{ENTRY_PREFIX}{number}");
+            let groups = groups(snapshot, &object.values);
+            (object.id, (name, bound(object.id), groups))
+        })
+        .unzip();
+    let handles = record::add(drawing, floor, records);
+    ids.into_iter()
+        .zip(handles)
+        .filter_map(|(id, handle)| Some((id, handle?)))
+        .collect()
 }
 
 /// The groups of the table with the stored `values`.
@@ -220,35 +136,10 @@ fn put(out: &mut Vec<Group>, code: i16, value: Option<&Option<Value>>) {
 /// Takes the table records out of `drawing`, with their entries in the root dictionary, in the order of
 /// the file. An entry of that name that leads to anything else stays.
 pub fn take(drawing: &mut Drawing) -> Vec<Record> {
-    let ours = |e: &DictionaryEntry| e.name.starts_with(ENTRY_PREFIX);
-    let roots = drawing.objects.iter_mut().filter_map(root_of);
-    let listed: BTreeSet<u64> = roots
-        .flat_map(|d| d.entries.iter().filter(|e| ours(e)).map(|e| e.handle.0))
-        .collect();
-    if listed.is_empty() {
-        return Vec::new();
-    }
-    let mut records = Vec::new();
-    let mut taken = BTreeSet::new();
-    drawing.objects.retain_mut(|object| {
-        let handle = object.head.handle.map_or(0, |h| h.0);
-        match &mut object.kind {
-            ObjectKind::XRecord(x) if listed.contains(&handle) => {
-                taken.insert(handle);
-                records.push(Record {
-                    handle: Handle::new(handle),
-                    groups: std::mem::take(&mut x.data),
-                });
-                false
-            }
-            _ => true,
-        }
-    });
-    for root in drawing.objects.iter_mut().filter_map(root_of) {
-        root.entries
-            .retain(|e| !(ours(e) && taken.contains(&e.handle.0)));
-    }
-    records
+    record::take(drawing, |name| name.starts_with(ENTRY_PREFIX))
+        .into_iter()
+        .map(|(handle, groups)| Record { handle, groups })
+        .collect()
 }
 
 impl Record {
@@ -332,19 +223,6 @@ fn style_of(
         Some(Value::Enum(variant(groups, code::END, 2)?)),
         Some(Value::Enum(variant(groups, code::JOIN, 2)?)),
     ])
-}
-
-/// The value of the first group of `code`.
-fn find(groups: &[Group], code: i16) -> Option<&Data> {
-    groups.iter().find(|g| g.code == code).map(|g| &g.value)
-}
-
-/// A whole number that must be present.
-fn int(groups: &[Group], code: i16) -> Option<i64> {
-    match find(groups, code) {
-        Some(Data::Int(v)) => Some(*v),
-        _ => None,
-    }
 }
 
 /// An enumeration value from 0 to `max` that must be present.

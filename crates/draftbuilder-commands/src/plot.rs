@@ -301,7 +301,10 @@ fn model_page(snapshot: &Snapshot, p: &PlotParams) -> Result<(PlotStream, bool)>
             .transpose()?,
         ..PlotOptions::default()
     };
-    let display = DisplayOptions::default();
+    let display = DisplayOptions {
+        annotation_scale: crate::annotation::shown(snapshot, Some(space)),
+        ..DisplayOptions::default()
+    };
     let stream = model_stream(snapshot, Lists::Direct, space, &page, &options, &display)?;
     // The area is centered, so one that is too large is cut to the full printable side.
     let [low, high] = stream.area;
@@ -597,5 +600,6 @@ pub fn register(registry: &mut Registry) -> Result<()> {
     }
     registry.register(crate::page_setup::command())?;
     registry.register(crate::plot_style::command())?;
+    registry.register(crate::annotation::command())?;
     register_names(registry, Area::Plot)
 }

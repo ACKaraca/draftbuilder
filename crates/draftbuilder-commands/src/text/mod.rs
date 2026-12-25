@@ -157,7 +157,7 @@ fn style_of(snapshot: &Snapshot, name: Option<&str>) -> Result<Option<ObjectId>>
 }
 
 /// The fixed height of a style, `None` when its height is variable.
-fn fixed_height(snapshot: &Snapshot, style: Option<ObjectId>) -> Option<f64> {
+pub(crate) fn fixed_height(snapshot: &Snapshot, style: Option<ObjectId>) -> Option<f64> {
     let object = snapshot.get(snapshot.resolve(style?).ok()?).ok()?;
     f64_at(&object.values, style_field::HEIGHT).filter(|h| *h > 0.0)
 }

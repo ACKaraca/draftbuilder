@@ -598,6 +598,33 @@ pub const TABLE: &[Setting] = &[
         },
     },
     Setting {
+        name: crate::annotation::CURRENT,
+        compat: None,
+        kind: Kind::Real {
+            min: 1e-6,
+            max: 1e6,
+        },
+        scope: Scope::Drawing,
+        default: "1",
+        header: None,
+        quantity: Quantity::Neither,
+        description: Text {
+            message_id: "db-setting-annotation-scale-current",
+        },
+    },
+    Setting {
+        name: crate::annotation::NEW_OBJECTS,
+        compat: None,
+        kind: Kind::Bool,
+        scope: Scope::Drawing,
+        default: "false",
+        header: None,
+        quantity: Quantity::Neither,
+        description: Text {
+            message_id: "db-setting-annotation-new-objects",
+        },
+    },
+    Setting {
         name: "snap.override.typed_first",
         compat: None,
         kind: Kind::Bool,
@@ -1271,6 +1298,9 @@ pub(crate) fn lookup(name: &str) -> Result<&'static Setting> {
 /// Stores `value` in the scope of `setting`, validated against the snapshot.
 pub(crate) fn write(ctx: &mut Context<'_>, setting: &Setting, value: Value) -> Result<()> {
     let stored = stored_form(ctx.snapshot(), setting, value)?;
+    if setting.name == crate::annotation::CURRENT {
+        crate::layout::draw_again(ctx)?;
+    }
     match setting.scope {
         Scope::Drawing => store::write_row(ctx.txn()?, setting, Some(stored)),
         Scope::Session => ctx.set_setting(&store::session_key(setting), stored.to_json()),

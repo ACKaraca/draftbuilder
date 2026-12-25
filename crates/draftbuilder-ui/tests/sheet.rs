@@ -10,6 +10,7 @@ use arc_command::{Invocation, Invoker, Permission, Session, Surface};
 use arc_doc::graph::Evaluators;
 use arc_doc::{Document, DocumentConfig, Snapshot};
 use arc_draft::layout::{LAYOUT, VIEWPORT};
+use arc_draft::text::TEXT;
 use arc_draft::types::LINE;
 use draftbuilder_ui::sheet::Drawing;
 use serde_json::{Value, json};
@@ -74,4 +75,28 @@ fn the_window_draws_the_current_space_and_a_layout_as_a_sheet() {
         [lines.map(|(_, items)| items).to_vec(), vec![2], vec![2]],
         "the sheet"
     );
+
+    // Only what has the current annotation scale is drawn, and undo of the scale draws it again.
+    let set = |name: &str, value: Value| json!({"name": name, "value": value});
+    let model = json!({"operation": {"action": "set", "name": "Model"}});
+    run("draftbuilder.layout.edit", model);
+    run(
+        "draftbuilder.settings.set",
+        set("annotation.new_objects", json!(true)),
+    );
+    let text = json!({"lines": ["Wall"], "position": [0.0, 0.0], "height": 2.5});
+    run("draftbuilder.text.line", text);
+    let shown = || {
+        let snapshot = document.snapshot();
+        let (_, text) = snapshot.iter_type(TEXT).unwrap().next().unwrap();
+        !drawing.extract(&snapshot, text).unwrap().items.is_empty()
+    };
+    assert!(shown());
+    run(
+        "draftbuilder.settings.set",
+        set("annotation.scale.current", json!(50.0)),
+    );
+    assert!(!shown());
+    assert!(document.undo().wait().unwrap().value);
+    assert!(shown());
 }

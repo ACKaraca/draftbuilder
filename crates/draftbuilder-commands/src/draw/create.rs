@@ -73,6 +73,8 @@ pub(crate) fn drawing_point(snapshot: &Snapshot, point: Point) -> Point2 {
 pub(crate) struct Creator {
     space: ObjectId,
     appearance: Vec<(usize, Value)>,
+    /// The annotation scale of new texts and dimensions; `None` when they are not annotative.
+    pub(crate) annotation: Option<f64>,
     next_order: i64,
     ids: Vec<IdParam>,
 }
@@ -97,6 +99,7 @@ impl Creator {
         Ok(Self {
             space,
             appearance: crate::settings::entity_fields(snapshot),
+            annotation: crate::annotation::of_new_objects(snapshot),
             next_order,
             ids: Vec::new(),
         })
@@ -117,6 +120,11 @@ impl Creator {
         let mut values = types::defaults(ctx.snapshot().registry(), key);
         for (index, value) in &self.appearance {
             set(&mut values, *index, Some(value.clone()));
+        }
+        if let Some(scale) = self.annotation {
+            for (index, value) in crate::annotation::new_fields(key, scale) {
+                set(&mut values, index, Some(value));
+            }
         }
         for (index, value) in fields {
             set(&mut values, index, Some(value));

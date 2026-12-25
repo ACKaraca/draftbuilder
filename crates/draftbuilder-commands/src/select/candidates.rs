@@ -234,6 +234,7 @@ pub(crate) fn gather(snapshot: &Snapshot, space: ObjectId, options: Options) -> 
         );
     }
     let default = default_layer(snapshot);
+    let scale = crate::annotation::shown(snapshot, Some(space));
     let mut items = Vec::new();
     let mut skipped = 0_u64;
     for id in ids {
@@ -257,6 +258,11 @@ pub(crate) fn gather(snapshot: &Snapshot, space: ObjectId, options: Options) -> 
         }
         let mut parts = Vec::new();
         for primitive in &list.primitives {
+            // Only the current annotation scale is on the screen.
+            #[expect(clippy::float_cmp, reason = "stored scales are compared exactly")]
+            if primitive.annotation_scale.is_some_and(|s| s != scale) {
+                continue;
+            }
             if primitive.layers.iter().any(|l| layer_hidden(snapshot, *l)) {
                 continue;
             }

@@ -9,3 +9,4 @@ db-io-loss-current-layer-fallback = Dosyanın geçerli katmanı dondurulmuş vey
 db-io-loss-plot-style-table-unreadable = Dosyada okunamayan çıktı stil tabloları var; bu tablolar çizimde yer almaz.
 db-io-loss-plot-style-table-missing = Bir pafta, çizimde olmayan bir çıktı stil tablosunu kullanıyor; nesneleri kendi renk ve kalınlıklarıyla basılır.
 db-io-loss-image-item-left-out = Görüntüde sayfanın bazı öğeleri yok: dış hatlı yazı tipindeki yazılar veya çok fazla noktası olan eğriler.
+db-io-loss-annotation-scales-unreadable = Dosyada okunamayan veya nesnesi çizimde olmayan açıklama ölçekleri var; bu nesnelerin tek boyutu olur.
