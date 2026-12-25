@@ -453,6 +453,12 @@ pub const NAMES: &[Name] = &[
         aliases: &[],
     },
     Name {
+        id: "draftbuilder.plot.style",
+        area: Area::Plot,
+        typed: Some("PLOTSTYLE"),
+        aliases: &[],
+    },
+    Name {
         id: "draftbuilder.viewport.create",
         area: Area::Plot,
         typed: Some("MVIEW"),

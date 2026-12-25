@@ -40,6 +40,7 @@ pub mod new_drawing;
 pub mod open;
 pub mod page_setup;
 pub mod plot;
+pub mod plot_style;
 pub mod precision;
 pub mod property;
 pub mod purge;

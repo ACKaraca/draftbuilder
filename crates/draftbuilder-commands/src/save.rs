@@ -354,6 +354,12 @@ fn save_drawing(ctx: &mut Context<'_>, p: SaveParams) -> Result<SaveResult> {
     })?;
     let mut report = exported.report;
     merge(&mut report, &output.report);
+    draftbuilder_io::report::note(
+        &mut report,
+        draftbuilder_io::error::PLOT_STYLE_TABLE_LEFT_OUT,
+        "PLOT_STYLE_TABLE",
+        u64::try_from(crate::plot_style::count(&snapshot)).unwrap_or(u64::MAX),
+    );
     let arrays_as_references = report_arrays(
         &serde_json::to_value(&report)
             .map_err(|_| Error::new(arc_command::error::codes::RESULT_INVALID))?,
