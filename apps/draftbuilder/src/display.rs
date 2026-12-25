@@ -5,15 +5,28 @@ use std::collections::BTreeSet;
 use arc_base::ObjectId;
 use arc_doc::events::Changes;
 use arc_doc::{ReferenceField, Snapshot};
+use arc_draft::types::SPACE;
 
 /// The objects whose drawing derives from what `changes` changed: every object that refers to a
 /// changed one, over any number of steps (a dimension to its line, an entity to its layer, a layer to
-/// its linetype), and the references to a block definition whose entities changed.
+/// its linetype), and the references to a block definition whose entities changed. A changed or deleted
+/// space may be another current space, so everything is drawn again.
 #[must_use]
 pub(crate) fn dependents(snapshot: &Snapshot, changes: &Changes) -> Vec<ObjectId> {
     let Changes::Listed(by_type) = changes else {
         return Vec::new();
     };
+    let another_space = by_type.iter().any(|(key, groups)| {
+        key.as_str() == SPACE
+            && [&groups.modified, &groups.deleted, &groups.recreated]
+                .iter()
+                .any(|ids| !ids.is_empty())
+    });
+    if another_space {
+        let types = draftbuilder_ui::sheet::types();
+        let objects = types.filter_map(|key| snapshot.iter_type(key).ok());
+        return objects.flatten().map(|(_, object)| object.id).collect();
+    }
     let mut open: Vec<ObjectId> = by_type
         .values()
         .flat_map(|g| {

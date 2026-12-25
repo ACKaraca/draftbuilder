@@ -244,7 +244,7 @@ fn run(ctx: &mut Context<'_>, p: StretchParams) -> Result<Changed> {
         return Err(Error::new(codes::VALUE_INVALID).with_detail("field", "window"));
     }
     let snapshot = ctx.snapshot().clone();
-    let space = crate::model_space(&snapshot).ok_or_else(|| Error::new(codes::NO_MODEL_SPACE))?;
+    let space = crate::current_space(&snapshot).ok_or_else(|| Error::new(codes::NO_MODEL_SPACE))?;
     let window = [
         Point2::new(p.first[0], p.first[1]),
         Point2::new(p.second[0], p.second[1]),

@@ -197,9 +197,9 @@ fn continued(ctx: &mut Context<'_>, p: DimensionContinueParams) -> Result<Create
     run(ctx, p.base.0, &p.points, None)
 }
 
-/// The linear or aligned dimension of the model space drawn last.
+/// The linear or aligned dimension of the current space drawn last.
 fn last_base(snapshot: &Snapshot) -> Option<ObjectId> {
-    let space = crate::model_space(snapshot);
+    let space = crate::current_space(snapshot);
     snapshot
         .iter_type(DIMENSION)
         .ok()?

@@ -1,0 +1,26 @@
+[package]
+name = "draftbuilder-ui"
+description = "The panels and the drawing of the DraftBuilder window: the layout tabs over the viewport and what the viewport shows of a space."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+arc-app = { workspace = true, features = ["window"] }
+arc-base = { workspace = true }
+arc-doc = { workspace = true }
+arc-draft = { workspace = true }
+arc-geom = { workspace = true }
+arc-gpu = { workspace = true, features = ["draft"] }
+arc-ui = { workspace = true }
+draftbuilder-commands = { path = "../draftbuilder-commands" }
+serde_json = { workspace = true }
+
+[dev-dependencies]
+arc-command = { workspace = true }
+
+[lints]
+workspace = true

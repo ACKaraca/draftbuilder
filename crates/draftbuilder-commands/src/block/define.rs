@@ -1,4 +1,4 @@
-//! BLOCK (`draftbuilder.block.define`): makes a block definition of entities of the model space, or
+//! BLOCK (`draftbuilder.block.define`): makes a block definition of entities of the current space, or
 //! replaces the content of one, so every reference of it changes in the same undo step.
 
 use arc_base::math::{Point2, Vector3};
@@ -41,7 +41,7 @@ pub struct BlockDefineParams {
     /// The name.
     #[schemars(length(min = 1, max = 255))]
     pub name: String,
-    /// The entities of the model space the block is made of.
+    /// The entities of the current space the block is made of.
     #[schemars(length(min = 1, max = 10000))]
     pub objects: Vec<IdParam>,
     /// The point of the block that an insertion point places, in drawing units.
@@ -156,7 +156,7 @@ fn run(ctx: &mut Context<'_>, p: BlockDefineParams) -> Result<BlockDefineResult>
     check_name(&p.name)?;
     check_finite("base", &p.base)?;
     let snapshot = ctx.snapshot().clone();
-    let space = crate::model_space(&snapshot).ok_or_else(|| Error::new(codes::NO_MODEL_SPACE))?;
+    let space = crate::current_space(&snapshot).ok_or_else(|| Error::new(codes::NO_MODEL_SPACE))?;
     let mut ids = entities(&snapshot, ctx.limits(), &p.objects)?;
     for id in &ids {
         if snapshot.get(snapshot.resolve(*id)?)?.header.owner != Some(space) {

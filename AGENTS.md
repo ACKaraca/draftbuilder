@@ -8,7 +8,7 @@ vocabulary, scripts and Lisp routines. Rust only; depends on `arc-core`, never o
 
 The M1 drawing, modify, selection, layer, precision, settings, script and interaction code exists in
 `draftbuilder-commands`, with the CLI and the windowed application over it, on one pinned
-`arc-core`. Lisp, toolsets and the drawing UI crate are still specifications. Read in this order:
+`arc-core`. Lisp and toolsets are still specifications. Read in this order:
 [docs/README.md](docs/README.md), then the product vision, the capability index and the
 architecture documents it links (overview, domain model, DWG compatibility, command line), and
 [docs/adr/](docs/adr/README.md).
@@ -21,6 +21,7 @@ Present:
 crates/draftbuilder-model/     fingerprint, stable IDs, handle high-water mark, handle bindings (headless)
 crates/draftbuilder-io/        DXF and DWG mapping: header GUIDs, units, export, loss items (headless)
 crates/draftbuilder-commands/  type set, drawing commands, vocabulary, name forms, scripts, interaction (headless)
+crates/draftbuilder-ui/        layout tabs, drawing of the current space; later tools, panels, grips (egui)
 apps/draftbuilder/             desktop application (wiring only, over the arc-app shell)
 apps/draftbuilder-cli/         headless CLI: the shared subcommands and `render`
 xtask/                         layers, catalogs, ci
@@ -33,7 +34,6 @@ Planned, not created yet:
 ```
 crates/draftbuilder-lisp/      Lisp-dialect interpreter (headless, protocol client)
 crates/draftbuilder-toolset/   toolset framework (headless, phase 4)
-crates/draftbuilder-ui/        tools, panels, cursor input, grips (egui)
 toolsets/<name>/               one crate per toolset
 apps/draftbuilder-lisp/        out-of-process Lisp host
 ```

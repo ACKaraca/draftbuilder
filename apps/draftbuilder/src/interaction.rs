@@ -6,7 +6,7 @@
 //! and the viewport in drawing units; and the host's session permissions are handed to the controller
 //! before each event.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use arc_app::commands::{EDIT_REDO, EDIT_UNDO, SELECT_CLEAR};
@@ -16,10 +16,11 @@ use arc_app::shell::{
 };
 use arc_base::error::Value;
 use arc_base::math::Point3;
-use arc_base::{Error, ErrorCode, Result};
+use arc_base::{Error, ErrorCode, ObjectId, Result};
 use arc_command::{Invocation, Permission};
-use arc_doc::Document;
+use arc_doc::{Document, Snapshot};
 use arc_draft::snap::SnapKind;
+use arc_geom::view::ViewFrame;
 use arc_ui::egui::PointerButton;
 use arc_ui::{
     BandKind, DynamicEvent, DynamicField, Intent, LineAction, LineStatus, OptionControl,
@@ -100,6 +101,9 @@ pub struct DrawingInteraction {
     view: Option<ViewRequest>,
     /// The digits of the drawing's length precision, for the status bar coordinates.
     precision: usize,
+    /// The space the last frame showed, and the camera each space was last seen with.
+    space: Option<ObjectId>,
+    cameras: BTreeMap<ObjectId, ViewFrame>,
 }
 
 impl DrawingInteraction {
@@ -134,6 +138,8 @@ impl DrawingInteraction {
             messages,
             view: None,
             precision: 3,
+            space: None,
+            cameras: BTreeMap::new(),
         }
     }
 
@@ -604,6 +610,32 @@ impl DrawingInteraction {
 }
 
 impl DrawingInteraction {
+    /// Shows another current space the way it was last seen, a layout seen for the first time with its
+    /// whole paper.
+    fn follow_space(&mut self, snapshot: &Snapshot, camera: &ViewFrame) {
+        let now = draftbuilder_commands::current_space(snapshot);
+        if let Some(before) = self.space
+            && now != self.space
+        {
+            self.cameras.insert(before, *camera);
+            let seen = now.and_then(|space| self.cameras.get(&space));
+            let paper = || draftbuilder_commands::layout::paper(snapshot, now?);
+            self.view = Some(match (seen, seen.map_or_else(paper, |_| None)) {
+                (Some(camera), _) => ViewRequest::Camera(*camera),
+                (None, Some([a, b])) => {
+                    // A little room around the paper.
+                    let room = 0.05 * (b[0] - a[0]).max(b[1] - a[1]);
+                    ViewRequest::Window {
+                        a: [a[0] - room, a[1] - room],
+                        b: [b[0] + room, b[1] + room],
+                    }
+                }
+                (None, None) => ViewRequest::Extents,
+            });
+        }
+        self.space = now;
+    }
+
     /// Hands the controller the status bar toggles the user switched in this tab.
     fn use_toggles(&mut self, cx: &InteractionContext<'_>) {
         let tab = format!("{:?}", cx.tab());
@@ -628,6 +660,12 @@ impl Interaction for DrawingInteraction {
         match cx.document() {
             Ok(document) => self.pointer_on(document, &cx.session().permissions, event),
             Err(_) => false,
+        }
+    }
+
+    fn frame(&mut self, cx: &InteractionContext<'_>) {
+        if let Ok(document) = cx.document() {
+            self.follow_space(&document.snapshot(), cx.camera());
         }
     }
 

@@ -71,7 +71,7 @@ pub(crate) fn top_of_draw_order(
 /// The most points of one LINE run, the limit the other commands of the area use for lists.
 const MAX_POINTS: usize = 10_000;
 
-/// The end point and the direction of travel there of the last line or arc of the model space: the
+/// The end point and the direction of travel there of the last line or arc of the current space: the
 /// one at the top of the draw order, the newest on a tie (see [`top_of_draw_order`]). `None` when
 /// the space has neither.
 ///
@@ -79,7 +79,7 @@ const MAX_POINTS: usize = 10_000;
 ///
 /// The decoding errors of the stored geometry.
 pub(crate) fn last_continuation(snapshot: &Snapshot) -> Result<Option<(Point2, Vector2)>> {
-    let Some(space) = crate::model_space(snapshot) else {
+    let Some(space) = crate::current_space(snapshot) else {
         return Ok(None);
     };
     let mut candidates: Vec<(i64, ObjectId)> = Vec::new();

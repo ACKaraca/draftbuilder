@@ -28,9 +28,9 @@ use crate::settings::store::Values;
 use crate::settings::{self};
 use crate::tolerance::drafting;
 
-/// The unit lengths are displayed in: the drawing's length unit, the meter for a unitless drawing.
+/// The unit lengths are displayed in: the current space's, the meter for a unitless one.
 fn length_unit(snapshot: &Snapshot) -> Result<&'static Unit> {
-    match settings::space_unit(snapshot).unit() {
+    match settings::space_unit(snapshot, crate::current_space(snapshot)).unit() {
         Some(unit) => Ok(unit),
         None => Unit::by_name("meter"),
     }

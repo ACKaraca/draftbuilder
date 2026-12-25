@@ -145,6 +145,13 @@ pub fn model_space(snapshot: &Snapshot) -> Option<ObjectId> {
         .min()
 }
 
+/// The space commands draw, select and measure in: the layout `LAYOUT` made current, else the model
+/// space. `None` when the drawing has no model space either.
+#[must_use]
+pub fn current_space(snapshot: &Snapshot) -> Option<ObjectId> {
+    layout::current(snapshot).or_else(|| model_space(snapshot))
+}
+
 /// A seed that differs between calls, for the identifiers a command generates.
 fn fresh_seed() -> u64 {
     std::time::SystemTime::now()
@@ -152,7 +159,7 @@ fn fresh_seed() -> u64 {
         .map_or(1, |d| u64::try_from(d.as_nanos()).unwrap_or(u64::MAX))
 }
 
-/// The product's answer for the keyword `last`: the topmost object of the model space in draw order.
+/// The product's answer for the keyword `last`: the topmost object of the current space in draw order.
 /// Every session the product serves has it: the headless runner and the protocol server take it from
 /// [`product`], and the application gives it to its sessions with `ProductBuilder::last_objects`.
 #[must_use]

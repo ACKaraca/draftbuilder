@@ -210,7 +210,7 @@ fn limit(name: &str, max: usize) -> Error {
 /// and degrees for angles, the unit a bare angle is read in.
 #[must_use]
 pub fn session_units(snapshot: &Snapshot) -> Vec<Unit> {
-    let length = crate::model_space(snapshot)
+    let length = crate::current_space(snapshot)
         .and_then(|space| snapshot.resolve(space).ok())
         .and_then(|handle| snapshot.get(handle).ok())
         .and_then(|object| {
@@ -247,7 +247,7 @@ fn plain_point(text: &str) -> Option<[f64; 2]> {
     (x.is_finite() && y.is_finite()).then_some([x, y])
 }
 
-/// The candidates of the model space, gathered once per document revision: the picks of a script
+/// The candidates of the current space, gathered once per document revision: the picks of a script
 /// in one revision share one index.
 #[derive(Default)]
 struct PickCache {
@@ -257,11 +257,11 @@ struct PickCache {
 }
 
 impl PickCache {
-    /// The candidates of the model space of `snapshot`, gathered again only when the revision or
+    /// The candidates of the current space of `snapshot`, gathered again only when the revision or
     /// the space changed.
     fn candidates(&mut self, snapshot: &Snapshot) -> Result<&Candidates> {
         let space =
-            crate::model_space(snapshot).ok_or_else(|| Error::new(codes::NO_MODEL_SPACE))?;
+            crate::current_space(snapshot).ok_or_else(|| Error::new(codes::NO_MODEL_SPACE))?;
         let revision = snapshot.revision();
         if self.candidates.is_none() || self.revision != Some(revision) || self.space != Some(space)
         {

@@ -1,22 +1,19 @@
 //! The DraftBuilder desktop application (wiring only): the DraftBuilder type set and commands
-//! in the windowed shell of `arc-app`, with the viewport drawing the model space through the
-//! drafting extractor of `arc-gpu`. DXF is a native format of the application: a `.dxf` file
+//! in the windowed shell of `arc-app`, with the viewport and the layout tabs of `draftbuilder-ui`
+//! drawing the current space. DXF is a native format of the application: a `.dxf` file
 //! opens and saves through the application's own open and save path. The binary builds this
 //! product and starts the event loop; tests drive the same product headless.
 
 use std::sync::Arc;
 
 use arc_app::product::{Entry, Extractor, FileType, NativeFormat, Product, ProductBuilder};
-use arc_app::shell::{
-    self, CommandLinePanel, OutlinerPanel, PropertiesPanel, ShellConfig, ViewportPanel,
-};
+use arc_app::shell::{self, CommandLinePanel, OutlinerPanel, PropertiesPanel, ShellConfig};
 use arc_base::{Error, Result};
 use arc_command::Clock;
 use arc_doc::package::LockOwner;
-use arc_draft::types::ENTITIES;
-use arc_gpu::draft::{DraftOptions, extract_entity};
 use arc_gpu::extract;
 use arc_ui::{Axis, Binding, Dock, DockLayout};
+use draftbuilder_ui::{sheet, tabs::SheetViewport};
 
 pub mod chrome;
 mod display;
@@ -93,7 +90,7 @@ pub fn product(clock: Arc<dyn Clock>, owner: LockOwner) -> Result<Product> {
             Message {
                 message_id: "draftbuilder-panel-viewport",
             },
-            || shell::panel(ViewportPanel::new()),
+            || shell::panel(SheetViewport::new()),
         ),
         entry(
             PROPERTIES,
@@ -120,15 +117,12 @@ pub fn product(clock: Arc<dyn Clock>, owner: LockOwner) -> Result<Product> {
     for panel in panels {
         builder.panel(panel)?;
     }
-    let options = DraftOptions::default();
     builder.extractor(Extractor {
         id: "draftbuilder.draft".into(),
-        types: ENTITIES.iter().map(|k| (*k).to_owned()).collect(),
-        factory: Arc::new(move || -> extract::Extractor {
-            let options = options.clone();
-            shell::extractor(move |snapshot, object, _| {
-                extract_entity(snapshot, object.id, &options).map(|d| d.extraction)
-            })
+        types: sheet::types().map(str::to_owned).collect(),
+        factory: Arc::new(|| -> extract::Extractor {
+            let drawing = sheet::Drawing::default();
+            shell::extractor(move |snapshot, object, _| drawing.extract(snapshot, object))
         }),
     })?;
     builder.extraction_dependents(display::dependents);

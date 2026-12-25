@@ -49,12 +49,12 @@ const TYPED_FIRST: &str = "snap.override.typed_first";
 // when the cursor UI needs one.
 const POLAR_TOLERANCE_DEGREES: f64 = 0.5;
 
-/// What one resolution takes: the drawing, its model space and the pick.
+/// What one resolution takes: the drawing, its current space and the pick.
 #[derive(Debug, Clone, Copy)]
 pub struct Request<'a> {
     /// The drawing.
     pub snapshot: &'a Snapshot,
-    /// The model space the object snaps read.
+    /// The current space the object snaps read.
     pub space: ObjectId,
     /// The cursor, in drawing units.
     pub cursor: [f64; 2],
@@ -293,7 +293,7 @@ fn resolve_command(ctx: &mut Context<'_>, p: ResolveParams) -> Result<Resolved> 
             arc_base::Error::new(super::codes::SNAP_UNKNOWN).with_detail("code", code)
         })?,
     };
-    let space = crate::model_space(ctx.snapshot())
+    let space = crate::current_space(ctx.snapshot())
         .ok_or_else(|| arc_base::Error::new(base_codes::NO_MODEL_SPACE))?;
     if !(p.aperture.is_finite() && p.aperture > 0.0) {
         return Err(
