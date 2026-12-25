@@ -1,5 +1,6 @@
 //! PLOT (`draftbuilder.plot.file`, area `plot`): writes a layout, or the model space on an ISO paper
-//! size at a scale or fitted to the page, as one page of a PDF or SVG file.
+//! size at a scale or fitted to the page, as one page of a PDF or SVG file;
+//! or several layouts, each on a page of its own, as one PDF file.
 //!
 //! The page and both writers are the foundation's (`arc-draft`, `arc-io-pdf`). The rows of the
 //! capability document, with what the command supports, are in `docs/architecture/overview.md`.
@@ -17,7 +18,7 @@ use arc_draft::display::{DisplayOptions, Lists};
 use arc_draft::plot::{
     Paper as Page, PlotArea, PlotOptions, PlotScale, PlotStream, layout_stream, model_stream,
 };
-use arc_io_pdf::{WriteOptions, write_pdf, write_svg};
+use arc_io_pdf::{MAX_LAYOUTS, OutlineEntry, WriteOptions, write_pdf, write_svg};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -94,6 +95,11 @@ pub struct PlotParams {
     #[serde(default)]
     #[schemars(length(min = 1, max = 255))]
     pub layout: Option<String>,
+    /// The names of the layouts to plot in this order, each on a page of its own with a bookmark, in
+    /// place of `layout`; more than one needs a PDF file.
+    #[serde(default)]
+    #[schemars(length(max = 256), inner(length(min = 1, max = 255)))]
+    pub layouts: Vec<String>,
     /// Two opposite corners of the plotted area; everything drawn when absent.
     #[serde(default)]
     pub window: Option<[[f64; 2]; 2]>,
@@ -114,8 +120,10 @@ pub struct PlotParams {
 pub struct PlotResult {
     /// The file written.
     pub path: String,
-    /// The width and height of the page in millimeters.
+    /// The width and height of the first page in millimeters.
     pub page: [f64; 2],
+    /// The number of pages.
+    pub pages: usize,
     /// Whether the area at the scale asked for is larger than the page, so its edges are missing.
     pub cropped: bool,
     /// What the file does not hold as drawn, in the form of the foundation's loss reports.
@@ -160,6 +168,9 @@ pub(crate) const OPTION_WINDOW: Message = Message {
 const OPTION_LAYOUT: Message = Message {
     message_id: "db-cmd-plot-option-layout",
 };
+const OPTION_LAYOUTS: Message = Message {
+    message_id: "db-cmd-plot-option-layouts",
+};
 const OPTION_LANDSCAPE: Message = Message {
     message_id: "db-cmd-plot-option-landscape",
 };
@@ -170,7 +181,7 @@ pub(crate) const OPTION_FIT: Message = Message {
     message_id: "db-cmd-plot-option-fit",
 };
 /// The papers in the order the prompt lists them.
-const PAPERS: [(&str, Message); 5] = [
+pub(crate) const PAPERS: [(&str, Message); 5] = [
     (
         "a4",
         Message {
@@ -201,6 +212,11 @@ const PAPERS: [(&str, Message); 5] = [
             message_id: "db-cmd-plot-option-a0",
         },
     ),
+];
+/// The orientations in the order the prompt lists them.
+pub(crate) const ORIENTATIONS: [(&str, Message); 2] = [
+    ("landscape", OPTION_LANDSCAPE),
+    ("portrait", OPTION_PORTRAIT),
 ];
 
 /// Whether the file is a PDF; otherwise it is an SVG.
@@ -281,31 +297,62 @@ fn layout_page(snapshot: &Snapshot, name: &str, p: &PlotParams) -> Result<PlotSt
     layout_stream(snapshot, Lists::Direct, layout, &options, &display)
 }
 
+/// A bookmark for each page of several layouts, without the control characters a name from a file may hold.
+fn bookmarks(names: &[&String]) -> Vec<OutlineEntry> {
+    if names.len() < 2 {
+        return Vec::new();
+    }
+    let title = |name: &str| name.chars().filter(|c| !c.is_control()).collect::<String>();
+    let titles = names.iter().map(|name| title(name)).zip(0..);
+    titles
+        .filter(|(title, _)| !title.trim().is_empty())
+        .map(|(title, page)| OutlineEntry::new(title, page))
+        .collect()
+}
+
 fn run(ctx: &mut Context<'_>, p: PlotParams) -> Result<PlotResult> {
     let pdf = is_pdf(&p.path)?;
-    let (stream, cropped) = match &p.layout {
-        Some(name) => (layout_page(ctx.snapshot(), name, &p)?, false),
-        None => model_page(ctx.snapshot(), &p)?,
-    };
+    if p.layouts.len() > MAX_LAYOUTS
+        || (p.layout.is_some() && !p.layouts.is_empty())
+        || (p.layouts.len() > 1 && !pdf)
+    {
+        return Err(invalid("layouts"));
+    }
+    let names: Vec<&String> = p.layout.iter().chain(&p.layouts).collect();
+    let mut streams = Vec::with_capacity(names.len().max(1));
+    let mut cropped = false;
+    for name in &names {
+        streams.push(layout_page(ctx.snapshot(), name, &p)?);
+        ctx.checkpoint()?;
+    }
+    if names.is_empty() {
+        let (stream, cut) = model_page(ctx.snapshot(), &p)?;
+        streams.push(stream);
+        cropped = cut;
+    }
     ctx.checkpoint()?;
     let mut write = WriteOptions {
         limits: *ctx.limits(),
+        outline: bookmarks(&names),
         ..WriteOptions::default()
     };
+    let pages: Vec<&PlotStream> = streams.iter().collect();
+    let first = streams.first().ok_or_else(|| invalid("layouts"))?;
     let mut output = if pdf {
-        write_pdf(&[&stream], &mut write)?
+        write_pdf(&pages, &mut write)?
     } else {
-        write_svg(&stream, &mut write)?
+        write_svg(first, &mut write)?
     };
     ctx.checkpoint()?;
     let warnings = write_atomic(ctx.session(), Path::new(&p.path), &output.bytes)?;
-    if let Some(name) = &p.layout {
+    if let Some(name) = names.last() {
         crate::layout::remember(ctx, name);
     }
     output.report.header.file_name = Some(p.path.clone());
     Ok(PlotResult {
         path: p.path,
-        page: [stream.width, stream.height],
+        page: [first.width, first.height],
+        pages: streams.len(),
         cropped,
         report: serde_json::to_value(&output.report)
             .map_err(|_| Error::new(arc_command::error::codes::RESULT_INVALID))?,
@@ -335,10 +382,7 @@ pub(crate) fn paper_prompt() -> Step {
 }
 
 pub(crate) fn orientation_prompt() -> Step {
-    let words = [
-        option("landscape", OPTION_LANDSCAPE, Some('l')),
-        option("portrait", OPTION_PORTRAIT, Some('p')),
-    ];
+    let words = ORIENTATIONS.map(|(id, label)| option(id, label, id.chars().next()));
     let accept = Accept::keywords(words);
     Step::Ask(
         Prompt::new("orientation", ORIENTATION.message_id, accept)
@@ -363,6 +407,7 @@ fn next(state: &PromptState<'_>) -> Result<Step> {
             }
             if crate::layout::any(state.snapshot) {
                 words.push(option("layout", OPTION_LAYOUT, Some('l')));
+                words.push(option("layouts", OPTION_LAYOUTS, Some('e')));
             }
             let default = if on_layout { "layout" } else { "all" };
             return Ok(Step::Ask(
@@ -377,6 +422,15 @@ fn next(state: &PromptState<'_>) -> Result<Step> {
             return match state.answer("path") {
                 Some(PromptInput::Text(path)) => {
                     done(serde_json::json!({"path": path, "layout": layout}))
+                }
+                _ => Ok(path_prompt()),
+            };
+        }
+        Some("layouts") => {
+            return match state.answer("path") {
+                Some(PromptInput::Text(path)) => {
+                    let layouts = crate::layout::names(state.snapshot);
+                    done(serde_json::json!({"path": path, "layouts": layouts}))
                 }
                 _ => Ok(path_prompt()),
             };
@@ -453,5 +507,6 @@ pub fn register(registry: &mut Registry) -> Result<()> {
     for command in crate::layout::specs() {
         registry.register(command)?;
     }
+    registry.register(crate::page_setup::command())?;
     register_names(registry, Area::Plot)
 }

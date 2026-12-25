@@ -447,6 +447,12 @@ pub const NAMES: &[Name] = &[
         aliases: &["LO"],
     },
     Name {
+        id: "draftbuilder.layout.page_setup",
+        area: Area::Plot,
+        typed: Some("PAGESETUP"),
+        aliases: &[],
+    },
+    Name {
         id: "draftbuilder.viewport.create",
         area: Area::Plot,
         typed: Some("MVIEW"),

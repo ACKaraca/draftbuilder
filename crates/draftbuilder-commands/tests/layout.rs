@@ -11,7 +11,7 @@ use std::collections::BTreeMap;
 use arc_base::ObjectId;
 use arc_command::{CommandLine, Submitted, Target};
 use arc_doc::{Snapshot, Value as Stored};
-use arc_draft::layout::{LAYOUT, VIEWPORT, view, viewport};
+use arc_draft::layout::{LAYOUT, VIEWPORT, settings, view, viewport};
 use arc_draft::types::{ENTITIES, SPACE, f64_at};
 use common::{Env, name_of};
 use draftbuilder_commands::{current_space, model_space};
@@ -20,6 +20,7 @@ use serde_json::{Value, json};
 const EDIT: &str = "draftbuilder.layout.edit";
 const MVIEW: &str = "draftbuilder.viewport.create";
 const PLOT: &str = "draftbuilder.plot.file";
+const SETUP: &str = "draftbuilder.layout.page_setup";
 
 /// A drawing in meters with a wall of 20 m by 10 m.
 fn drawing() -> Env {
@@ -396,4 +397,156 @@ fn the_typed_forms_go_to_a_layout_and_place_a_viewport_on_it() {
         current_space(&env.document.snapshot()),
         model_space(&env.document.snapshot())
     );
+}
+
+#[test]
+fn a_page_setup_changes_the_plotted_page_and_nothing_it_is_not_given() {
+    let mut env = drawing();
+    env.run(EDIT, json!({"operation": {"action": "new", "name": "A"}}));
+    env.run(MVIEW, json!({"layout": "A", "scale": 100.0}));
+    let page = |env: &mut Env| plot(env, "A").0["page"].clone();
+    assert_eq!(page(&mut env), json!([297.0, 210.0]));
+
+    run_and_replay(&mut env, SETUP, json!({"layout": "a", "paper": "a3"}));
+    assert_eq!(page(&mut env), json!([420.0, 297.0]), "still across");
+    run_and_replay(
+        &mut env,
+        SETUP,
+        json!({"layout": "A", "orientation": "portrait"}),
+    );
+    assert_eq!(page(&mut env), json!([297.0, 420.0]), "the same paper");
+
+    // The sheet at half its size; then the window of 40 mm that cuts the wall of 200 mm.
+    let (_, full) = plot(&mut env, "A");
+    run_and_replay(&mut env, SETUP, json!({"layout": "A", "scale": 2.0}));
+    let (_, half) = plot(&mut env, "A");
+    assert!((width(&full) / width(&half) - 2.0).abs() < 1e-6);
+    let window = json!({"kind": "window", "corners": [[60.0, 200.0], [20.0, 10.0]]});
+    run_and_replay(
+        &mut env,
+        SETUP,
+        json!({"layout": "A", "scale": 1.0, "area": window}),
+    );
+    let snapshot = env.document.snapshot();
+    let (_, sheet) = snapshot.iter_type(LAYOUT).unwrap().next().unwrap();
+    let corner = |index: usize| sheet.values[index].clone();
+    let point = |x, y| Some(Stored::Point2(arc_base::math::Point2::new(x, y)));
+    assert_eq!(corner(settings::WINDOW_MIN), point(20.0, 10.0));
+    assert_eq!(corner(settings::WINDOW_MAX), point(60.0, 200.0));
+
+    // A saved drawing keeps the setup.
+    let of = |env: &Env| {
+        let snapshot = env.document.snapshot();
+        let (_, sheet) = snapshot.iter_type(LAYOUT).unwrap().next().unwrap();
+        sheet.values.clone()
+    };
+    let setup = json!({"layout": "A", "margin": 5.0, "scale": 2.0});
+    run_and_replay(&mut env, SETUP, setup);
+    let path = env.path("setup.dxf");
+    env.run("draftbuilder.drawing.save_dxf", json!({"path": path}));
+    let mut opened = Env::new();
+    let path = opened.write("setup.dxf", &std::fs::read(&path).unwrap());
+    opened.run("draftbuilder.drawing.open_dxf", json!({"path": path}));
+    assert_eq!(of(&opened), of(&env));
+
+    // Margins that leave no room are refused by the document.
+    let before = state(&env.document.snapshot());
+    let wide = json!({"layout": "A", "margin": 150.0});
+    assert!(env.invoke(SETUP, wide).is_err());
+    assert_eq!(state(&env.document.snapshot()), before);
+}
+
+#[test]
+fn a_page_setup_of_a_sheet_in_inches_is_in_millimeters() {
+    let mut env = drawing();
+    env.run(
+        "core.draft.layout.create",
+        json!({"name": "A", "unit": "inch", "paper_width": 8.5, "paper_height": 11.0,
+               "orientation": "landscape"}),
+    );
+    env.run(SETUP, json!({"layout": "A", "paper": "a3", "margin": 25.4}));
+    let snapshot = env.document.snapshot();
+    let (_, sheet) = snapshot.iter_type(LAYOUT).unwrap().next().unwrap();
+    assert!(near(
+        f64_at(&sheet.values, settings::MARGIN_TOP).unwrap(),
+        1.0
+    ));
+    let page = &plot(&mut env, "A").0["page"];
+    assert!(near(page[0].as_f64().unwrap(), 420.0), "{page}");
+    assert!(near(page[1].as_f64().unwrap(), 297.0), "{page}");
+}
+
+#[test]
+fn the_layouts_of_a_drawing_are_the_pages_of_one_pdf() {
+    let mut env = drawing();
+    for (name, paper) in [("Plan", "a3"), ("Detail", "a4")] {
+        let operation = json!({"action": "new", "name": name, "paper": paper});
+        env.run(EDIT, json!({"operation": operation}));
+    }
+    let path = env.path("set.pdf");
+    let both = json!({"path": path, "layouts": ["Detail", "Plan"]});
+    let result = env.run(PLOT, both);
+    assert_eq!(result["pages"], json!(2));
+    assert_eq!(result["page"], json!([297.0, 210.0]), "in the order given");
+    let pdf = String::from_utf8_lossy(&std::fs::read(&path).unwrap()).into_owned();
+    assert!(pdf.contains("/Count 2") && pdf.contains("/Outlines"));
+
+    // Typed: a setup that keeps all but the paper, then every layout in the order they were made.
+    type_lines(
+        &env,
+        &["PAGESETUP", "Plan", "a2", "keep", "keep", "keep", "keep"],
+    );
+    let path = env.path("typed.pdf");
+    type_lines(&env, &["PLOT", "layouts", &path]);
+    assert!(std::fs::read(&path).unwrap().starts_with(b"%PDF-"));
+    assert_eq!(plot(&mut env, "Plan").0["page"], json!([594.0, 420.0]));
+}
+
+#[test]
+fn what_a_page_setup_and_a_plot_of_several_layouts_refuse() {
+    let mut env = drawing();
+    for name in ["Plan", "Other"] {
+        env.run(EDIT, json!({"operation": {"action": "new", "name": name}}));
+    }
+    let before = env.document.snapshot().revision();
+    let path = env.path("refused.pdf");
+    let refused = [
+        (
+            SETUP,
+            json!({"layout": "None", "paper": "a3"}),
+            "db.cmd.layout_unknown",
+        ),
+        (SETUP, json!({"layout": "Plan"}), "db.cmd.nothing_to_change"),
+        (
+            SETUP,
+            json!({"layout": "Plan", "margin": -1.0}),
+            "db.cmd.value_invalid",
+        ),
+        (
+            SETUP,
+            json!({"layout": "Plan", "scale": 0.0}),
+            "db.cmd.value_invalid",
+        ),
+        (
+            PLOT,
+            json!({"path": path, "layouts": ["Plan", "None"]}),
+            "db.cmd.layout_unknown",
+        ),
+        (
+            PLOT,
+            json!({"path": path, "layouts": ["Plan"], "layout": "Other"}),
+            "db.cmd.value_invalid",
+        ),
+        (
+            PLOT,
+            json!({"path": env.path("refused.svg"), "layouts": ["Plan", "Other"]}),
+            "db.cmd.value_invalid",
+        ),
+    ];
+    for (command, params, code) in refused {
+        let error = env.invoke(command, params.clone()).unwrap_err();
+        assert_eq!(error.code(), code, "{command} {params}");
+    }
+    assert_eq!(env.document.snapshot().revision(), before);
+    assert!(!std::path::Path::new(&path).exists());
 }

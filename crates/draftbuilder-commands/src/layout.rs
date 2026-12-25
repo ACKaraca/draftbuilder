@@ -368,7 +368,7 @@ fn create(
 }
 
 /// The objects of the types that the space `owner` holds.
-fn held(snapshot: &Snapshot, types: &[&str], owner: ObjectId) -> Vec<ObjectId> {
+pub(crate) fn held(snapshot: &Snapshot, types: &[&str], owner: ObjectId) -> Vec<ObjectId> {
     let all = types.iter().filter_map(|key| snapshot.iter_type(key).ok());
     all.flatten()
         .filter(|(_, object)| object.header.owner == Some(owner))
@@ -479,7 +479,7 @@ fn printable(snapshot: &Snapshot, space: ObjectId) -> Result<[Point2; 2]> {
     ])
 }
 
-fn unit_of(snapshot: &Snapshot, space: ObjectId) -> Result<SpaceUnit> {
+pub(crate) fn unit_of(snapshot: &Snapshot, space: ObjectId) -> Result<SpaceUnit> {
     let object = snapshot.get(snapshot.resolve(space)?)?;
     Ok(match object.values.get(table::SPACE_UNIT) {
         Some(Some(Value::Enum(code))) => SpaceUnit::of(*code).unwrap_or(SpaceUnit::Unitless),
