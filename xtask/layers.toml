@@ -42,6 +42,7 @@ third_party = [
 draftbuilder-model = "layer(0)"
 draftbuilder-io = "layer(1)"
 draftbuilder-commands = "layer(2)"
+draftbuilder-ui = "layer(5)"
 draftbuilder = "app"
 draftbuilder-cli = "app"
 xtask = "tool"

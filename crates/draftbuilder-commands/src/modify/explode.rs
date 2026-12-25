@@ -272,7 +272,7 @@ fn run(ctx: &mut Context<'_>, p: ExplodeParams) -> Result<Exploded> {
     let snapshot = ctx.snapshot().clone();
     let ids = entities(&snapshot, ctx.limits(), &p.objects)?;
     refuse_locked(&snapshot, &ids)?;
-    let space = crate::model_space(&snapshot).ok_or_else(|| Error::new(codes::NO_MODEL_SPACE))?;
+    let space = crate::current_space(&snapshot).ok_or_else(|| Error::new(codes::NO_MODEL_SPACE))?;
     let mut creator = Creator::new(&snapshot)?;
     let mut out: Vec<ObjectId> = Vec::new();
     for id in &ids {

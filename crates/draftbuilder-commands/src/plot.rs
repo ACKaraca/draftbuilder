@@ -313,7 +313,7 @@ fn run(ctx: &mut Context<'_>, p: PlotParams) -> Result<PlotResult> {
     })
 }
 
-/// The prompt for a corner of an area of the model space.
+/// The prompt for a corner of an area of the current space.
 pub(crate) fn corner_prompt(other: bool) -> Step {
     let (key, message) = if other {
         ("other_corner", OTHER_CORNER)
@@ -355,16 +355,19 @@ fn next(state: &PromptState<'_>) -> Result<Step> {
     let corner = |key| state.answer(key).and_then(|input| point_of(state, input));
     let area = match word("area") {
         None => {
-            let mut words = vec![
-                option("all", OPTION_ALL, Some('a')),
-                option("window", OPTION_WINDOW, Some('w')),
-            ];
+            // On a layout the pointer has no corners of the model space to give.
+            let on_layout = crate::layout::current(state.snapshot).is_some();
+            let mut words = vec![option("all", OPTION_ALL, Some('a'))];
+            if !on_layout {
+                words.push(option("window", OPTION_WINDOW, Some('w')));
+            }
             if crate::layout::any(state.snapshot) {
                 words.push(option("layout", OPTION_LAYOUT, Some('l')));
             }
+            let default = if on_layout { "layout" } else { "all" };
             return Ok(Step::Ask(
                 Prompt::new("area", AREA.message_id, Accept::keywords(words))
-                    .with_default(PromptInput::Keyword("all".to_owned())),
+                    .with_default(PromptInput::Keyword(default.to_owned())),
             ));
         }
         Some("layout") => {

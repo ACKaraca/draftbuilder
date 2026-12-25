@@ -1,5 +1,6 @@
 //! LAYOUT (`draftbuilder.layout.edit`) and MVIEW (`draftbuilder.viewport.create`), area `plot`: the
-//! sheets of a drawing and the windows on them that show the model space at a scale.
+//! sheets of a drawing and the windows on them that show the model space at a scale. LAYOUT also makes a
+//! layout, or the model space, the space the other commands work in ([`current`]).
 //!
 //! Layouts and viewports are the foundation's (`arc-draft`). The rows of the capability document, with
 //! what the commands support, are in `docs/architecture/overview.md`.
@@ -7,12 +8,14 @@
 use arc_base::math::Point2;
 use arc_base::{Dimension, Error, ObjectId, Result};
 use arc_command::{Accept, CommandSpec, Context, IdParam, Prompt, PromptInput, PromptState, Step};
-use arc_doc::{FieldPath, Header, Snapshot, Value};
+
+use arc_doc::{FieldPath, Header, Snapshot, StoredForeign, Value};
 use arc_draft::display::{DisplayOptions, Lists, Shape, space_list};
 use arc_draft::layout::{LAYOUT, VIEWPORT, settings, sheet_size, viewport};
 use arc_draft::types::{ENTITIES, SPACE, SpaceKind, SpaceUnit, defaults, table};
 use arc_draft_dxf::fields::name_of;
 use arc_geom::Aabb2;
+use draftbuilder_model::database::FORMAT;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -69,12 +72,18 @@ pub enum LayoutOperation {
         #[schemars(length(min = 1, max = 255))]
         name: String,
     },
+    /// Makes a layout the current space, or the model space with the name `Model`.
+    Set {
+        /// The name.
+        #[schemars(length(min = 1, max = 255))]
+        name: String,
+    },
 }
 
 /// The result of `draftbuilder.layout.edit`.
 #[derive(Debug, Serialize, JsonSchema)]
 pub struct LayoutResult {
-    /// The space of the layout.
+    /// The space of the layout, or the model space that was made current.
     pub space: IdParam,
 }
 
@@ -126,6 +135,12 @@ const OPTION_RENAME: Message = Message {
 const OPTION_DELETE: Message = Message {
     message_id: "db-cmd-layout-option-delete",
 };
+const OPTION_SET: Message = Message {
+    message_id: "db-cmd-layout-option-set",
+};
+const OPTION_SHEET: Message = Message {
+    message_id: "db-cmd-viewport-create-option-sheet",
+};
 const NAME_PROMPT: Message = Message {
     message_id: "db-cmd-layout-name",
 };
@@ -156,6 +171,79 @@ fn layouts(snapshot: &Snapshot) -> impl Iterator<Item = ObjectId> + '_ {
         .map(|(_, object)| object.id)
 }
 
+/// The name of the model space among the layouts, as in drawing files.
+pub const MODEL_NAME: &str = "Model";
+
+/// The `record_kind` and the `source_id` of the row that keeps the current layout.
+const RECORD_KIND: &str = "space";
+const CURRENT: &str = "*current*";
+
+fn current_row(snapshot: &Snapshot) -> Option<&StoredForeign> {
+    snapshot.foreign_rows().map(AsRef::as_ref).find(|row| {
+        row.source_format == FORMAT
+            && row.record_kind == RECORD_KIND
+            && row.source_id.as_deref() == Some(CURRENT)
+    })
+}
+
+/// The space of the current layout; `None` while the model space is current, also when the layout
+/// that was current no longer exists.
+#[must_use]
+pub fn current(snapshot: &Snapshot) -> Option<ObjectId> {
+    // Without a layout there is nothing to look up: the rows of a large drawing are many.
+    if !any(snapshot) {
+        return None;
+    }
+    let row = current_row(snapshot)?;
+    let id: ObjectId = std::str::from_utf8(&row.data).ok()?.parse().ok()?;
+    layouts(snapshot).find(|space| *space == id)
+}
+
+/// Makes the layout `space`, or the model space, the current space. A document change, so undo
+/// returns to the space a change was made in.
+fn set_current(ctx: &mut Context<'_>, space: Option<ObjectId>) -> Result<()> {
+    if current(ctx.snapshot()) == space {
+        return Ok(());
+    }
+    let row = current_row(ctx.snapshot()).map(|row| row.id);
+    let stored = |id, space: ObjectId| StoredForeign {
+        id,
+        source_format: FORMAT.to_owned(),
+        record_kind: RECORD_KIND.to_owned(),
+        source_id: Some(CURRENT.to_owned()),
+        data: space.to_string().into_bytes(),
+        ..StoredForeign::default()
+    };
+    let model =
+        crate::model_space(ctx.snapshot()).ok_or_else(|| Error::new(codes::NO_MODEL_SPACE))?;
+    let name = name_of(ctx.snapshot(), Some(model)).map(Value::String);
+    let txn = ctx.txn()?;
+    // The events of a document list changed objects, not rows: with its name written again the model
+    // space is listed, so a window learns that it has to draw another space, also on undo and redo.
+    txn.modify(model, FieldPath::new("name"), name)?;
+    match (row, space) {
+        (Some(id), Some(space)) => txn.set_foreign(stored(id, space)),
+        (None, Some(space)) => txn.add_foreign(stored(0, space)).map(drop),
+        (Some(id), None) => txn.remove_foreign(id),
+        (None, None) => Ok(()),
+    }
+}
+
+/// The name of the current layout; `None` while the model space is current.
+#[must_use]
+pub fn current_name(snapshot: &Snapshot) -> Option<String> {
+    name_of(snapshot, Some(current(snapshot)?))
+}
+
+/// The names of the layouts, in the order they were made.
+#[must_use]
+pub fn names(snapshot: &Snapshot) -> Vec<String> {
+    let mut spaces: Vec<_> = layouts(snapshot).collect();
+    spaces.sort_unstable();
+    let name = |id| name_of(snapshot, Some(id));
+    spaces.into_iter().filter_map(name).collect()
+}
+
 /// Whether the drawing has a layout.
 pub(crate) fn any(snapshot: &Snapshot) -> bool {
     layouts(snapshot).next().is_some()
@@ -175,14 +263,14 @@ pub(crate) fn named(snapshot: &Snapshot, name: &str) -> Result<ObjectId> {
     find(snapshot, name).ok_or_else(|| Error::new(codes::LAYOUT_UNKNOWN).with_detail("name", name))
 }
 
-/// Checks a name for the layout `except`, or for a new one. The model space has the name `Model` in
-/// drawing files, so no layout takes it.
+/// Checks a name for the layout `except`, or for a new one. No layout takes the name of the model
+/// space.
 fn check_name(snapshot: &Snapshot, name: &str, except: Option<ObjectId>) -> Result<()> {
     if !valid_name(name) {
         return Err(Error::new(codes::NAME_INVALID).with_detail("name", name));
     }
     let found = find(snapshot, name);
-    if fold(name) == fold("Model") || (found.is_some() && found != except) {
+    if fold(name) == fold(MODEL_NAME) || (found.is_some() && found != except) {
         return Err(Error::new(codes::NAME_TAKEN).with_detail("name", name));
     }
     Ok(())
@@ -193,13 +281,15 @@ pub(crate) fn remember(ctx: &mut Context<'_>, name: &str) {
     let _ = ctx.set_setting(NAME, serde_json::json!(name));
 }
 
-/// The prompt for the name of a layout of the drawing, offering the one used last.
+/// The prompt for the name of a layout of the drawing, offering the current one, else the one used
+/// last.
 pub(crate) fn name_prompt(state: &PromptState<'_>) -> Prompt {
     let prompt = Prompt::new("layout", NAME_PROMPT.message_id, text(1));
-    let last = state
-        .setting(NAME)
-        .and_then(|v| v.as_str().map(str::to_owned))
-        .filter(|name| find(state.snapshot, name).is_some())
+    let last = current_name(state.snapshot)
+        .or_else(|| {
+            let used = state.setting(NAME)?.as_str()?.to_owned();
+            find(state.snapshot, &used).map(|_| used)
+        })
         .or_else(|| {
             let snapshot = state.snapshot;
             layouts(snapshot)
@@ -320,13 +410,23 @@ fn edit(ctx: &mut Context<'_>, p: LayoutParams) -> Result<LayoutResult> {
             }
             space
         }
+        LayoutOperation::Set { name } if fold(&name) == fold(MODEL_NAME) => {
+            set_current(ctx, None)?;
+            crate::model_space(&snapshot).ok_or_else(|| Error::new(codes::NO_MODEL_SPACE))?
+        }
+        LayoutOperation::Set { name } => {
+            let space = named(&snapshot, &name)?;
+            set_current(ctx, Some(space))?;
+            remember(ctx, &name);
+            space
+        }
     };
     Ok(LayoutResult {
         space: IdParam(space),
     })
 }
 
-/// The box around everything the model space draws; `None` when nothing in it has an extent.
+/// The box around everything the space draws; `None` when nothing in it has an extent.
 fn extents(snapshot: &Snapshot, space: ObjectId) -> Result<Option<Aabb2>> {
     let list = space_list(snapshot, Lists::Direct, space, &DisplayOptions::default())?;
     let boxes = list.primitives.iter().filter_map(|p| match &p.shape {
@@ -347,6 +447,15 @@ fn extents(snapshot: &Snapshot, space: ObjectId) -> Result<Option<Aabb2>> {
         }
     });
     Ok(boxes.reduce(|a, b| a.union(&b)))
+}
+
+/// The two corners of the paper of the layout `space`, in its unit.
+#[must_use]
+pub fn paper(snapshot: &Snapshot, space: ObjectId) -> Option<[[f64; 2]; 2]> {
+    let sheet = *held(snapshot, &[LAYOUT], space).first()?;
+    let object = snapshot.get(snapshot.resolve(sheet).ok()?).ok()?;
+    let (width, height) = sheet_size(&object.values);
+    Some([[0.0, 0.0], [width, height]])
 }
 
 /// The rectangle inside the margins of the layout `space`, in its unit.
@@ -443,6 +552,7 @@ fn next(state: &PromptState<'_>) -> Result<Step> {
             option("new", OPTION_NEW, Some('n')),
             option("rename", OPTION_RENAME, Some('r')),
             option("delete", OPTION_DELETE, Some('d')),
+            option("set", OPTION_SET, Some('s')),
         ];
         return Ok(Step::Ask(
             Prompt::new("action", ACTION.message_id, Accept::keywords(words))
@@ -467,7 +577,7 @@ fn next(state: &PromptState<'_>) -> Result<Step> {
     let Some(name) = typed("layout") else {
         return Ok(Step::Ask(name_prompt(state)));
     };
-    if action == "delete" {
+    if action == "delete" || action == "set" {
         return done(serde_json::json!({"operation": {"action": action, "name": name}}));
     }
     match typed("new_name") {
@@ -480,6 +590,12 @@ fn next(state: &PromptState<'_>) -> Result<Step> {
 
 fn check(state: &PromptState<'_>, prompt: &Prompt, input: &PromptInput) -> Result<()> {
     match (prompt.key.as_str(), input) {
+        ("layout", PromptInput::Text(name))
+            if fold(name) == fold(MODEL_NAME)
+                && state.answer("action").and_then(keyword_of) == Some("set") =>
+        {
+            Ok(())
+        }
         ("layout", PromptInput::Text(name)) => named(state.snapshot, name).map(|_| ()),
         ("new_name", PromptInput::Text(name)) => {
             let except = match state.answer("layout") {
@@ -493,22 +609,28 @@ fn check(state: &PromptState<'_>, prompt: &Prompt, input: &PromptInput) -> Resul
 }
 
 fn viewport_next(state: &PromptState<'_>) -> Result<Step> {
-    let Some(PromptInput::Text(layout)) = state.answer("layout") else {
-        return Ok(Step::Ask(name_prompt(state)));
+    // On a layout the viewport goes there, and the corners of the pointer lie on the sheet.
+    let on = current_name(state.snapshot);
+    let layout = match (&on, state.answer("layout")) {
+        (Some(name), _) | (None, Some(PromptInput::Text(name))) => name,
+        _ => return Ok(Step::Ask(name_prompt(state))),
     };
     let corner = |key| state.answer(key).and_then(|input| point_of(state, input));
-    let shown = match state.answer("area").and_then(keyword_of) {
+    let corners = match state.answer("area").and_then(keyword_of) {
         None => {
             let words = [
                 option("all", OPTION_ALL, Some('a')),
-                option("window", OPTION_WINDOW, Some('w')),
+                match on {
+                    Some(_) => option("sheet", OPTION_SHEET, Some('s')),
+                    None => option("window", OPTION_WINDOW, Some('w')),
+                },
             ];
             return Ok(Step::Ask(
                 Prompt::new("area", VIEWPORT_AREA.message_id, Accept::keywords(words))
                     .with_default(PromptInput::Keyword("all".to_owned())),
             ));
         }
-        Some("window") => match (corner("corner"), corner("other_corner")) {
+        Some("window" | "sheet") => match (corner("corner"), corner("other_corner")) {
             (None, _) => return Ok(corner_prompt(false)),
             (_, None) => return Ok(corner_prompt(true)),
             (Some(a), Some(b)) => Some([[a.x, a.y], [b.x, b.y]]),
@@ -527,7 +649,8 @@ fn viewport_next(state: &PromptState<'_>) -> Result<Step> {
             ));
         }
     };
-    done(serde_json::json!({"layout": layout, "window": shown, "scale": scale}))
+    let area = if on.is_some() { "sheet" } else { "window" };
+    done(serde_json::json!({"layout": layout, area: corners, "scale": scale}))
 }
 
 fn viewport_check(state: &PromptState<'_>, prompt: &Prompt, input: &PromptInput) -> Result<()> {

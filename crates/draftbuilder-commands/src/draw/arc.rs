@@ -2,7 +2,7 @@
 //! and end (counterclockwise from start); by start, center and included angle; by start, end and
 //! radius (the minor arc, counterclockwise for a positive radius); or by start, end and included
 //! angle (positive counterclockwise); by start, center and chord length; or tangent to the last
-//! line or arc of the model space, continuing from its end to an end point (`continue` in the prompt
+//! line or arc of the current space, continuing from its end to an end point (`continue` in the prompt
 //! form).
 
 use arc_base::math::Point2;
@@ -85,7 +85,7 @@ pub enum ArcShape {
         /// The signed chord length in drawing units.
         chord: f64,
     },
-    /// Tangent to the last line or arc of the model space at its end, through `end`.
+    /// Tangent to the last line or arc of the current space at its end, through `end`.
     Continue {
         /// The end point, in drawing units.
         end: [f64; 2],

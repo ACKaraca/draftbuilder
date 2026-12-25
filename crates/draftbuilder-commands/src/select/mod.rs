@@ -1,6 +1,6 @@
 //! Selection commands (area `select`): the window, crossing, polygon and fence methods, all, last,
 //! previous, filters and similar selection. Each command computes the set of objects of a space
-//! (the model space by default, or any space or block definition named by `space`) with a pure
+//! (the current space by default, or any space or block definition named by `space`) with a pure
 //! function of [`methods`] or [`query`], and combines it with the session's current selection by
 //! `mode` ([`combine`]).
 //!
@@ -50,7 +50,7 @@ pub struct Rectangle {
     pub first: [f64; 2],
     /// The opposite corner.
     pub second: [f64; 2],
-    /// The space or block definition searched; the model space when absent.
+    /// The space or block definition searched; the current space when absent.
     #[serde(default)]
     pub space: Option<IdParam>,
     /// How the picked objects combine with the current set.
@@ -68,7 +68,7 @@ pub struct Vertices {
     /// The vertices: at least three for a polygon, at least two for a fence.
     #[schemars(length(max = 4096))]
     pub points: Vec<[f64; 2]>,
-    /// The space or block definition searched; the model space when absent.
+    /// The space or block definition searched; the current space when absent.
     #[serde(default)]
     pub space: Option<IdParam>,
     /// How the picked objects combine with the current set.
@@ -83,7 +83,7 @@ pub struct Vertices {
 #[derive(Debug, Default, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Everything {
-    /// The space or block definition searched; the model space when absent.
+    /// The space or block definition searched; the current space when absent.
     #[serde(default)]
     pub space: Option<IdParam>,
     /// How the picked objects combine with the current set.
@@ -98,7 +98,7 @@ pub struct Everything {
 #[derive(Debug, Default, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Previous {
-    /// The space or block definition the set is checked against; the model space when absent.
+    /// The space or block definition the set is checked against; the current space when absent.
     #[serde(default)]
     pub space: Option<IdParam>,
     /// How the picked objects combine with the current set.
@@ -121,7 +121,7 @@ pub struct FilterParams {
     /// Tests only the objects of the session's current selection.
     #[serde(default)]
     pub within_current: bool,
-    /// The space or block definition searched; the model space when absent.
+    /// The space or block definition searched; the current space when absent.
     #[serde(default)]
     pub space: Option<IdParam>,
     /// How the picked objects combine with the current set.
@@ -142,7 +142,7 @@ pub struct Similar {
     /// The properties that must be equal.
     #[schemars(length(min = 1, max = 7))]
     pub properties: Vec<Property>,
-    /// The space or block definition searched; the model space when absent.
+    /// The space or block definition searched; the current space when absent.
     #[serde(default)]
     pub space: Option<IdParam>,
     /// How the picked objects combine with the current set.
@@ -233,10 +233,10 @@ fn live(snapshot: &Snapshot, ids: &[ObjectId]) -> Vec<ObjectId> {
         .collect()
 }
 
-/// The space a command searches: the model space, or the space or block definition named.
+/// The space a command searches: the current space, or the space or block definition named.
 fn space_of(snapshot: &Snapshot, space: Option<IdParam>) -> Result<ObjectId> {
     let Some(IdParam(id)) = space else {
-        return crate::model_space(snapshot).ok_or_else(|| Error::new(codes::NO_MODEL_SPACE));
+        return crate::current_space(snapshot).ok_or_else(|| Error::new(codes::NO_MODEL_SPACE));
     };
     let handle = snapshot.resolve(id)?;
     let key = snapshot.type_key(handle).map(|k| k.as_str().to_owned());
@@ -421,12 +421,12 @@ fn similar(ctx: &mut Context<'_>, p: Similar) -> Result<Picked> {
     commit(ctx, picked)
 }
 
-/// The topmost object of the model space in draw order: the product's answer for the keyword
+/// The topmost object of the current space in draw order: the product's answer for the keyword
 /// `last` of object parameters (see [`crate::last_objects`]). Empty when the drawing has no model
 /// space or no selectable object.
 #[must_use]
 pub fn last_objects(snapshot: &Snapshot) -> Vec<ObjectId> {
-    crate::model_space(snapshot)
+    crate::current_space(snapshot)
         .and_then(|space| methods::select_last(snapshot, space, &options(false)).ok())
         .map(|pick| pick.ids)
         .unwrap_or_default()

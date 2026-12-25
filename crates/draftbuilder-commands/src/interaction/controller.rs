@@ -105,6 +105,8 @@ pub struct Controller {
     repeat: Option<Repeat>,
     /// Where the last click picked an object (meters): the pick point of a trim or an extend.
     click_point: Option<[f64; 2]>,
+    /// The current space at the last outputs.
+    space: Option<ObjectId>,
 }
 
 const TRIM: &str = "draftbuilder.modify.trim";
@@ -155,6 +157,7 @@ impl Controller {
             open_groups: 0,
             repeat: None,
             click_point: None,
+            space: None,
         })
     }
 
@@ -1057,7 +1060,7 @@ impl Controller {
         errors: &mut Vec<ErrorOut>,
     ) -> Option<Resolved> {
         let snapshot = document.snapshot();
-        let space = crate::model_space(&snapshot);
+        let space = crate::current_space(&snapshot);
         let Some(space) = space else {
             errors.push(error_out(&Error::new(crate::error::codes::NO_MODEL_SPACE)));
             return None;
@@ -1386,7 +1389,7 @@ impl Controller {
                 self.window = None;
                 let snapshot = document.snapshot();
                 let ids = match id {
-                    "all" => crate::model_space(&snapshot)
+                    "all" => crate::current_space(&snapshot)
                         .ok_or_else(|| Error::new(codes::NO_MODEL_SPACE))
                         .and_then(|space| {
                             methods::select_all(&snapshot, space, &Options::default())
@@ -1649,6 +1652,20 @@ impl Controller {
         serde_json::from_value(request).ok()
     }
 
+    /// When another space became the current one, drops what belongs to the one before: a command
+    /// with points taken there, a pending window, the cursor and the selection.
+    fn follow_space(&mut self, snapshot: &Snapshot) {
+        let space = crate::current_space(snapshot);
+        let before = std::mem::replace(&mut self.space, space);
+        if before.is_some() && before != space {
+            let _ = self.line.cancel();
+            self.repeat = None;
+            self.window = None;
+            self.command_ended();
+            let _ = self.session.record_selection(&[], snapshot);
+        }
+    }
+
     #[allow(
         clippy::too_many_lines,
         reason = "one assembly of everything a window shows"
@@ -1658,6 +1675,7 @@ impl Controller {
         self.history_dropped += self.not_input(excess);
         self.history.drain(..excess);
         let snapshot = document.snapshot();
+        self.follow_space(&snapshot);
         self.session.units = crate::script::session_units(&snapshot);
         let view = self.take_view();
         let pan = self.take_pan();
@@ -1783,11 +1801,11 @@ impl Controller {
     }
 }
 
-/// The objects of `ids` a selection can use in the model space: the filter of the selection methods
+/// The objects of `ids` a selection can use in the current space: the filter of the selection methods
 /// for visible objects on thawed layers, with locked objects kept, so that the command itself
 /// refuses them with its own error. Empty without a model space.
 fn usable(snapshot: &Snapshot, ids: &[ObjectId]) -> Vec<ObjectId> {
-    let Some(space) = crate::model_space(snapshot) else {
+    let Some(space) = crate::current_space(snapshot) else {
         return Vec::new();
     };
     let options = Options {

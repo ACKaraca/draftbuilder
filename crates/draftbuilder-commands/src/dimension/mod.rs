@@ -165,11 +165,11 @@ fn key_points(id: ObjectId, curve: &Curve2) -> Vec<DefinitionPoint> {
     out
 }
 
-/// The points as definition points: each associated with the entity of the model space that has a
+/// The points as definition points: each associated with the entity of the current space that has a
 /// key point there, the topmost one when several have, else free.
 fn associate(snapshot: &Snapshot, points: &[Point2]) -> Result<Vec<DefinitionPoint>> {
     let near = drafting().linear;
-    let space = crate::model_space(snapshot);
+    let space = crate::current_space(snapshot);
     let mut best: Vec<(Option<i64>, DefinitionPoint)> = points
         .iter()
         .map(|p| (None, DefinitionPoint::free(*p)))

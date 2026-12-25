@@ -75,7 +75,7 @@ pub struct EdgeTarget {
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct EdgeParams {
-    /// The cutting or boundary edges. Empty: every other entity of the model space is an edge.
+    /// The cutting or boundary edges. Empty: every other entity of the current space is an edge.
     #[serde(default)]
     #[schemars(length(max = 10000))]
     pub edges: Vec<IdParam>,
@@ -151,7 +151,7 @@ fn continuation(curve: &Curve2) -> Result<Vec<Curve2>> {
 
 /// The edge curves of a command, each with the curves it stands for (its continuation when
 /// `extend_edges` is set), read once from `snapshot`. The edges are the given entities; in quick mode
-/// they are the visible objects of the model space with a curve.
+/// they are the visible objects of the current space with a curve.
 fn edge_curves(
     snapshot: &Snapshot,
     edges: &[ObjectId],
@@ -162,7 +162,7 @@ fn edge_curves(
         // The selection rules apply (layers off or frozen, invisible objects are not edges); locked objects
         // still limit a change.
         let space =
-            crate::model_space(snapshot).ok_or_else(|| Error::new(codes::NO_MODEL_SPACE))?;
+            crate::current_space(snapshot).ok_or_else(|| Error::new(codes::NO_MODEL_SPACE))?;
         let options = Options {
             include_locked: true,
         };

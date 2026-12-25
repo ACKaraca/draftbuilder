@@ -2,12 +2,12 @@
 //! coordinates map between the prompts and the drawing, the creation of entities in the
 //! transaction of a command, and the prompt machine adapter.
 //!
-//! New entities go to the model space, on the current layer and with the current color, linetype,
+//! New entities go to the current space, on the current layer and with the current color, linetype,
 //! lineweight, transparency and linetype scale of the drawing settings ([`Creator::new`] reads
 //! them, in `settings::entity_fields`).
 //!
 //! Coordinates: the typed parameters of the commands are numbers in the drawing's units, the unit
-//! its model space declares (`millimeter`, ...) and in meters for an unitless drawing. The prompts
+//! the current space declares (`millimeter`, ...) and in meters for an unitless drawing. The prompts
 //! answer in meters (the foundation's convention); [`from_meters`] converts them to the same units.
 
 use std::sync::Arc;
@@ -42,7 +42,7 @@ pub struct Created {
 /// drawing, whose coordinates are meters.
 #[must_use]
 pub(crate) fn meters_per_unit(snapshot: &Snapshot) -> f64 {
-    crate::model_space(snapshot)
+    crate::current_space(snapshot)
         .and_then(|space| snapshot.resolve(space).ok())
         .and_then(|handle| snapshot.get(handle).ok())
         .and_then(|object| {
@@ -68,7 +68,7 @@ pub(crate) fn drawing_point(snapshot: &Snapshot, point: Point) -> Point2 {
     )
 }
 
-/// Creates entities in the model space of a drawing, inside the transaction of a command. Keeps
+/// Creates entities in the current space of a drawing, inside the transaction of a command. Keeps
 /// the draw order of each new entity above the ones before it.
 pub(crate) struct Creator {
     space: ObjectId,
@@ -78,15 +78,15 @@ pub(crate) struct Creator {
 }
 
 impl Creator {
-    /// A creator for the model space of `snapshot`.
+    /// A creator for the current space of `snapshot`.
     ///
     /// # Errors
     ///
     /// `db.cmd.no_model_space` when the drawing has none; `db.cmd.limit_exceeded` when the draw
-    /// order of the model space cannot take another entity.
+    /// order of the current space cannot take another entity.
     pub(crate) fn new(snapshot: &Snapshot) -> Result<Self> {
         let space =
-            crate::model_space(snapshot).ok_or_else(|| Error::new(codes::NO_MODEL_SPACE))?;
+            crate::current_space(snapshot).ok_or_else(|| Error::new(codes::NO_MODEL_SPACE))?;
         let top = top_order(snapshot, space);
         let next_order = match top {
             None => 0,

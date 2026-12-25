@@ -971,10 +971,10 @@ pub const OBJECT_SCALE: &str = "draft.linetype.object_scale";
 /// The product name of the global linetype scale.
 pub const GLOBAL_SCALE: &str = "draft.linetype.global_scale";
 
-/// The space unit of `snapshot`: the model space's unit, unitless when it declares none.
+/// The unit of the space `space` of `snapshot`, unitless when it declares none.
 #[must_use]
-pub fn space_unit(snapshot: &Snapshot) -> arc_draft::types::SpaceUnit {
-    crate::model_space(snapshot)
+pub fn space_unit(snapshot: &Snapshot, space: Option<ObjectId>) -> arc_draft::types::SpaceUnit {
+    space
         .and_then(|space| snapshot.resolve(space).ok())
         .and_then(|handle| snapshot.get(handle).ok())
         .and_then(|object| {
@@ -995,7 +995,7 @@ pub fn space_unit(snapshot: &Snapshot) -> arc_draft::types::SpaceUnit {
 pub fn presented(snapshot: &Snapshot, setting: &Setting, value: &Value) -> serde_json::Value {
     match (setting.kind, value) {
         (Kind::Unit, _) => {
-            let name = space_unit(snapshot)
+            let name = space_unit(snapshot, crate::model_space(snapshot))
                 .unit()
                 .map_or("unitless", |unit| unit.name);
             serde_json::Value::String(name.to_owned())

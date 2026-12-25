@@ -150,7 +150,7 @@ pub(super) fn options() -> Vec<OptionOut> {
         .collect()
 }
 
-/// The objects of the model space that a polygon or a fence selects. The vertices are in meters.
+/// The objects of the current space that a polygon or a fence selects. The vertices are in meters.
 ///
 /// # Errors
 ///
@@ -161,7 +161,7 @@ pub(super) fn region_ids(
     region: Region,
     vertices: &[[f64; 2]],
 ) -> Result<Vec<ObjectId>> {
-    let space = crate::model_space(snapshot).ok_or_else(|| Error::new(codes::NO_MODEL_SPACE))?;
+    let space = crate::current_space(snapshot).ok_or_else(|| Error::new(codes::NO_MODEL_SPACE))?;
     let points: Vec<Point2> = vertices
         .iter()
         .map(|p| Point2::new(from_meters(snapshot, p[0]), from_meters(snapshot, p[1])))

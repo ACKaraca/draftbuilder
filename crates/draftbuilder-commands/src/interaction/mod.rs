@@ -76,7 +76,7 @@ pub enum Expect {
     Value,
 }
 
-/// The meters that one unit of the document's model space measures. The controller's events and
+/// The meters that one unit of the document's current space measures. The controller's events and
 /// outputs are in meters; a host converts drawing units with this value.
 #[must_use]
 pub fn meters_per_unit(snapshot: &Snapshot) -> f64 {
@@ -168,7 +168,7 @@ pub struct CrossingPicker;
 
 impl ObjectPicker for CrossingPicker {
     fn pick(&self, snapshot: &Snapshot, point: [f64; 2], aperture: f64) -> Option<ObjectId> {
-        let space = crate::model_space(snapshot)?;
+        let space = crate::current_space(snapshot)?;
         let corners = [
             arc_base::math::Point2::new(point[0] - aperture, point[1] - aperture),
             arc_base::math::Point2::new(point[0] + aperture, point[1] + aperture),

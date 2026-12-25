@@ -21,7 +21,7 @@ pub(super) fn mode(start: [f64; 2], end: [f64; 2]) -> BandMode {
     }
 }
 
-/// The objects of the model space that the window or crossing from `start` to `end` (meters)
+/// The objects of the current space that the window or crossing from `start` to `end` (meters)
 /// selects, in draw order. `mode` is the window or the crossing drawn.
 ///
 /// # Errors
@@ -34,7 +34,7 @@ pub(super) fn select(
     end: [f64; 2],
     mode: BandMode,
 ) -> Result<Vec<ObjectId>> {
-    let space = crate::model_space(snapshot).ok_or_else(|| Error::new(codes::NO_MODEL_SPACE))?;
+    let space = crate::current_space(snapshot).ok_or_else(|| Error::new(codes::NO_MODEL_SPACE))?;
     let corner =
         |p: [f64; 2]| Point2::new(from_meters(snapshot, p[0]), from_meters(snapshot, p[1]));
     let corners = [corner(start), corner(end)];

@@ -14,6 +14,7 @@ use arc_doc::{Snapshot, Value as Stored};
 use arc_draft::layout::{LAYOUT, VIEWPORT, view, viewport};
 use arc_draft::types::{ENTITIES, SPACE, f64_at};
 use common::{Env, name_of};
+use draftbuilder_commands::{current_space, model_space};
 use serde_json::{Value, json};
 
 const EDIT: &str = "draftbuilder.layout.edit";
@@ -327,4 +328,72 @@ fn what_the_commands_refuse_changes_nothing() {
     );
     let error = empty.invoke(MVIEW, json!({"layout": "Plan"})).unwrap_err();
     assert_eq!(error.code(), "db.cmd.nothing_drawn");
+}
+
+fn owner(env: &Env, id: &Value) -> Option<ObjectId> {
+    let snapshot = env.document.snapshot();
+    let handle = snapshot.resolve(id_of(id)).unwrap();
+    snapshot.get(handle).unwrap().header.owner
+}
+
+fn set(name: &str) -> Value {
+    json!({"operation": {"action": "set", "name": name}})
+}
+
+#[test]
+fn commands_draw_and_select_on_the_current_layout() {
+    let mut env = drawing();
+    let model = env.space();
+    let made = env.run(EDIT, json!({"operation": {"action": "new", "name": "A"}}));
+    let sheet = id_of(&made["space"]);
+    let current = |env: &Env| current_space(&env.document.snapshot()).unwrap();
+    assert_eq!(current(&env), model, "a new layout is not made current");
+
+    env.run(EDIT, set("a"));
+    assert_eq!(current(&env), sheet);
+    let points = json!({"points": [[10.0, 10.0], [50.0, 10.0]]});
+    let line = env.run("draftbuilder.draw.line", points);
+    assert_eq!(owner(&env, &line["ids"][0]), Some(sheet));
+    let last = draftbuilder_commands::last_objects(&env.document.snapshot());
+    assert_eq!(last, [id_of(&line["ids"][0])]);
+    let region = json!({"first": [-1.0, -1.0], "second": [100.0, 100.0]});
+    let found = env.run("draftbuilder.select.window", region);
+    assert_eq!(found["objects"], line["ids"], "only what lies on the sheet");
+
+    // Undo returns to the space a change was made in, redo goes there again.
+    assert!(env.document.undo().wait().unwrap().value);
+    assert_eq!(current(&env), sheet);
+    assert!(env.document.undo().wait().unwrap().value);
+    assert_eq!(current(&env), model);
+    assert!(env.document.redo().wait().unwrap().value);
+    assert_eq!(current(&env), sheet);
+
+    env.run(EDIT, set("Model"));
+    assert_eq!(current(&env), model);
+    env.run(EDIT, set("A"));
+    run_and_replay(
+        &mut env,
+        EDIT,
+        json!({"operation": {"action": "delete", "name": "A"}}),
+    );
+    assert_eq!(current(&env), model, "the current layout is gone");
+}
+
+#[test]
+fn the_typed_forms_go_to_a_layout_and_place_a_viewport_on_it() {
+    let mut env = drawing();
+    env.run(EDIT, json!({"operation": {"action": "new", "name": "A"}}));
+    type_lines(&env, &["LAYOUT", "set", "A"]);
+    // Typed lengths are read in the unit of the current space, on a sheet the millimeter.
+    env.session.units = draftbuilder_commands::script::session_units(&env.document.snapshot());
+    type_lines(&env, &["MVIEW", "sheet", "20,20", "120,70", "fit"]);
+    let snapshot = env.document.snapshot();
+    let (_, made) = snapshot.iter_type(VIEWPORT).unwrap().next().unwrap();
+    assert!(near(f64_at(&made.values, viewport::WIDTH).unwrap(), 100.0));
+    assert!(near(f64_at(&made.values, viewport::HEIGHT).unwrap(), 50.0));
+    type_lines(&env, &["LAYOUT", "s", "Model"]);
+    assert_eq!(
+        current_space(&env.document.snapshot()),
+        model_space(&env.document.snapshot())
+    );
 }

@@ -143,9 +143,9 @@ fn same_size(a: &Region, b: &Region) -> bool {
     loops_a == loops_b && (a - b).abs() <= 1e-9 * a.abs().max(b.abs())
 }
 
-/// The entities of the model space that can bound a hatch: the visible curves on visible layers.
+/// The entities of the current space that can bound a hatch: the visible curves on visible layers.
 fn candidates(snapshot: &Snapshot) -> Result<Vec<(ObjectId, Curve2)>> {
-    let space = crate::model_space(snapshot).ok_or_else(|| Error::new(codes::NO_MODEL_SPACE))?;
+    let space = crate::current_space(snapshot).ok_or_else(|| Error::new(codes::NO_MODEL_SPACE))?;
     let default = default_layer(snapshot);
     let mut ids = entities_of(snapshot, space);
     ids.sort_unstable();
