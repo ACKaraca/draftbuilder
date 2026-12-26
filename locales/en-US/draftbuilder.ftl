@@ -12,6 +12,7 @@ draftbuilder-panel-viewport = Viewport
 draftbuilder-panel-properties = Properties
 draftbuilder-panel-outliner = Outliner
 draftbuilder-panel-command-line = Command line
+draftbuilder-panel-assistant = Assistant
 draftbuilder-title = DraftBuilder
 
 # Dynamic input field labels of the drawing interaction (apps/draftbuilder/src/interaction.rs).

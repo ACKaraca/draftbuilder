@@ -18,11 +18,12 @@ use arc_app::locale::Localizer;
 use arc_app::recent::RecentFiles;
 use arc_app::shell::UserFiles;
 use arc_app::shell::event_loop::{self, Startup};
+use arc_app::shell::start_log::StartLog;
 use arc_base::id::{IdGenerator, RandomSource, TimeSource};
 use arc_base::{Error, Limits};
 use arc_command::Clock;
 use arc_doc::package::LockOwner;
-use arc_gpu::{Gpu, GpuSettings};
+use draftbuilder_commands::{DATA_NAME, DATA_VARIABLE};
 
 /// The most recent files kept.
 const RECENT: usize = 20;
@@ -70,30 +71,6 @@ fn env(names: &[&str], fallback: &str) -> String {
         .unwrap_or_else(|| fallback.to_owned())
 }
 
-/// The per-user data directory: `DRAFTBUILDER_DATA`, else the platform's application data
-/// directory with `draftbuilder` appended.
-fn data_dir() -> PathBuf {
-    if let Ok(dir) = std::env::var("DRAFTBUILDER_DATA")
-        && !dir.is_empty()
-    {
-        return PathBuf::from(dir);
-    }
-    let base = if cfg!(target_os = "windows") {
-        PathBuf::from(env(&["APPDATA"], "."))
-    } else if cfg!(target_os = "macos") {
-        PathBuf::from(env(&["HOME"], ".")).join("Library/Application Support")
-    } else {
-        std::env::var("XDG_DATA_HOME")
-            .ok()
-            .filter(|v| !v.is_empty())
-            .map_or_else(
-                || PathBuf::from(env(&["HOME"], ".")).join(".local/share"),
-                PathBuf::from,
-            )
-    };
-    base.join("draftbuilder")
-}
-
 /// Writes a start-up problem that does not stop the application to standard error, once.
 fn report(error: &Error, localizer: &Localizer) {
     let _ = writeln!(
@@ -115,7 +92,7 @@ fn start() -> Result<(), String> {
     let os_locales = draftbuilder::os_locales();
     let localizer = draftbuilder::localizer(&os_locales).map_err(fail)?;
     let with = |e: Error| draftbuilder::describe(&e, draftbuilder::localizer(&[]).ok().as_ref());
-    let dir = data_dir();
+    let dir = arc_app::user::data_dir(DATA_NAME, DATA_VARIABLE);
     std::fs::create_dir_all(&dir).map_err(|e| {
         with(
             Error::new(arc_app::codes::FILE_WRITE_FAILED)
@@ -153,8 +130,19 @@ fn start() -> Result<(), String> {
     if app.tabs().is_empty() {
         app.new_document().map_err(with)?;
     }
-    let gpu = Gpu::new(&GpuSettings::default()).map_err(with)?;
+    let start_log = StartLog::begin(&dir.join("logs"), env!("CARGO_PKG_VERSION"));
+    let gpu = start_log.gpu().map_err(with)?;
     let title = draftbuilder::title(&localizer);
+    // Without a private folder for the socket the application starts all the same and no assistant
+    // can connect.
+    let automation_dir = match arc_app::run_dir::of_process(DATA_NAME, &dir) {
+        Ok(run) => Some(arc_app::run_dir::automation_socket(&run).directory),
+        Err(e) => {
+            report(&e, &localizer);
+            problems.push(e);
+            None
+        }
+    };
     let result = event_loop::run(Startup {
         app,
         config: draftbuilder::config(seed.rotate_left(17)).map_err(with)?,
@@ -170,7 +158,8 @@ fn start() -> Result<(), String> {
         problems,
         log_dir: Some(dir.join("logs")),
         instance: None,
-        automation_dir: None,
+        automation_dir,
+        start_log: Some(start_log),
     });
     result.map_err(with)
 }

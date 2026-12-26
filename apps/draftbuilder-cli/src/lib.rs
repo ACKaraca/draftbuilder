@@ -21,6 +21,7 @@ pub mod folder;
 pub mod render;
 pub mod script;
 
+use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::io::{BufRead, Write};
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -29,7 +30,8 @@ use std::path::PathBuf;
 use arc_app::render::SnapshotRenderer;
 use arc_base::Error;
 use arc_command::error::codes;
-use arc_command::headless::{self, Exit, Product};
+use arc_command::headless::{self, Exit, Host, Product};
+use arc_command::protocol::SocketConfig;
 
 pub use draftbuilder_commands::product;
 
@@ -109,6 +111,36 @@ fn renderer() -> SnapshotRenderer {
     SnapshotRenderer::with_drawing(render::drawing)
 }
 
+/// The names and descriptions of the commands in English, for the tools of an assistant.
+fn texts(product: &Product) -> BTreeMap<String, String> {
+    let catalogs = arc_app::locale::shell_catalogs().and_then(|mut catalogs| {
+        catalogs.append(
+            "en-US",
+            include_str!("../../../locales/en-US/draftbuilder-commands.ftl"),
+        )?;
+        arc_app::locale::Localizer::new(catalogs, &[])
+    });
+    // The catalogs are built in and a test formats with them; without them identifiers show.
+    let Ok(localizer) = catalogs else {
+        return BTreeMap::new();
+    };
+    let commands = product.registry.iter();
+    commands
+        .flat_map(|c| [c.label(), c.description()])
+        .map(|id| (id.to_owned(), localizer.format(id, &[]).text))
+        .collect()
+}
+
+/// The automation socket of the window on this computer, for `mcp --attach`.
+fn application() -> Option<SocketConfig> {
+    let data = arc_app::user::data_dir(
+        draftbuilder_commands::DATA_NAME,
+        draftbuilder_commands::DATA_VARIABLE,
+    );
+    let run = arc_app::run_dir::of_process(draftbuilder_commands::DATA_NAME, &data).ok()?;
+    Some(arc_app::run_dir::automation_socket(&run))
+}
+
 /// A seed from the operating system's random source, for a run that names no seed. `std`'s
 /// `RandomState` takes its keys from the operating system, so two runs differ, and it changes its keys
 /// for every new state. The workspace has no randomness dependency of its own: `arc-base` enables only
@@ -161,15 +193,18 @@ where
             draftbuilder_commands::install(document);
             Ok(())
         };
-        return headless::run_with_setup(
-            args,
-            product,
-            Some(&renderer()),
-            Some(&setup),
-            stdin,
-            stdout,
-            stderr,
-        );
+        let attached = args.first().and_then(|a| a.to_str()) == Some("mcp");
+        let host = Host {
+            renderer: Some(&renderer()),
+            setup: Some(&setup),
+            messages: if attached {
+                texts(product)
+            } else {
+                BTreeMap::new()
+            },
+            application: attached.then(application).flatten(),
+        };
+        return headless::run_hosted(args, product, &host, stdin, stdout, stderr);
     }
     args.remove(0);
     let outcome = catch_unwind(AssertUnwindSafe(|| render::run(args, product, &mut stdout)));

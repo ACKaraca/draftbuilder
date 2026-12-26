@@ -129,6 +129,12 @@ pub fn product(clock: Arc<dyn Clock>, owner: LockOwner) -> Result<Product> {
     })
 }
 
+/// The name of the application's folders for the data of a user and for its sockets.
+pub const DATA_NAME: &str = "draftbuilder";
+
+/// The environment variable that names another folder for the data of the user.
+pub const DATA_VARIABLE: &str = "DRAFTBUILDER_DATA";
+
 /// Adds the drafting validators (block nesting, names, layout owners) to `document`. A document
 /// the shared runner opens has none; the callers that open documents themselves install them.
 pub fn install(document: &Document) {

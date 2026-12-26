@@ -2,10 +2,24 @@
 
 use std::collections::BTreeSet;
 
-use arc_base::ObjectId;
+use arc_base::{Error, ObjectId, Result};
 use arc_doc::events::Changes;
 use arc_doc::{ReferenceField, Snapshot};
 use arc_draft::types::SPACE;
+use arc_gpu::Extraction;
+use arc_gpu::draft::{DraftOptions, space_extractions};
+use draftbuilder_commands::error::codes;
+
+/// The drawn objects of the model space, one extraction each, for a view asked for by a program.
+pub(crate) fn model_space(snapshot: &Snapshot) -> Result<Vec<(ObjectId, Extraction)>> {
+    let space = draftbuilder_commands::model_space(snapshot)
+        .ok_or_else(|| Error::new(codes::NO_MODEL_SPACE))?;
+    let drawn = space_extractions(snapshot, space, &DraftOptions::default())?;
+    Ok(drawn
+        .into_iter()
+        .map(|(id, d)| (id, d.extraction))
+        .collect())
+}
 
 /// The objects whose drawing derives from what `changes` changed: every object that refers to a
 /// changed one, over any number of steps (a dimension to its line, an entity to its layer, a layer to
