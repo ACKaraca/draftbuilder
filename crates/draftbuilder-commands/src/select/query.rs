@@ -290,9 +290,12 @@ fn color_text(r: &Reader<'_>, id: ObjectId) -> String {
     } else {
         layer_fields(r, id).and_then(|lv| color_at(lv, layer::COLOR))
     };
-    color.map_or_else(String::new, |c| {
-        format!("#{}{}{}", hex(c.r), hex(c.g), hex(c.b))
-    })
+    color.map_or_else(String::new, hex_of)
+}
+
+/// A color as `#rrggbb`.
+pub(crate) fn hex_of(c: arc_base::Color) -> String {
+    format!("#{}{}{}", hex(c.r), hex(c.g), hex(c.b))
 }
 
 /// Two hexadecimal digits of a linear channel in `0..=1`.

@@ -32,6 +32,7 @@ use arc_ui::{
     SnapKind as MarkerKind,
 };
 use draftbuilder_commands::clipboard;
+use draftbuilder_commands::compare::Class;
 use draftbuilder_commands::interaction::{
     BandMode, BandOut, Controller, CrossingPicker, DynamicMode, DynamicOut, ErrorOut, Event,
     Expect, HistoryLine, LineRole, Outputs, ViewOut, meters_per_unit,
@@ -563,6 +564,7 @@ impl DrawingInteraction {
                                 let id = format!("draftbuilder-kind-{}", value.replace('_', "-"));
                                 localizer.format(&id, &[]).text
                             }
+                            (Some(localizer), "properties") => property_names(localizer, value),
                             _ => value.clone(),
                         };
                         (*name, Value::Text(shown))
@@ -633,6 +635,7 @@ impl DrawingInteraction {
 
     fn overlays(&self, shown: &Outputs) -> Vec<ProductOverlay> {
         let mut overlays = Vec::new();
+        self.difference_overlays(shown, &mut overlays);
         self.grip_overlays(shown, &mut overlays);
         if shown.placed.len() > 1 {
             overlays.push(ProductOverlay::Path {
@@ -674,6 +677,31 @@ impl DrawingInteraction {
         overlays
     }
 
+    /// What COMPARE found: what is new, what changed, and dashed what only the other drawing has.
+    fn difference_overlays(&self, shown: &Outputs, overlays: &mut Vec<ProductOverlay>) {
+        for difference in shown.differences.iter().flat_map(|d| d.iter()) {
+            let points = match (difference.path.as_slice(), self.grip_half()) {
+                ([point], Some(half)) => square(*point, half),
+                (path, _) => path.iter().map(|p| point3(*p)).collect(),
+            };
+            let path = ProductOverlay::Path {
+                points,
+                dashed: difference.class == Class::Removed,
+            };
+            overlays.push(path.colored(match difference.class {
+                Class::Added => OverlayColor::Accent,
+                Class::Removed => OverlayColor::Error,
+                Class::Modified => OverlayColor::Warning,
+            }));
+        }
+    }
+
+    /// Half the side of a grip, in drawing units.
+    fn grip_half(&self) -> Option<f64> {
+        let share = self.pixel_share?;
+        Some(share * self.view_height * GRIP_HALF_PIXELS)
+    }
+
     /// The grips as squares of a fixed size on the screen, the one being moved in another color, and
     /// what moving it to the cursor makes.
     fn grip_overlays(&self, shown: &Outputs, overlays: &mut Vec<ProductOverlay>) {
@@ -683,25 +711,18 @@ impl DrawingInteraction {
                 dashed: false,
             });
         }
-        let Some(half) = self
-            .pixel_share
-            .map(|share| share * self.view_height * GRIP_HALF_PIXELS)
-        else {
+        let Some(half) = self.grip_half() else {
             return;
         };
         for grip in &shown.grips {
-            let [x, y] = self.to_drawing(*grip);
-            let square = [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)]
-                .map(|(dx, dy)| point3([x + dx * half, y + dy * half]));
+            let outline = square(self.to_drawing(*grip), half);
             let color = if shown.hot == Some(*grip) {
                 OverlayColor::Warning
             } else {
                 OverlayColor::Accent
             };
-            let mut outline = square.to_vec();
-            outline.push(square[0]);
             let fill = ProductOverlay::Fill {
-                rings: vec![square.to_vec()],
+                rings: vec![outline[..4].to_vec()],
             };
             let path = ProductOverlay::Path {
                 points: outline,
@@ -733,6 +754,35 @@ impl DrawingInteraction {
             },
         }
     }
+}
+
+/// The names of properties as the property panel writes them; those it does not have are its details.
+fn property_names(localizer: &Localizer, names: &str) -> String {
+    let mut out: Vec<String> = Vec::new();
+    for name in names.split(", ") {
+        let id = format!("draftbuilder-prop-{}", name.replace('_', "-"));
+        let mut label = localizer.format(&id, &[]);
+        if label.locale.is_none() {
+            label = localizer.format("draftbuilder-prop-details", &[]);
+        }
+        if !out.contains(&label.text) {
+            out.push(label.text);
+        }
+    }
+    out.join(", ")
+}
+
+/// The closed outline of a square around a point.
+fn square([x, y]: [f64; 2], half: f64) -> Vec<Point3> {
+    [
+        (-1.0, -1.0),
+        (1.0, -1.0),
+        (1.0, 1.0),
+        (-1.0, 1.0),
+        (-1.0, -1.0),
+    ]
+    .map(|(dx, dy)| point3([x + dx * half, y + dy * half]))
+    .to_vec()
 }
 
 impl DrawingInteraction {

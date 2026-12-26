@@ -869,6 +869,14 @@ fn tools() -> CommandTab {
                         "list",
                         ButtonSize::Small,
                     ),
+                    button(
+                        Label {
+                            message_id: "draftbuilder-tool-compare",
+                        },
+                        "COMPARE",
+                        "compare",
+                        ButtonSize::Large,
+                    ),
                 ],
             ),
             group(
@@ -1034,6 +1042,7 @@ pub fn icons() -> Vec<(String, String)> {
         "area",
         "locate",
         "list",
+        "compare",
         "units",
         "audit",
         "purge",

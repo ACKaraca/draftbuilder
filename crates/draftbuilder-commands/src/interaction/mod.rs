@@ -378,6 +378,8 @@ pub struct Outputs {
     pub hot: Option<[f64; 2]>,
     /// The paths that show what moving the grip to the cursor makes, in meters.
     pub result: Vec<Vec<[f64; 2]>>,
+    /// The differences COMPARE found, until the drawing changes or Escape is pressed.
+    pub differences: Option<std::sync::Arc<[crate::compare::Shown]>>,
     /// The undo groups the controller has open (DB-DBASE-038); a host shows them while one is open.
     pub open_groups: usize,
     /// The resolved cursor, for the status display.

@@ -1,4 +1,4 @@
-//! The lines the history shows for what a command found: the inquiry commands and FIND. Each line is a
+//! The lines the history shows for what a command found: the inquiry commands, FIND and COMPARE. Each line is a
 //! message with the display forms of the command's result, so the window and a script read one value.
 
 use serde_json::Value;
@@ -68,6 +68,19 @@ const REFERENCE_UNREADABLE: Message = Message {
 };
 const WRITTEN: Message = Message {
     message_id: "db-report-block-written",
+};
+
+const COMPARED: Message = Message {
+    message_id: "db-report-compared",
+};
+const ADDED: Message = Message {
+    message_id: "db-report-compare-added",
+};
+const REMOVED: Message = Message {
+    message_id: "db-report-compare-removed",
+};
+const MODIFIED: Message = Message {
+    message_id: "db-report-compare-modified",
 };
 
 fn line(message: Message, args: Vec<(&'static str, String)>) -> HistoryLine {
@@ -142,6 +155,39 @@ fn references(value: &Value) -> Vec<HistoryLine> {
         out.push(line(REFERENCES_NONE, Vec::new()));
     }
     out.extend(kept(value));
+    out
+}
+
+/// The first differences of a comparison, then its counts, which stay in view.
+fn compared(value: &Value) -> Vec<HistoryLine> {
+    let counts = ["added", "removed", "modified", "same"];
+    let mut args = vec![("path", at(value, "/path"))];
+    args.extend(counts.map(|key| (key, at(value, &format!("/{key}")))));
+    let mut out = Vec::new();
+    let differences = value.get("differences").and_then(Value::as_array);
+    out.extend(differences.into_iter().flatten().take(MAX_LISTED).map(|d| {
+        let mut args = vec![("kind", at(d, "/kind")), ("layer", at(d, "/layer"))];
+        let message = match at(d, "/class").as_str() {
+            "added" => ADDED,
+            "removed" => REMOVED,
+            _ => {
+                let changes = d.get("changes").and_then(Value::as_array);
+                let names = changes.into_iter().flatten().map(|c| at(c, "/property"));
+                args.push(("properties", names.collect::<Vec<_>>().join(", ")));
+                MODIFIED
+            }
+        };
+        line(message, args)
+    }));
+    let all: usize = ["/added", "/removed", "/modified"]
+        .iter()
+        .filter_map(|path| value.pointer(path)?.as_u64())
+        .filter_map(|count| usize::try_from(count).ok())
+        .sum();
+    if all > MAX_LISTED {
+        out.push(line(MORE, vec![("count", (all - MAX_LISTED).to_string())]));
+    }
+    out.push(line(COMPARED, args));
     out
 }
 
@@ -231,6 +277,7 @@ pub(super) fn lines(command: &str, value: &Value) -> Vec<HistoryLine> {
             out
         }
         crate::block::MANAGE => references(value),
+        crate::compare::COMPARE => compared(value),
         crate::block::WRITE => vec![line(
             WRITTEN,
             vec![

@@ -304,6 +304,10 @@ fn path_dialogs(builder: &mut ProductBuilder) {
     );
     for (command, title) in [
         (
+            draftbuilder_commands::compare::COMPARE,
+            "db-cmd-compare-label",
+        ),
+        (
             draftbuilder_commands::block::INSERT_FILE,
             "db-cmd-block-insert-file-label",
         ),

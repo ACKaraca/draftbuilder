@@ -479,6 +479,12 @@ pub const NAMES: &[Name] = &[
         aliases: &["DST", "D"],
     },
     Name {
+        id: "draftbuilder.drawing.compare",
+        area: Area::Drawing,
+        typed: Some("COMPARE"),
+        aliases: &[],
+    },
+    Name {
         id: "draftbuilder.block.define",
         area: Area::Block,
         typed: Some("BLOCK"),

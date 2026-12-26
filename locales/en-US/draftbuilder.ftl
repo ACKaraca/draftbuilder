@@ -149,6 +149,7 @@ draftbuilder-group-drawing = Drawing
 draftbuilder-tool-units = Units
 draftbuilder-tool-audit = Audit
 draftbuilder-tool-purge = Purge
+draftbuilder-tool-compare = Compare
 draftbuilder-tool-overkill = Remove duplicates
 draftbuilder-tool-undo = Undo
 draftbuilder-tool-redo = Redo

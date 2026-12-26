@@ -56,6 +56,7 @@ nothing is selected and no command waits: a command that asks for objects takes 
 | 23 | `IMAGEATTACH`, Enter, choose a photo, click a place; then `IMAGECLIP`, click its edge, click two corners, Enter; save the drawing, close it and open it again | The photo is shown under the lines, then only the part between the corners, also after opening again |
 | 24 | `TABLE`, `3`, `2`, click a place; then `TABLEDIT`, click the edge of the table, click the title cell, `Doors`, click a cell of the first data row, `2`, click the one below it, `3`, Enter | A table with a title across its three columns and the two numbers |
 | 25 | `MLEADER`, click the photo, click beside it, `Photo of the site`, Enter; then `MLEADEREDIT`, click the new line, `a`, click another place | An arrow from the text to the photo, then a second one from the same text |
+| 26 | Move and erase something in `plan.dxf` without saving, then `COMPARE`, Enter, choose `plan.dxf`; then press Escape | What is new or changed is colored, what only the saved file has is red, and the command line lists the differences; Escape takes the colors away |
 
 More to try: `TRIM`, `EXTEND`, `MIRROR`, `ROTATE`, `ARRAY`, `POLYGON`, `ELLIPSE`, `SPLINE`, `MTEXT`, `REVCLOUD`, `BOUNDARY`,
 `DIMALIGNED`, `DIMRADIUS`, `DIMARC`, `DIMORDINATE`, `TABLEMODIFY`, `FIND`, `LIST`, `DIST`, `AREA`, and `SCRIPT` with a text file that holds such lines.

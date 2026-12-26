@@ -25,6 +25,7 @@ use super::{
     BandMode, BandOut, CursorOut, ErrorOut, Event, Expect, HistoryLine, LineRole, MAX_HISTORY,
     ModifierOut, ObjectPicker, OptionOut, Outputs, PromptOut, SnapOut, ViewOut,
 };
+use crate::compare::Shown;
 use crate::draw::create::from_meters;
 use crate::draw::create::meters_per_unit;
 use crate::error::codes;
@@ -112,6 +113,8 @@ pub struct Controller {
     click_point: Option<[f64; 2]>,
     /// Whether PREVIEW ran and the window has not shown its panel yet.
     previewed: bool,
+    /// The differences COMPARE found last, with the revision of the drawing they hold for.
+    compared: Option<(u64, Arc<[Shown]>)>,
     /// The current space at the last outputs.
     space: Option<ObjectId>,
 }
@@ -141,7 +144,8 @@ fn script_file(text: &str) -> Option<&str> {
 }
 
 /// The commands whose `path` prompt takes a file.
-const FILE_PROMPTS: [&str; 7] = [
+const FILE_PROMPTS: [&str; 8] = [
+    crate::compare::COMPARE,
     crate::image::ATTACH,
     crate::block::ATTACH,
     crate::block::MANAGE,
@@ -186,6 +190,7 @@ impl Controller {
             repeat: None,
             click_point: None,
             previewed: false,
+            compared: None,
             space: None,
         })
     }
@@ -262,6 +267,7 @@ impl Controller {
             || self.fields.any_locked()
             || self.acquire.pending()
             || self.gather.pending()
+            || self.compared.is_some()
     }
 
     /// The window's state for `document` after the document changed outside the controller (a
@@ -758,6 +764,12 @@ impl Controller {
                 });
                 self.history.extend(report::lines(&command, &outcome.value));
                 self.previewed |= command == crate::plot::PREVIEW;
+                if command == crate::compare::COMPARE {
+                    let snapshot = document.snapshot();
+                    let layout = crate::layout::current_name(&snapshot);
+                    let paths = crate::compare::paths(&outcome.value, layout.as_deref());
+                    self.compared = Some((snapshot.revision(), paths.into()));
+                }
                 // A transparent run ends beside the prompt it ran in, which the foundation leaves
                 // in place: the prompt keeps its answers, its gathered picks, a locked dynamic
                 // field, a waiting modifier and a repeat loop (DB-CMD-012, DB-CMD-037, DB-CMD-038).
@@ -1005,7 +1017,9 @@ impl Controller {
         if !self.session.current_selection(&snapshot).is_empty() {
             let cleared = self.session.record_selection(&[], &snapshot);
             push_unit(errors, cleared);
+            return;
         }
+        self.compared = None;
     }
 
     fn option(&mut self, document: &Document, id: String, errors: &mut Vec<ErrorOut>) {
@@ -1881,6 +1895,9 @@ impl Controller {
         self.history.drain(..excess);
         let snapshot = document.snapshot();
         self.follow_space(&snapshot);
+        // Differences of an earlier state of the drawing are not shown.
+        self.compared
+            .take_if(|(revision, _)| *revision != snapshot.revision());
         self.session.units = crate::script::session_units(&snapshot);
         let view = self.take_view();
         let pan = self.take_pan();
@@ -1933,6 +1950,7 @@ impl Controller {
         };
         Outputs {
             prompt,
+            differences: self.compared.as_ref().map(|(_, paths)| paths.clone()),
             history: self.history.clone(),
             history_first: self.history_dropped,
             recalled: self.recalled.take(),

@@ -551,6 +551,28 @@ values that a reference shows into single-line texts.
 
 Tests: `crates/draftbuilder-commands/tests/block.rs` and `block_file.rs`.
 
+### Comparison (first rows of DB-COLLAB)
+
+`draftbuilder.drawing.compare` (`COMPARE`) tells what the open drawing has that a DXF or DWG file, such as an
+earlier copy of it, does not have, and the other way round. It changes neither (`compare.rs`).
+
+- The model spaces are compared, and the layouts with the same name. Objects are matched by their handle when
+  both drawings carry the same fingerprint, the rest by their shape within `tolerance` (drawing units).
+- The result counts the added, removed, modified and unchanged objects and lists at most 2000 differences. A
+  modified object names each property that differs with the old and the new value; `geometry` stands for its
+  shape and has no values. With `outlines` each difference holds the paths that draw it.
+- Shapes come from the display lists, so a reference counts as modified when its block draws something else.
+  What a file may state in another way is no difference: the order of the pieces of a table or hatch, the
+  lines of a pattern at their final size, a missing style for `Standard`, the folder of an image.
+- The window draws added objects in the accent color, modified ones in the warning color, and in the error
+  color what only the file has, where straight pieces are dashed. The colors go away with Escape and as
+  soon as the drawing changes.
+
+Not built: types, layers and properties to ignore, moving from difference to difference, revision clouds,
+export, applying single differences and the comparison in the command-line application. The draw order, layout
+viewports and the definitions of layers and styles are not compared, and drawings in different units are
+compared by their numbers.
+
 ### External references (Phase-1 rows of DB-XREF)
 
 | Capability ([rows of 12-references-underlays](../product/capabilities/12-references-underlays.md)) | Command (typed name) | Built | Not built |
@@ -721,7 +743,7 @@ origin keeps it. A three-point system whose third point is on the clockwise side
 `db.cmd.ucs_handedness`. The reserved systems `*current*` and `*previous*` cannot be restored or deleted.
 Ortho and polar use the frame of the current system.
 
-The history of the window shows the result of the inquiry commands and of `FIND`
+The history of the window shows the result of the inquiry commands, of `FIND` and of `COMPARE`
 (`interaction/report.rs`). The inquiry commands report lengths and areas in the drawing length unit and precision, and angles in
 decimal degrees, measured from the drawing's angle base and in its direction; coordinates are in the
 current user coordinate system. Mass properties name the second moments by their integrand over the
@@ -1120,7 +1142,7 @@ belong to the window. The lookups are tested in `tests/command_lookup.rs`.
 - PAN moves the view of the window by the displacement between two points and is no undo step.
 - Files. `NEW`, `OPEN`, `SAVE`, `QSAVE`, `SAVEAS`, `CLOSE`, `QUIT` and `EXIT`, typed with no command waiting,
   run the file commands of the shell; `OPEN` and `SAVEAS` take a file after the name. A prompt for a file (`PLOT`,
-  `HATCHLOAD`, `INSERTFILE`, `WBLOCK`, `XATTACH`, `XREF`, `IMAGEATTACH`) opens the file window when Enter is pressed, and takes a name without a folder as a file in the
+  `HATCHLOAD`, `INSERTFILE`, `COMPARE`, `WBLOCK`, `XATTACH`, `XREF`, `IMAGEATTACH`) opens the file window when Enter is pressed, and takes a name without a folder as a file in the
   folder of the drawing.
 
 The headless tests (`tests/interaction.rs`) drive the controller with event sequences on a metric drawing
