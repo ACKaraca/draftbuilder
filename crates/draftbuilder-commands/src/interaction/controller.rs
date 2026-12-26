@@ -27,6 +27,7 @@ use super::{
 use crate::draw::create::from_meters;
 use crate::draw::create::meters_per_unit;
 use crate::error::codes;
+use crate::modify::grip;
 use crate::precision::points::{self, Modifier};
 use crate::select::candidates::Options;
 use crate::select::{Mode, combine, methods};
@@ -253,6 +254,18 @@ impl Controller {
         self.window = None;
         self.command_ended();
         self.outputs(document, Vec::new())
+    }
+
+    /// Makes `ids` the selection, chosen outside the drawing (the outliner), and returns what the
+    /// window shows. A running command keeps the selection as it is.
+    pub fn select(&mut self, document: &Document, ids: &[ObjectId]) -> Outputs {
+        let mut errors = Vec::new();
+        if self.line.active().is_none() {
+            let snapshot = document.snapshot();
+            let ids: Vec<ObjectId> = usable(&snapshot, ids);
+            push_unit(&mut errors, self.session.record_selection(&ids, &snapshot));
+        }
+        self.outputs(document, errors)
     }
 
     /// Applies one event to `document` and returns what the window shows afterwards.
@@ -1185,6 +1198,13 @@ impl Controller {
             self.give_point(document, point, errors);
             return;
         }
+        if prompt_wants.is_none()
+            && self.line.active().is_none()
+            && let Some(grip) = self.grip_at(&snapshot, at, aperture)
+        {
+            self.start_grip(document, grip, errors);
+            return;
+        }
         let object = match prompt_wants {
             Some(wants) if wants.pick || wants.selection => {
                 pick_at(picker, &snapshot, at, aperture)
@@ -1230,6 +1250,62 @@ impl Controller {
             (None, Some(id)) => self.gesture(document, vec![id], self.gather.mode, errors),
             (None, None) => self.start_window(at),
         }
+    }
+
+    /// The grips of the selection, in meters.
+    fn grips(&self, snapshot: &Snapshot) -> Vec<[f64; 2]> {
+        let scale = meters_per_unit(snapshot);
+        grip::grips(snapshot, &self.session.current_selection(snapshot))
+            .into_iter()
+            .map(|p| p.map(|v| v * scale))
+            .collect()
+    }
+
+    /// The nearest grip of the selection within `aperture` of `at`, in meters.
+    fn grip_at(&self, snapshot: &Snapshot, at: [f64; 2], aperture: f64) -> Option<[f64; 2]> {
+        let away = |p: &[f64; 2]| (p[0] - at[0]).hypot(p[1] - at[1]);
+        self.grips(snapshot)
+            .into_iter()
+            .filter(|p| away(p) <= aperture)
+            .min_by(|a, b| away(a).total_cmp(&away(b)))
+    }
+
+    /// Starts moving the grip at `at` (meters) of the selection: the next point is where it goes. The
+    /// selection stays, so a cancel leaves the grips as they were.
+    fn start_grip(&mut self, document: &Document, at: [f64; 2], errors: &mut Vec<ErrorOut>) {
+        let snapshot = document.snapshot();
+        let selected = self.session.current_selection(&snapshot);
+        let started = self.with_line(document, |line, target| {
+            line.start(target, grip::GRIP, Map::new())
+        });
+        self.settle(document, started, errors);
+        push_unit(errors, self.session.record_selection(&selected, &snapshot));
+        if self.point_prompt() {
+            self.answer(document, PromptInput::Point(point_of(at)), errors);
+        }
+    }
+
+    /// The grip the active command moves, in meters, once it has one.
+    fn hot_grip(&self) -> Option<[f64; 2]> {
+        let session = self.line.active()?;
+        if session.command().id() != grip::GRIP {
+            return None;
+        }
+        self.band_base()
+    }
+
+    /// What moving the hot grip to the cursor makes, as paths in meters.
+    fn grip_result(&self, snapshot: &Snapshot) -> Vec<Vec<[f64; 2]>> {
+        let (Some(hot), Some((cursor, _))) = (self.hot_grip(), self.cursor.as_ref()) else {
+            return Vec::new();
+        };
+        let scale = meters_per_unit(snapshot);
+        let ids = self.session.current_selection(snapshot);
+        let units = |p: [f64; 2]| p.map(|v| v / scale);
+        grip::preview(snapshot, &ids, units(hot), units(cursor.point))
+            .into_iter()
+            .map(|path| path.into_iter().map(|p| p.map(|v| v * scale)).collect())
+            .collect()
     }
 
     fn start_window(&mut self, at: [f64; 2]) {
@@ -1845,6 +1921,13 @@ impl Controller {
                 .unwrap_or_default(),
             dynamic,
             selection: self.shown_selection(&snapshot),
+            grips: if self.line.active().is_none() || self.hot_grip().is_some() {
+                self.grips(&snapshot)
+            } else {
+                Vec::new()
+            },
+            hot: self.hot_grip(),
+            result: self.grip_result(&snapshot),
             open_groups: self.open_groups,
             cursor: cursor.map(|r| CursorOut {
                 point: r.point,

@@ -7,18 +7,19 @@
 use std::sync::Arc;
 
 use arc_app::product::{Entry, Extractor, FileType, NativeFormat, Product, ProductBuilder};
-use arc_app::shell::{self, CommandLinePanel, OutlinerPanel, PropertiesPanel, ShellConfig};
+use arc_app::shell::{self, CommandLinePanel, OutlinerPanel, ShellConfig};
 use arc_base::{Error, Result};
 use arc_command::Clock;
 use arc_doc::package::LockOwner;
 use arc_gpu::extract;
 use arc_ui::{Axis, Binding, Dock, DockLayout};
-use draftbuilder_ui::{sheet, tabs::SheetViewport};
+use draftbuilder_ui::{properties::Properties, sheet, tabs::SheetViewport};
 
 pub mod chrome;
 mod display;
 pub mod interaction;
 mod preview;
+pub mod tabs;
 
 /// The viewport panel.
 pub const VIEWPORT: &str = "draftbuilder.viewport";
@@ -28,9 +29,6 @@ pub const PROPERTIES: &str = "draftbuilder.properties";
 pub const OUTLINER: &str = "draftbuilder.outliner";
 /// The command line.
 pub const COMMAND_LINE: &str = "draftbuilder.command_line";
-
-/// The command the property grid's edits name.
-pub const EDIT_COMMAND: &str = "core.draft.entity.modify";
 
 /// A message of the application.
 struct Message {
@@ -97,7 +95,7 @@ pub fn product(clock: Arc<dyn Clock>, owner: LockOwner) -> Result<Product> {
             Message {
                 message_id: "draftbuilder-panel-properties",
             },
-            || shell::panel(PropertiesPanel::new(EDIT_COMMAND)),
+            || shell::panel(Properties::default()),
         ),
         entry(
             OUTLINER,
@@ -145,7 +143,7 @@ fn tabs(panels: &[&str]) -> Dock {
 pub fn config(seed: u64) -> Result<ShellConfig> {
     let right = Dock::Split {
         axis: Axis::Vertical,
-        fraction: 0.4,
+        fraction: 0.3,
         first: Box::new(tabs(&[OUTLINER])),
         second: Box::new(tabs(&[PROPERTIES])),
     };
@@ -187,11 +185,11 @@ pub fn config(seed: u64) -> Result<ShellConfig> {
         initial_view: None,
         start_title: Some("draftbuilder-title".to_owned()),
         start_items: Vec::new(),
-        toolbar: chrome::toolbar(),
-        command_tabs: Vec::new(),
+        toolbar: Vec::new(),
+        command_tabs: tabs::command_tabs(),
         offer_contextual_tabs: false,
-        quick_access: Vec::new(),
-        icons: Vec::new(),
+        quick_access: tabs::quick_access(),
+        icons: tabs::icons(),
         status: chrome::status(),
         status_text: None,
         seed,
@@ -219,6 +217,7 @@ pub fn localizer(requested: &[String]) -> Result<arc_app::locale::Localizer> {
         include_str!("../../../locales/en-US/draftbuilder.ftl"),
         include_str!("../../../locales/en-US/draftbuilder-commands.ftl"),
         include_str!("../../../locales/en-US/draftbuilder-io.ftl"),
+        include_str!("../../../locales/en-US/draftbuilder-ui.ftl"),
     ]
     .concat();
     catalogs.append("en-US", &english)?;
@@ -226,6 +225,7 @@ pub fn localizer(requested: &[String]) -> Result<arc_app::locale::Localizer> {
         include_str!("../../../locales/tr-TR/draftbuilder.ftl"),
         include_str!("../../../locales/tr-TR/draftbuilder-commands.ftl"),
         include_str!("../../../locales/tr-TR/draftbuilder-io.ftl"),
+        include_str!("../../../locales/tr-TR/draftbuilder-ui.ftl"),
     ]
     .concat();
     catalogs.append("tr-TR", &turkish)?;

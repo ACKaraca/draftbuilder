@@ -15,7 +15,7 @@ use arc_app::shell::{
     DynamicOutput, Interaction, InteractionContext, InteractionOutput, ViewRequest,
 };
 use arc_base::error::Value;
-use arc_base::math::Point3;
+use arc_base::math::{Point3, Vector3};
 use arc_base::{Error, ErrorCode, ObjectId, Result};
 use arc_command::{Invocation, Permission};
 use arc_doc::{Document, Snapshot};
@@ -24,7 +24,8 @@ use arc_geom::view::ViewFrame;
 use arc_ui::egui::PointerButton;
 use arc_ui::{
     BandKind, DynamicEvent, DynamicField, Intent, LineAction, LineStatus, OptionControl,
-    PointerEvent, PointerKind, ProductOverlay, PromptControls, SnapKind as MarkerKind,
+    OverlayColor, PointerEvent, PointerKind, ProductOverlay, PromptControls,
+    SnapKind as MarkerKind,
 };
 use draftbuilder_commands::interaction::{
     BandMode, BandOut, Controller, CrossingPicker, DynamicMode, DynamicOut, ErrorOut, Event,
@@ -35,6 +36,9 @@ use serde_json::Value as Json;
 
 /// The pick aperture of a click or a hover, in pixels: the half side of the pick box.
 const PICK_APERTURE_PIXELS: f64 = 5.0;
+
+/// Half the side of a grip, in pixels.
+const GRIP_HALF_PIXELS: f64 = 4.0;
 
 /// A message the adapter formats: its identifier in the application's catalogs.
 struct Message {
@@ -105,8 +109,16 @@ pub struct DrawingInteraction {
     messages: Option<Arc<Localizer>>,
     /// The view change a zoom asked for, until the shell takes it.
     view: Option<ViewRequest>,
+    /// The displacement a pan asked for, in drawing units, until the camera is at hand.
+    pan: Option<[f64; 2]>,
     /// The digits of the drawing's length precision, for the status bar coordinates.
     precision: usize,
+    /// The height of the view, in drawing units, and the share of it one pixel takes, known since the
+    /// first pointer event: grips keep their size on the screen while the view zooms.
+    view_height: f64,
+    pixel_share: Option<f64>,
+    /// The tab's selection at the last frame: another one was made outside the drawing.
+    tab_selection: Vec<ObjectId>,
     /// The space the last frame showed, and the camera each space was last seen with.
     space: Option<ObjectId>,
     cameras: BTreeMap<ObjectId, ViewFrame>,
@@ -143,7 +155,11 @@ impl DrawingInteraction {
             scale: 1.0,
             messages,
             view: None,
+            pan: None,
             precision: 3,
+            view_height: 1.0,
+            pixel_share: None,
+            tab_selection: Vec::new(),
             space: None,
             cameras: BTreeMap::new(),
         }
@@ -164,6 +180,7 @@ impl DrawingInteraction {
         ) else {
             return false;
         };
+        self.pixel_share = Some(1.0 / (pixels_per_unit * self.view_height));
         let at = self.to_meters([model.x, model.y]);
         let aperture = self.length_to_meters(PICK_APERTURE_PIXELS / pixels_per_unit);
         match event.kind {
@@ -290,6 +307,9 @@ impl DrawingInteraction {
                 ViewOut::Window { a, b } => ViewRequest::Window { a, b },
                 ViewOut::Scale(f) => ViewRequest::Scale(f),
             });
+        }
+        if let Some(pan) = out.pan.take() {
+            self.pan = Some(pan);
         }
         self.shown = out;
     }
@@ -559,6 +579,7 @@ impl DrawingInteraction {
 
     fn overlays(&self, shown: &Outputs) -> Vec<ProductOverlay> {
         let mut overlays = Vec::new();
+        self.grip_overlays(shown, &mut overlays);
         if shown.placed.len() > 1 {
             overlays.push(ProductOverlay::Path {
                 points: shown
@@ -597,6 +618,43 @@ impl DrawingInteraction {
             });
         }
         overlays
+    }
+
+    /// The grips as squares of a fixed size on the screen, the one being moved in another color, and
+    /// what moving it to the cursor makes.
+    fn grip_overlays(&self, shown: &Outputs, overlays: &mut Vec<ProductOverlay>) {
+        for path in &shown.result {
+            overlays.push(ProductOverlay::Path {
+                points: path.iter().map(|p| point3(self.to_drawing(*p))).collect(),
+                dashed: false,
+            });
+        }
+        let Some(half) = self
+            .pixel_share
+            .map(|share| share * self.view_height * GRIP_HALF_PIXELS)
+        else {
+            return;
+        };
+        for grip in &shown.grips {
+            let [x, y] = self.to_drawing(*grip);
+            let square = [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)]
+                .map(|(dx, dy)| point3([x + dx * half, y + dy * half]));
+            let color = if shown.hot == Some(*grip) {
+                OverlayColor::Warning
+            } else {
+                OverlayColor::Accent
+            };
+            let mut outline = square.to_vec();
+            outline.push(square[0]);
+            let fill = ProductOverlay::Fill {
+                rings: vec![square.to_vec()],
+            };
+            let path = ProductOverlay::Path {
+                points: outline,
+                dashed: false,
+            };
+            overlays.extend([fill.colored(color), path.colored(color)]);
+        }
     }
 
     fn band_overlay(&self, band: BandOut) -> ProductOverlay {
@@ -650,6 +708,36 @@ impl DrawingInteraction {
         self.space = now;
     }
 
+    /// Takes over a selection of the tab that was made outside the drawing, in the outliner. The
+    /// shell hands the controller's own selection back as the tab's.
+    fn follow_selection(&mut self, document: &Document, selection: &[ObjectId]) {
+        if self.tab_selection != selection {
+            self.tab_selection = selection.to_vec();
+            if self.shown.selection != selection
+                && let Some(controller) = self.controller.as_mut()
+            {
+                let out = controller.select(document, selection);
+                self.keep(out);
+            }
+        }
+    }
+
+    /// Asks for `camera` moved by the pan the controller handed over.
+    fn follow_pan(&mut self, camera: &ViewFrame) {
+        if let Some(pan) = self.pan.take()
+            && let Some(camera) = panned(camera, pan)
+        {
+            self.view = Some(ViewRequest::Camera(camera));
+        }
+    }
+
+    /// Takes the height of the view for the size of the grips. A drawing is seen without perspective.
+    fn follow_zoom(&mut self, camera: &ViewFrame) {
+        if let arc_geom::view::Projection::Orthographic { height } = camera.projection() {
+            self.view_height = height;
+        }
+    }
+
     /// Hands the controller the status bar toggles the user switched in this tab.
     fn use_toggles(&mut self, cx: &InteractionContext<'_>) {
         let tab = format!("{:?}", cx.tab());
@@ -671,6 +759,7 @@ impl Interaction for DrawingInteraction {
 
     fn pointer(&mut self, cx: &InteractionContext<'_>, event: &PointerEvent) -> bool {
         self.use_toggles(cx);
+        self.follow_zoom(cx.camera());
         match cx.document() {
             Ok(document) => self.pointer_on(document, &cx.session().permissions, event),
             Err(_) => false,
@@ -680,7 +769,10 @@ impl Interaction for DrawingInteraction {
     fn frame(&mut self, cx: &InteractionContext<'_>) {
         if let Ok(document) = cx.document() {
             self.follow_space(&document.snapshot(), cx.camera());
+            self.follow_selection(document, cx.selection());
         }
+        self.follow_pan(cx.camera());
+        self.follow_zoom(cx.camera());
     }
 
     fn dynamic(&mut self, cx: &InteractionContext<'_>, event: &DynamicEvent) {
@@ -718,6 +810,20 @@ impl Interaction for DrawingInteraction {
             self.closing_on(document);
         }
     }
+}
+
+/// `camera` moved so that the drawing moves by `pan` on the screen; `None` when no frame is there.
+fn panned(camera: &ViewFrame, pan: [f64; 2]) -> Option<ViewFrame> {
+    let by = Vector3::new(pan[0], pan[1], 0.0);
+    ViewFrame::new(
+        camera.eye() - by,
+        camera.target() - by,
+        camera.up_hint(),
+        camera.projection(),
+        camera.near(),
+        camera.far(),
+    )
+    .ok()
 }
 
 /// The typed name of the command `id` (`LINE`), or the identifier when it has none.
@@ -1289,5 +1395,53 @@ mod tests {
                 .is_err()
         );
         assert!(!click(&mut a, &document, &p, [0.0, 0.0]));
+    }
+
+    #[test]
+    fn a_pan_moves_the_drawing_with_the_camera_once() {
+        let document = drawing(json!({"unit": "millimeter"}));
+        let mut adapter = adapter();
+        for line in ["PAN", "0,0", "30,-10"] {
+            let action = LineAction::Submit(line.to_owned());
+            adapter.line_on(&document, &edit(), action).unwrap();
+        }
+        let camera = ViewFrame::new(
+            Point3::new(5.0, 5.0, 100.0),
+            Point3::new(5.0, 5.0, 0.0),
+            Vector3::new(0.0, 1.0, 0.0),
+            arc_geom::view::Projection::Orthographic { height: 50.0 },
+            -1000.0,
+            1000.0,
+        )
+        .unwrap();
+        adapter.follow_pan(&camera);
+        let Some(ViewRequest::Camera(moved)) = adapter.view.take() else {
+            panic!("a pan asks for a camera")
+        };
+        let moved_by = moved.target() - camera.target();
+        assert!((moved_by - Vector3::new(-30.0, 10.0, 0.0)).norm() < 1e-9);
+        assert_eq!(moved.projection(), camera.projection());
+        adapter.follow_pan(&camera);
+        assert_eq!(adapter.view, None);
+    }
+
+    #[test]
+    fn a_selection_made_in_the_outliner_is_the_selection_of_the_drawing() {
+        let document = drawing(json!({"unit": "millimeter"}));
+        let mut adapter = adapter();
+        for line in ["LINE", "0,0", "10,0", ""] {
+            let action = LineAction::Submit(line.to_owned());
+            adapter.line_on(&document, &edit(), action).unwrap();
+        }
+        let snapshot = document.snapshot();
+        let line = snapshot.iter_type(LINE).unwrap().next().unwrap().1.id;
+        adapter.follow_selection(&document, &[line]);
+        assert_eq!(adapter.shown.selection, [line]);
+        // The drawing clears it; the tab still reports the selection of the last frame.
+        adapter
+            .line_on(&document, &edit(), LineAction::Cancel)
+            .unwrap();
+        adapter.follow_selection(&document, &[line]);
+        assert!(adapter.shown.selection.is_empty());
     }
 }

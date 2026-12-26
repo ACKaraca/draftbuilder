@@ -366,6 +366,12 @@ pub struct Outputs {
     pub dynamic: Option<DynamicOut>,
     /// The selection set, in order.
     pub selection: Vec<ObjectId>,
+    /// The grips of the selection, in meters, while no command runs or a grip is being moved.
+    pub grips: Vec<[f64; 2]>,
+    /// The grip being moved, in meters.
+    pub hot: Option<[f64; 2]>,
+    /// The paths that show what moving the grip to the cursor makes, in meters.
+    pub result: Vec<Vec<[f64; 2]>>,
     /// The undo groups the controller has open (DB-DBASE-038); a host shows them while one is open.
     pub open_groups: usize,
     /// The resolved cursor, for the status display.

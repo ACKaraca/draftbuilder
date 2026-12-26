@@ -13,6 +13,7 @@ arc-app = { workspace = true, features = ["window"] }
 arc-base = { workspace = true }
 arc-doc = { workspace = true }
 arc-draft = { workspace = true }
+arc-draft-dxf = { workspace = true }
 arc-geom = { workspace = true }
 arc-gpu = { workspace = true, features = ["draft"] }
 arc-ui = { workspace = true }

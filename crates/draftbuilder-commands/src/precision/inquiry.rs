@@ -456,6 +456,44 @@ fn by_text(values: &[Option<Value>], index: usize) -> Option<String> {
     )
 }
 
+/// What the curve of an entity measures, as text in the drawing's units: the name of the measure
+/// (`start`, `end`, `center`, `radius`, `length`, `area`) and its value. An entity without a curve
+/// has none, and a measure the curve does not have is left out.
+#[must_use]
+pub fn measures(snapshot: &Snapshot, id: arc_base::ObjectId) -> Vec<(&'static str, String)> {
+    let Ok(Some(curve)) = curve_of(snapshot, id) else {
+        return Vec::new();
+    };
+    let values = Values::of(snapshot, &|_| None);
+    let digits = usize::from(precision(&values, settings::LENGTH_PRECISION));
+    let point = |p: Point2| Some(format!("{:.digits$}, {:.digits$}", p.x, p.y));
+    let length = |v: f64| length_text(snapshot, &values, v).ok();
+    let (center, radius) = match &curve {
+        Curve2::Circle(c) => (Some(c.center()), Some(c.radius())),
+        Curve2::Arc(c) => (Some(c.center()), Some(c.radius())),
+        Curve2::Ellipse(c) => (Some(c.center()), None),
+        Curve2::EllipticalArc(c) => (Some(c.ellipse().center()), None),
+        _ => (None, None),
+    };
+    let closed = curve.is_closed();
+    let ends = |p: Option<Point2>| p.filter(|_| !closed).and_then(point);
+    let area = closed
+        .then(|| measure(vec![curve.clone()]).ok())
+        .flatten()
+        .and_then(|(area, _)| area_text(snapshot, &values, area).ok());
+    [
+        ("start", ends(curve.start_point())),
+        ("end", ends(curve.end_point())),
+        ("center", center.and_then(point)),
+        ("radius", radius.and_then(length)),
+        ("length", curve.length(&drafting()).ok().and_then(length)),
+        ("area", area),
+    ]
+    .into_iter()
+    .filter_map(|(name, text)| Some((name, text?)))
+    .collect()
+}
+
 /// The properties of the entity `id`.
 fn properties(snapshot: &Snapshot, id: IdParam) -> Result<Properties> {
     let object = entity_of(snapshot, id)?;

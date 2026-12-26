@@ -5,7 +5,7 @@
 //! Each command has a typed form (its parameters, used by the protocol, scripts and the CLI) and a
 //! prompt machine for the interactive form, which ends in the same invocation, so one command is
 //! one undo step. The families are one module each: [`transform`] (MOVE, COPY, ROTATE, SCALE,
-//! MIRROR, ALIGN), [`erase`] (ERASE), [`explode`] (EXPLODE), [`stretch`] (STRETCH), [`trim`]
+//! MIRROR, ALIGN), [`erase`] (ERASE), [`explode`] (EXPLODE), [`stretch`] (STRETCH), [`grip`] (GRIP), [`trim`]
 //! (TRIM, EXTEND), [`offset`] (OFFSET), [`corner`] (FILLET, CHAMFER), [`breaking`] (BREAK),
 //! [`join`] (JOIN), [`lengthen`] (LENGTHEN), [`reverse`] (REVERSE), [`pedit`] (PEDIT, open and close), [`change`]
 //! (the endpoint of a line or the radius of a circle), [`flatten`] (FLATTEN), [`order`] (DRAWORDER) and
@@ -35,6 +35,7 @@ pub mod corner;
 pub mod erase;
 pub mod explode;
 pub mod flatten;
+pub mod grip;
 pub mod join;
 pub mod lengthen;
 pub mod offset;
@@ -101,6 +102,7 @@ pub fn register(registry: &mut Registry) -> Result<()> {
         .chain(erase::specs())
         .chain(explode::specs())
         .chain(stretch::specs())
+        .chain(grip::specs())
         .chain(trim::specs())
         .chain(offset::specs())
         .chain(corner::specs())
