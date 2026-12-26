@@ -437,6 +437,18 @@ pub const NAMES: &[Name] = &[
         aliases: &["I"],
     },
     Name {
+        id: "draftbuilder.block.insert_file",
+        area: Area::Block,
+        typed: Some("INSERTFILE"),
+        aliases: &[],
+    },
+    Name {
+        id: "draftbuilder.block.write",
+        area: Area::Block,
+        typed: Some("WBLOCK"),
+        aliases: &["W"],
+    },
+    Name {
         id: "draftbuilder.block.attribute_define",
         area: Area::Block,
         typed: Some("ATTDEF"),

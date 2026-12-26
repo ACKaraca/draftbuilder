@@ -139,7 +139,12 @@ fn script_file(text: &str) -> Option<&str> {
 }
 
 /// The commands whose `path` prompt takes a file.
-const FILE_PROMPTS: [&str; 2] = [crate::plot::PLOT, crate::hatch::LOAD_PATTERNS];
+const FILE_PROMPTS: [&str; 4] = [
+    crate::plot::PLOT,
+    crate::hatch::LOAD_PATTERNS,
+    crate::block::INSERT_FILE,
+    crate::block::WRITE,
+];
 
 fn repeating(command: &str) -> bool {
     matches!(command, TRIM | EXTEND | OFFSET)

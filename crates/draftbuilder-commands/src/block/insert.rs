@@ -4,7 +4,9 @@ use std::collections::BTreeMap;
 
 use arc_base::math::{Point2, Vector3};
 use arc_base::{ObjectId, Result};
-use arc_command::{Accept, CommandSpec, Context, Prompt, PromptInput, PromptState, Step};
+use arc_command::{
+    Accept, CommandSpec, Context, KeywordOption, Prompt, PromptInput, PromptState, Step,
+};
 use arc_doc::{Snapshot, Value};
 use arc_draft::attribute::Attribute;
 use arc_draft::types::{BLOCK_REF, entity};
@@ -89,7 +91,16 @@ pub(super) fn attributes(
 
 fn run(ctx: &mut Context<'_>, p: BlockInsertParams) -> Result<Created> {
     let snapshot = ctx.snapshot().clone();
-    let block = block_named(&snapshot, &p.name)?;
+    place(ctx, &snapshot, &p)
+}
+
+/// Places the references in the drawing `snapshot`, which has the block.
+pub(super) fn place(
+    ctx: &mut Context<'_>,
+    snapshot: &Snapshot,
+    p: &BlockInsertParams,
+) -> Result<Created> {
+    let block = block_named(snapshot, &p.name)?;
     let [x, y] = p.scale.unwrap_or([1.0, 1.0]);
     check_finite("scale", &[x, y])?;
     if x == 0.0 || y == 0.0 {
@@ -97,8 +108,8 @@ fn run(ctx: &mut Context<'_>, p: BlockInsertParams) -> Result<Created> {
     }
     let rotation = p.rotation.unwrap_or(0.0);
     check_finite("rotation", &[rotation])?;
-    let attributes = attributes(&snapshot, block, &p.attributes)?;
-    let mut creator = Creator::new(&snapshot)?;
+    let attributes = attributes(snapshot, block, &p.attributes)?;
+    let mut creator = Creator::new(snapshot)?;
     for point in &p.points {
         check_finite("points", point)?;
         creator.add(
@@ -123,36 +134,51 @@ fn run(ctx: &mut Context<'_>, p: BlockInsertParams) -> Result<Created> {
     Ok(creator.finish(ctx))
 }
 
-fn next(state: &PromptState<'_>) -> Result<Step> {
-    let Some(PromptInput::Text(name)) = state.answer("name") else {
-        return Ok(Step::Ask(known_name_prompt(state)));
+/// Where a command places references: what the prompts of [`placement`] gave.
+pub(super) struct Given {
+    pub(super) points: Vec<[f64; 2]>,
+    scale: Option<[f64; 2]>,
+    rotation: Option<f64>,
+}
+
+impl Given {
+    /// The parameters of the command, with the place.
+    pub(super) fn with(&self, mut params: serde_json::Value) -> Result<Step> {
+        params["points"] = serde_json::json!(self.points);
+        params["scale"] = serde_json::json!(self.scale);
+        params["rotation"] = serde_json::json!(self.rotation);
+        done(params)
+    }
+}
+
+/// The points, the scale and the rotation the answers give, or the prompt for the next of them. `words` are
+/// further options at the first point.
+pub(super) fn placement(
+    state: &PromptState<'_>,
+    words: Vec<KeywordOption>,
+) -> std::result::Result<Given, Box<Prompt>> {
+    let mut given = Given {
+        points: Vec::new(),
+        scale: None,
+        rotation: None,
     };
-    let mut points = Vec::new();
-    let mut scale = None;
-    let mut rotation = None;
     let (mut repeat, mut end) = (false, false);
     for answer in state.answers {
         match (answer.key.as_str(), &answer.input) {
-            ("scale", PromptInput::Number(q)) => scale = Some([q.value(); 2]),
-            ("rotation", PromptInput::Angle(radians)) => rotation = Some(*radians),
+            ("scale", PromptInput::Number(q)) => given.scale = Some([q.value(); 2]),
+            ("rotation", PromptInput::Angle(radians)) => given.rotation = Some(*radians),
             ("point", input) => match keyword_of(input) {
                 Some("repeat") => repeat = true,
                 Some("end") => end = true,
-                _ => points.extend(point_of(state, input).map(|p| [p.x, p.y])),
+                _ => given
+                    .points
+                    .extend(point_of(state, input).map(|p| [p.x, p.y])),
             },
             _ => {}
         }
     }
-    if end || (!repeat && !points.is_empty()) {
-        let attributes = attributes_of(state.snapshot, block_named(state.snapshot, name)?)?;
-        let default = |a: &Attribute| a.default.clone();
-        if let Some(prompt) = value_prompt(state, &attributes, |a| !a.preset, default) {
-            return Ok(Step::Ask(prompt));
-        }
-        return done(serde_json::json!({
-            "name": name, "points": points, "scale": scale, "rotation": rotation,
-            "attributes": told_values(state)
-        }));
+    if end || (!repeat && !given.points.is_empty()) {
+        return Ok(given);
     }
     let last = state.answers.last();
     let prompt = match last.and_then(|a| keyword_of(&a.input)) {
@@ -175,14 +201,15 @@ fn next(state: &PromptState<'_>) -> Result<Step> {
             },
         ),
         _ => {
-            let mut words = vec![
-                option("scale", OPTION_SCALE, Some('s')),
-                option("rotation", OPTION_ROTATION, Some('r')),
-            ];
             let prompt = Prompt::new("point", POINT.message_id, point_accept());
-            if points.is_empty() {
-                words.push(option("repeat", OPTION_REPEAT, None));
-                prompt.or(Accept::keywords(words))
+            if given.points.is_empty() {
+                let mut all = vec![
+                    option("scale", OPTION_SCALE, Some('s')),
+                    option("rotation", OPTION_ROTATION, Some('r')),
+                    option("repeat", OPTION_REPEAT, None),
+                ];
+                all.extend(words);
+                prompt.or(Accept::keywords(all))
             } else {
                 // One scale and rotation hold for all references of a command.
                 prompt
@@ -191,10 +218,26 @@ fn next(state: &PromptState<'_>) -> Result<Step> {
             }
         }
     };
-    Ok(Step::Ask(prompt))
+    Err(Box::new(prompt))
 }
 
-fn check(state: &PromptState<'_>, prompt: &Prompt, input: &PromptInput) -> Result<()> {
+fn next(state: &PromptState<'_>) -> Result<Step> {
+    let Some(PromptInput::Text(name)) = state.answer("name") else {
+        return Ok(Step::Ask(known_name_prompt(state)));
+    };
+    let given = match placement(state, Vec::new()) {
+        Ok(given) => given,
+        Err(prompt) => return Ok(Step::Ask(*prompt)),
+    };
+    let attributes = attributes_of(state.snapshot, block_named(state.snapshot, name)?)?;
+    let default = |a: &Attribute| a.default.clone();
+    if let Some(prompt) = value_prompt(state, &attributes, |a| !a.preset, default) {
+        return Ok(Step::Ask(prompt));
+    }
+    given.with(serde_json::json!({"name": name, "attributes": told_values(state)}))
+}
+
+pub(super) fn check(state: &PromptState<'_>, prompt: &Prompt, input: &PromptInput) -> Result<()> {
     match (prompt.key.as_str(), input) {
         ("name", PromptInput::Text(name)) => block_named(state.snapshot, name).map(|_| ()),
         ("scale", PromptInput::Number(q)) if q.value() == 0.0 => Err(invalid("scale")),

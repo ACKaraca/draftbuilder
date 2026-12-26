@@ -92,6 +92,12 @@ pub mod codes {
         category: Category::InvalidInput,
         message_id: "db-cmd-block-unknown",
     };
+    /// The file defines a block with the name the block of the file would get (detail `name`).
+    pub const BLOCK_IN_FILE: ErrorCode = ErrorCode {
+        code: "db.cmd.block_in_file",
+        category: Category::Conflict,
+        message_id: "db-cmd-block-in-file",
+    };
     /// The block of the reference has no attribute whose value can change.
     pub const BLOCK_NO_ATTRIBUTES: ErrorCode = ErrorCode {
         code: "db.cmd.block_no_attributes",
@@ -404,6 +410,7 @@ pub mod codes {
         PATTERN_FILE_INVALID,
         BLOCK_EXISTS,
         BLOCK_UNKNOWN,
+        BLOCK_IN_FILE,
         BLOCK_NO_ATTRIBUTES,
         CLIPBOARD_EMPTY,
         LAYOUT_UNKNOWN,

@@ -6,8 +6,8 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use arc_base::{Error, ObjectId, Result};
 use arc_command::Context;
-use arc_doc::{Header, Snapshot, Value};
-use arc_draft::types::{BLOCK, ENTITIES, SPACE, entity};
+use arc_doc::{FieldPath, Header, Snapshot, Value};
+use arc_draft::types::{BLOCK, ENTITIES, SPACE, entity, table};
 use arc_draft_dxf::fields::name_of;
 
 use crate::draw::create::Creator;
@@ -48,13 +48,7 @@ pub(crate) fn transplant(
     owner: ObjectId,
     mut order: Option<&mut Creator>,
 ) -> Result<Transplanted> {
-    let mut work = Transplant {
-        source,
-        target: ctx.snapshot().clone(),
-        map: BTreeMap::new(),
-        queue: VecDeque::new(),
-        kept: BTreeSet::new(),
-    };
+    let mut work = Transplant::new(ctx, source);
     let mut copies = Vec::with_capacity(ids.len());
     for id in ids {
         copies.push(work.enqueue(ctx, *id, Some(owner)));
@@ -78,7 +72,63 @@ pub(crate) fn transplant(
     })
 }
 
-impl Transplant<'_> {
+/// Copies the definition `block` of `source` with its content. With `into` that block of the document,
+/// whose content was erased, gets the content, the base point, the unit and the attributes. The first of
+/// `ids` is the block of the document.
+///
+/// # Errors
+///
+/// As [`transplant`].
+pub(crate) fn transplant_block(
+    ctx: &mut Context<'_>,
+    source: &Snapshot,
+    block: ObjectId,
+    into: Option<ObjectId>,
+) -> Result<Transplanted> {
+    let mut work = Transplant::new(ctx, source);
+    let new = if let Some(own) = into {
+        work.map.insert(block, own);
+        for member in entities_of(source, block) {
+            work.enqueue(ctx, member, Some(own));
+        }
+        let values = source.get(source.resolve(block)?)?.values.clone();
+        for (name, index) in [
+            ("base_point", table::BLOCK_BASE),
+            ("unit", table::BLOCK_UNIT),
+            ("attributes", table::BLOCK_ATTRIBUTES),
+        ] {
+            let value = match values.get(index).cloned().flatten() {
+                Some(value) => work.mapped_value(ctx, value)?,
+                None => None,
+            };
+            ctx.txn()?.modify(own, FieldPath::new(name), value)?;
+        }
+        own
+    } else {
+        work.mapped(ctx, block)?
+            .ok_or_else(|| Error::new(codes::SELECTION_INVALID))?
+    };
+    while let Some((id, owner)) = work.queue.pop_front() {
+        ctx.checkpoint()?;
+        work.copy(ctx, id, owner, None)?;
+    }
+    Ok(Transplanted {
+        ids: vec![new],
+        kept: work.kept,
+    })
+}
+
+impl<'s> Transplant<'s> {
+    fn new(ctx: &Context<'_>, source: &'s Snapshot) -> Self {
+        Self {
+            source,
+            target: ctx.snapshot().clone(),
+            map: BTreeMap::new(),
+            queue: VecDeque::new(),
+            kept: BTreeSet::new(),
+        }
+    }
+
     /// Gives `id` a copy, which the queue makes later.
     fn enqueue(
         &mut self,

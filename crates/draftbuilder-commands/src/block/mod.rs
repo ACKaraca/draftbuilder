@@ -1,5 +1,6 @@
 //! Block commands (area `block`): BLOCK ([`define`]) makes a definition of entities or replaces one,
-//! INSERT ([`insert`]) places references of it, and [`attribute`] has ATTDEF, ATTEDIT and ATTSYNC, each as
+//! INSERT ([`insert`]) places references of it, INSERTFILE and
+//! WBLOCK ([`file`]) read and write files, and [`attribute`] has ATTDEF, ATTEDIT and ATTSYNC, each as
 //! a product command `draftbuilder.block.<name>`.
 //!
 //! Definitions, references and their drawing are the foundation's (`arc-draft`). The rows of the
@@ -7,13 +8,17 @@
 
 pub(crate) mod attribute;
 mod define;
+mod file;
 mod insert;
+
+pub use file::{INSERT_FILE, WRITE};
 
 use arc_base::{Error, ObjectId, Result};
 use arc_command::{Accept, Context, Prompt, PromptInput, PromptState, Registry};
 use arc_doc::Snapshot;
 use arc_draft::types::BLOCK;
 
+use crate::draw::create::option;
 use crate::error::{Message, codes};
 use crate::text::{style_named, text};
 use crate::vocabulary::{Area, register_names};
@@ -21,6 +26,15 @@ use crate::vocabulary::{Area, register_names};
 /// The session key of the name of the block last defined or inserted.
 const NAME: &str = "draftbuilder.remembered.block";
 
+const REDEFINE: Message = Message {
+    message_id: "db-cmd-block-redefine",
+};
+const OPTION_YES: Message = Message {
+    message_id: "db-cmd-modify-option-yes",
+};
+const OPTION_NO: Message = Message {
+    message_id: "db-cmd-modify-option-no",
+};
 const NAME_PROMPT: Message = Message {
     message_id: "db-cmd-block-name",
 };
@@ -52,6 +66,16 @@ fn known_name_prompt(state: &PromptState<'_>) -> Prompt {
     }
 }
 
+/// The question whether the block with the name gets new content.
+fn redefine_prompt() -> Prompt {
+    let accept = Accept::keywords([
+        option("yes", OPTION_YES, Some('y')),
+        option("no", OPTION_NO, Some('n')),
+    ]);
+    Prompt::new("redefine", REDEFINE.message_id, accept)
+        .with_default(PromptInput::Keyword("no".to_owned()))
+}
+
 fn point_accept() -> Accept {
     Accept::Point {
         dims: arc_command::PointDims::Two,
@@ -65,7 +89,10 @@ fn point_accept() -> Accept {
 /// `cmd.duplicate` when an identifier is already registered, and the errors of
 /// [`register_names`].
 pub fn register(registry: &mut Registry) -> Result<()> {
-    let commands = define::specs().into_iter().chain(insert::specs());
+    let commands = define::specs()
+        .into_iter()
+        .chain(insert::specs())
+        .chain(file::specs());
     for command in commands.chain(attribute::specs()) {
         registry.register(command)?;
     }

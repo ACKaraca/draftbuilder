@@ -40,6 +40,16 @@ const REPLACED: Message = Message {
     message_id: "db-report-replaced",
 };
 
+const INSERTED: Message = Message {
+    message_id: "db-report-block-inserted",
+};
+const KEPT: Message = Message {
+    message_id: "db-report-block-kept",
+};
+const WRITTEN: Message = Message {
+    message_id: "db-report-block-written",
+};
+
 fn line(message: Message, args: Vec<(&'static str, String)>) -> HistoryLine {
     HistoryLine {
         role: LineRole::Report,
@@ -151,6 +161,32 @@ pub(super) fn lines(command: &str, value: &Value) -> Vec<HistoryLine> {
             }
             out
         }
+        crate::block::INSERT_FILE => {
+            let mut out = vec![line(
+                INSERTED,
+                vec![
+                    ("name", at(value, "/name")),
+                    ("objects", at(value, "/objects")),
+                ],
+            )];
+            let kept = value.get("kept").and_then(Value::as_array);
+            let kept: Vec<&str> = kept
+                .into_iter()
+                .flatten()
+                .filter_map(Value::as_str)
+                .collect();
+            if !kept.is_empty() {
+                out.push(line(KEPT, vec![("names", kept.join(", "))]));
+            }
+            out
+        }
+        crate::block::WRITE => vec![line(
+            WRITTEN,
+            vec![
+                ("path", at(value, "/path")),
+                ("entities", at(value, "/entities")),
+            ],
+        )],
         _ => Vec::new(),
     }
 }
