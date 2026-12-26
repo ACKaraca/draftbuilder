@@ -7,7 +7,7 @@
 //! capability document, with what each command supports, are in `docs/architecture/overview.md`.
 
 mod edit;
-mod line;
+pub(crate) mod line;
 mod paragraph;
 pub(crate) mod style;
 
@@ -148,7 +148,7 @@ pub(crate) fn style_named(snapshot: &Snapshot, key: &str, name: &str) -> Option<
 }
 
 /// The style a text names, `None` when it names none.
-fn style_of(snapshot: &Snapshot, name: Option<&str>) -> Result<Option<ObjectId>> {
+pub(crate) fn style_of(snapshot: &Snapshot, name: Option<&str>) -> Result<Option<ObjectId>> {
     name.map(|name| {
         style_named(snapshot, TEXT_STYLE, name)
             .ok_or_else(|| Error::new(codes::TEXT_STYLE_UNKNOWN).with_detail("name", name))
@@ -167,7 +167,7 @@ pub(crate) fn invalid(field: &str) -> Error {
 }
 
 /// Refuses a height that is not positive, and a height beside a style that fixes it.
-fn check_height(height: Option<f64>, fixed: Option<f64>) -> Result<()> {
+pub(crate) fn check_height(height: Option<f64>, fixed: Option<f64>) -> Result<()> {
     match height {
         Some(h) if !h.is_finite() || h <= 0.0 || fixed.is_some() => Err(invalid("height")),
         _ => Ok(()),

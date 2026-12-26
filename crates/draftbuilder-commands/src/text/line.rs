@@ -22,7 +22,7 @@ use crate::settings::remember::{TEXT_HEIGHT, TEXT_ROTATION, offered, remembering
 
 /// The distance between the baselines of two lines, in text heights: five thirds, the single line
 /// spacing of the drawing format.
-const LINE_PITCH: f64 = 5.0 / 3.0;
+pub(crate) const LINE_PITCH: f64 = 5.0 / 3.0;
 
 /// Parameters of `draftbuilder.text.line`.
 #[derive(Debug, Deserialize, JsonSchema)]

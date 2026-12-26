@@ -13,6 +13,7 @@ use arc_doc::{Snapshot, Value as Stored};
 use arc_draft::dimension::DIMENSION;
 use arc_draft::display::DisplayOptions;
 use arc_draft::hatch::{HATCH, resolve};
+use arc_draft::text::{TEXT, field};
 use arc_draft::types::{BLOCK, BLOCK_REF, CIRCLE, ENTITIES, entity};
 use common::{Env, owner_of};
 use serde_json::{Value, json};
@@ -304,4 +305,215 @@ fn refused_values_change_nothing() {
             "{command} {params}"
         );
     }
+}
+
+const ATTDEF: &str = "draftbuilder.block.attribute_define";
+const ATTEDIT: &str = "draftbuilder.block.attribute_edit";
+const EXPLODE: &str = "draftbuilder.modify.explode";
+
+/// A block `Post` of a circle around the origin, with one reference.
+fn post(env: &mut Env, params: Value) -> String {
+    let ring = circle(env, [0.0, 0.0], 5.0);
+    env.run(
+        DEFINE,
+        json!({"name": "Post", "objects": [ring], "base": [0.0, 0.0], "sources": "delete"}),
+    );
+    env.run(INSERT, params)["ids"][0]
+        .as_str()
+        .unwrap()
+        .to_owned()
+}
+
+/// The attribute values of a reference by tag.
+fn values(env: &Env, id: &str) -> BTreeMap<String, String> {
+    let snapshot = env.document.snapshot();
+    let object = snapshot.get(snapshot.resolve(id.parse().unwrap()).unwrap());
+    match &object.unwrap().values[entity::REF_ATTRIBUTES] {
+        Some(Stored::Map(map)) => map
+            .iter()
+            .map(|(tag, value)| match value {
+                Stored::String(value) => (tag.clone(), value.clone()),
+                other => panic!("{other:?}"),
+            })
+            .collect(),
+        _ => BTreeMap::new(),
+    }
+}
+
+fn pairs(list: &[(&str, &str)]) -> BTreeMap<String, String> {
+    list.iter()
+        .map(|(tag, value)| ((*tag).to_owned(), (*value).to_owned()))
+        .collect()
+}
+
+/// The content, position, height and rotation of the texts of the model space.
+fn texts(env: &Env) -> Vec<(String, [f64; 2], f64, f64)> {
+    let snapshot = env.document.snapshot();
+    held(env, TEXT, env.space())
+        .into_iter()
+        .map(|id| {
+            let v = &snapshot.get(snapshot.resolve(id).unwrap()).unwrap().values;
+            match (
+                &v[field::CONTENT],
+                &v[field::POSITION],
+                &v[field::HEIGHT],
+                &v[field::ROTATION],
+            ) {
+                (
+                    Some(Stored::String(s)),
+                    Some(Stored::Point2(p)),
+                    Some(Stored::F64(h)),
+                    Some(Stored::F64(r)),
+                ) => (s.clone(), [p.x, p.y], *h, *r),
+                other => panic!("{other:?}"),
+            }
+        })
+        .collect()
+}
+
+#[test]
+fn an_attribute_is_placed_where_the_reference_shows_it() {
+    let mut env = drawing();
+    let turned = json!({"name": "Post", "points": [[100.0, 50.0]], "scale": [2.0, 2.0], "rotation": PI / 2.0});
+    let shown = post(&mut env, turned);
+    let other = env.run(INSERT, json!({"name": "post", "points": [[0.0, 0.0]]}));
+    let other = other["ids"][0].as_str().unwrap().to_owned();
+    let result = run_and_replay(
+        &mut env,
+        ATTDEF,
+        json!({"object": shown, "tag": "NO", "default": "1", "position": [100.0, 60.0],
+            "height": 4.0, "rotation": PI / 2.0}),
+    );
+    assert_eq!(result["references"].as_array().unwrap().len(), 2);
+    assert_eq!(values(&env, &other), pairs(&[("NO", "1")]));
+    run_and_replay(
+        &mut env,
+        ATTEDIT,
+        json!({"objects": [shown], "values": {"no": "A7"}}),
+    );
+    assert_eq!(values(&env, &shown), pairs(&[("NO", "A7")]));
+    assert_eq!(values(&env, &other), pairs(&[("NO", "1")]));
+
+    // Exploding shows where each reference has the text, at its scale.
+    run_and_replay(&mut env, EXPLODE, json!({"objects": [shown]}));
+    run_and_replay(&mut env, EXPLODE, json!({"objects": [other]}));
+    let mut found = texts(&env);
+    found.sort_by(|a, b| b.0.cmp(&a.0));
+    let expected = [
+        ("A7", [100.0, 60.0], 4.0, PI / 2.0),
+        ("1", [5.0, 0.0], 2.0, 0.0),
+    ];
+    assert_eq!(found.len(), 2, "{found:?}");
+    for ((text, at, height, turn), (t, p, h, r)) in found.iter().zip(expected) {
+        assert_eq!(text, t);
+        for (a, b) in [(at[0], p[0]), (at[1], p[1]), (*height, h), (*turn, r)] {
+            assert!((a - b).abs() < 1e-9, "{found:?}");
+        }
+    }
+}
+
+#[test]
+fn a_mirrored_reference_defines_the_attribute_at_the_picked_point() {
+    let mut env = drawing();
+    let mirrored =
+        json!({"name": "Post", "points": [[10.0, 0.0]], "scale": [-2.0, 2.0], "rotation": 0.5});
+    let shown = post(&mut env, mirrored);
+    env.run(
+        ATTDEF,
+        json!({"object": shown, "tag": "NO", "default": "1", "position": [30.0, 7.0], "height": 3.0}),
+    );
+    env.run(EXPLODE, json!({"objects": [shown]}));
+    let (_, at, height, _) = texts(&env).remove(0);
+    assert!((at[0] - 30.0).abs() < 1e-9 && (at[1] - 7.0).abs() < 1e-9);
+    assert!((height - 3.0).abs() < 1e-9);
+}
+
+#[test]
+fn attributes_are_replaced_synchronized_and_kept_by_a_new_definition() {
+    let mut env = drawing();
+    let shown = post(&mut env, json!({"name": "Post", "points": [[0.0, 0.0]]}));
+    let define = |tag: &str, default: &str, constant: bool| {
+        json!({"object": shown, "tag": tag, "default": default, "position": [1.0, 2.0],
+            "constant": constant})
+    };
+    env.run(ATTDEF, define("NO", "1", false));
+    env.run(ATTDEF, define("KIND", "round", true));
+    // The same tag in another case replaces the definition and keeps the value.
+    env.run(ATTDEF, define("no", "2", false));
+    assert_eq!(
+        values(&env, &shown),
+        pairs(&[("KIND", "round"), ("no", "1")])
+    );
+    let error = env
+        .invoke(
+            ATTEDIT,
+            json!({"objects": [shown], "values": {"KIND": "x"}}),
+        )
+        .unwrap_err();
+    assert_eq!(error.code(), "db.cmd.value_invalid");
+    let nothing = env.run("draftbuilder.block.attribute_sync", json!({"name": "Post"}));
+    assert_eq!(nothing["references"], json!([]));
+
+    // New content around another base point keeps the attribute at its place from the base point.
+    let ring = circle(&mut env, [200.0, 0.0], 5.0);
+    env.run(
+        DEFINE,
+        json!({"name": "Post", "objects": [ring], "base": [200.0, 0.0], "sources": "delete",
+            "redefine": true}),
+    );
+    env.run(EXPLODE, json!({"objects": [shown]}));
+    for (_, at, _, _) in texts(&env) {
+        assert!((at[0] - 1.0).abs() < 1e-9 && (at[1] - 2.0).abs() < 1e-9);
+    }
+    assert_eq!(texts(&env).len(), 2);
+}
+
+#[test]
+fn the_typed_forms_define_ask_and_edit_attribute_values() {
+    let mut env = drawing();
+    let shown = post(&mut env, json!({"name": "Post", "points": [[0.0, 0.0]]}));
+    type_lines(
+        &env,
+        &["ATTDEF", &shown, "NO", "Post number", "1", "0,8", "3"],
+    );
+    assert_eq!(values(&env, &shown), pairs(&[("NO", "1")]));
+    type_lines(&env, &["ATTEDIT", &shown, "42"]);
+    assert_eq!(values(&env, &shown), pairs(&[("NO", "42")]));
+    type_lines(&env, &["INSERT", "Post", "50,0", "43"]);
+    type_lines(&env, &["INSERT", "Post", "60,0", ""]);
+    let mut all: Vec<_> = held(&env, BLOCK_REF, env.space())
+        .iter()
+        .map(|id| values(&env, &id.to_string())["NO"].clone())
+        .collect();
+    all.sort();
+    assert_eq!(all, ["1", "42", "43"]);
+    type_lines(&env, &["ATTSYNC", "Post"]);
+}
+
+#[test]
+fn attributes_survive_a_save_to_dxf_and_an_open() {
+    let mut env = drawing();
+    let shown = post(
+        &mut env,
+        json!({"name": "Post", "points": [[10.0, 0.0]], "scale": [2.0, 2.0]}),
+    );
+    env.run(
+        ATTDEF,
+        json!({"object": shown, "tag": "NO", "prompt": "Number", "default": "1",
+            "position": [10.0, 8.0], "height": 3.0, "halign": "center"}),
+    );
+    env.run(ATTEDIT, json!({"objects": [shown], "values": {"NO": "A7"}}));
+    let path = env.path("attribute.dxf");
+    env.run("draftbuilder.drawing.save_dxf", json!({"path": path}));
+    let bytes = std::fs::read(&path).unwrap();
+    let mut read = Env::new();
+    let path = read.write("attribute.dxf", &bytes);
+    read.run("draftbuilder.drawing.open_dxf", json!({"path": path}));
+    let shown = held(&read, BLOCK_REF, read.space())[0].to_string();
+    assert_eq!(values(&read, &shown), pairs(&[("NO", "A7")]));
+    read.run(EXPLODE, json!({"objects": [shown]}));
+    let (text, at, height, _) = texts(&read).remove(0);
+    assert_eq!(text, "A7");
+    assert!((at[0] - 10.0).abs() < 1e-9 && (at[1] - 8.0).abs() < 1e-9);
+    assert!((height - 3.0).abs() < 1e-9);
 }

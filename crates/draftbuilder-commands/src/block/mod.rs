@@ -1,9 +1,11 @@
 //! Block commands (area `block`): BLOCK ([`define`]) makes a definition of entities or replaces one,
-//! INSERT ([`insert`]) places references of it, each as a product command `draftbuilder.block.<name>`.
+//! INSERT ([`insert`]) places references of it, and [`attribute`] has ATTDEF, ATTEDIT and ATTSYNC, each as
+//! a product command `draftbuilder.block.<name>`.
 //!
 //! Definitions, references and their drawing are the foundation's (`arc-draft`). The rows of the
 //! capability document, with what each command supports, are in `docs/architecture/overview.md`.
 
+pub(crate) mod attribute;
 mod define;
 mod insert;
 
@@ -63,7 +65,8 @@ fn point_accept() -> Accept {
 /// `cmd.duplicate` when an identifier is already registered, and the errors of
 /// [`register_names`].
 pub fn register(registry: &mut Registry) -> Result<()> {
-    for command in define::specs().into_iter().chain(insert::specs()) {
+    let commands = define::specs().into_iter().chain(insert::specs());
+    for command in commands.chain(attribute::specs()) {
         registry.register(command)?;
     }
     register_names(registry, Area::Block)
