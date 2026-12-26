@@ -11,6 +11,7 @@ draftbuilder-panel-viewport = Görünüm
 draftbuilder-panel-properties = Özellikler
 draftbuilder-panel-outliner = Ağaç görünümü
 draftbuilder-panel-command-line = Komut satırı
+draftbuilder-panel-assistant = Asistan
 draftbuilder-title = DraftBuilder
 
 draftbuilder-dynamic-distance = Uzaklık

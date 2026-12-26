@@ -10,7 +10,7 @@ use arc_app::product::{
     Entry, Extractor, FileType, NativeFormat, PathDialog, PathFilter, PathMode, Product,
     ProductBuilder,
 };
-use arc_app::shell::{self, CommandLinePanel, OutlinerPanel, ShellConfig};
+use arc_app::shell::{self, AssistantPanel, CommandLinePanel, OutlinerPanel, ShellConfig};
 use arc_base::{Error, Result};
 use arc_command::Clock;
 use arc_doc::package::LockOwner;
@@ -32,6 +32,8 @@ pub const PROPERTIES: &str = "draftbuilder.properties";
 pub const OUTLINER: &str = "draftbuilder.outliner";
 /// The command line.
 pub const COMMAND_LINE: &str = "draftbuilder.command_line";
+/// The panel that lets an assistant work on the open drawing.
+pub const ASSISTANT: &str = "draftbuilder.assistant";
 
 /// A message of the application.
 struct Message {
@@ -51,7 +53,7 @@ fn entry(id: &str, label: Message, make: fn() -> Box<dyn shell::Panel>) -> Entry
 }
 
 /// The product of the application: the type set and commands of `draftbuilder-commands`, the
-/// shell commands and settings, the `draftb` package and the native `dxf` file type, four panels and the drafting extractor.
+/// shell commands and settings, the `draftb` package and the native `dxf` file type, the panels and the drafting extractor.
 ///
 /// # Errors
 /// The registries' errors; none occur for this set.
@@ -65,6 +67,7 @@ pub fn product(clock: Arc<dyn Clock>, owner: LockOwner) -> Result<Product> {
     let messages = localizer(&os_locales()).ok().map(Arc::new);
     builder.interaction(move || Box::new(interaction::DrawingInteraction::new(messages.clone())));
     shell::prefs::register_settings(&mut builder)?;
+    arc_app::automation::register_settings(&mut builder)?;
     builder.package_extension("draftb");
     builder.file_type(FileType {
         extension: "draftb".into(),
@@ -115,6 +118,13 @@ pub fn product(clock: Arc<dyn Clock>, owner: LockOwner) -> Result<Product> {
             },
             || shell::panel(CommandLinePanel),
         ),
+        entry(
+            ASSISTANT,
+            Message {
+                message_id: "draftbuilder-panel-assistant",
+            },
+            || shell::panel(AssistantPanel),
+        ),
     ];
     for panel in panels {
         builder.panel(panel)?;
@@ -128,6 +138,10 @@ pub fn product(clock: Arc<dyn Clock>, owner: LockOwner) -> Result<Product> {
         }),
     })?;
     builder.extraction_dependents(display::dependents);
+    // An assistant that asks for a view sees the model space, as `draftbuilder-cli render` draws it.
+    builder.view_renderer(Arc::new(arc_app::render::SnapshotRenderer::with_drawing(
+        display::model_space,
+    )));
     builder.build(clock, owner)
 }
 
@@ -149,7 +163,7 @@ pub fn config(seed: u64) -> Result<ShellConfig> {
         axis: Axis::Vertical,
         fraction: 0.3,
         first: Box::new(tabs(&[OUTLINER])),
-        second: Box::new(tabs(&[PROPERTIES])),
+        second: Box::new(tabs(&[PROPERTIES, ASSISTANT])),
     };
     let top = Dock::Split {
         axis: Axis::Horizontal,

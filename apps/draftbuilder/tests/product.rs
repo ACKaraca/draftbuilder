@@ -31,7 +31,7 @@ fn the_product_opens_a_dxf_drawing_and_draws_every_entity() {
     std::fs::write(dir.join("m0.dxf"), FIXTURE).unwrap();
 
     let product = draftbuilder::product(Arc::new(FixedClock(0)), owner()).unwrap();
-    assert_eq!(product.panels().len(), 4);
+    assert_eq!(product.panels().len(), 5);
     assert_eq!(product.file_types().len(), 2);
     assert!(product.opener(&dir.join("x.dxf")).is_some());
     let factory = &product.extractors()[0].factory;

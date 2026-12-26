@@ -54,6 +54,12 @@ nothing is selected and no command waits: a command that asks for objects takes 
 More to try: `TRIM`, `EXTEND`, `MIRROR`, `ROTATE`, `ARRAY`, `POLYGON`, `ELLIPSE`, `SPLINE`, `MTEXT`, `MLEADER`,
 `DIMALIGNED`, `DIMRADIUS`, `LIST`, `DIST`, `AREA`, and `SCRIPT` with a text file that holds such lines.
 
+## An assistant on the drawing
+
+Follow [connect an assistant](connect-an-assistant.md), then ask for "a circle with radius 500 at 0,0".
+The card names the command and one new object, the drawing stays usable, **Apply** draws the circle and
+`U` takes it back.
+
 ## Without the window
 
 Folders and files are given as absolute paths:

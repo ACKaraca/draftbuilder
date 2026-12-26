@@ -992,6 +992,9 @@ belong to the window. The lookups are tested in `tests/command_lookup.rs`.
 - Command tabs. `apps/draftbuilder/src/tabs.rs` arranges the commands in the tabs Home, Annotate, Layout
   and output, and Tools. A button types the command's name, so a button and the command line take one path.
   The icons are original drawings (`apps/draftbuilder/icons/README.md`).
+- Assistant. The panel lets a program that speaks the Model Context Protocol work on the open drawing
+  through `draftbuilder-cli mcp --attach`; each change is approved in the window
+  ([connect an assistant](../engineering/connect-an-assistant.md)).
 - Properties. `draftbuilder-ui` shows the fields of the selected objects. Layer, color, linetype and
   lineweight change through `draftbuilder.property.change`, the other fields through
   `core.draft.entity.modify`; lengths, areas and other measures are read-only. Fields that hold a nested
