@@ -617,6 +617,12 @@ pub const NAMES: &[Name] = &[
         aliases: &["PRINT"],
     },
     Name {
+        id: "draftbuilder.plot.preview",
+        area: Area::Plot,
+        typed: Some("PREVIEW"),
+        aliases: &["PRE"],
+    },
+    Name {
         id: "draftbuilder.layout.edit",
         area: Area::Plot,
         typed: Some("LAYOUT"),
@@ -663,6 +669,12 @@ pub const NAMES: &[Name] = &[
         area: Area::Draw,
         typed: Some("WIPEOUT"),
         aliases: &[],
+    },
+    Name {
+        id: "draftbuilder.draw.boundary",
+        area: Area::Draw,
+        typed: Some("BOUNDARY"),
+        aliases: &["BO"],
     },
     Name {
         id: "draftbuilder.draw.revcloud",

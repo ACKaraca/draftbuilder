@@ -1406,3 +1406,83 @@ fn a_revision_cloud_replaces_the_object_it_runs_along() {
     assert_eq!(arcs, 13);
     assert!(x0 < -10.5);
 }
+
+/// The area of a closed polyline of straight segments.
+fn area_of(polyline: &Polyline2) -> f64 {
+    let v = polyline.vertices();
+    let next = v.iter().cycle().skip(1);
+    let twice: f64 = v
+        .iter()
+        .zip(next)
+        .map(|(a, b)| a.point.x * b.point.y - b.point.x * a.point.y)
+        .sum();
+    twice.abs() / 2.0
+}
+
+#[test]
+fn a_boundary_is_the_outline_of_an_area_and_its_islands() {
+    let mut env = Env::new();
+    setup(&mut env);
+    let shape = |x0: f64, y0: f64, x1: f64, y1: f64| json!({"points": [[x0, y0], [x1, y1]]});
+    // Four lines that cross beyond the corners of a square of 10 by 10, and a circle inside.
+    for line in [
+        shape(-1.0, 0.0, 11.0, 0.0),
+        shape(-1.0, 10.0, 11.0, 10.0),
+        shape(0.0, -1.0, 0.0, 11.0),
+        shape(10.0, -1.0, 10.0, 11.0),
+    ] {
+        env.run("draftbuilder.draw.line", line);
+    }
+    let circle = json!({"shape": {"mode": "center", "center": [4.0, 5.0], "radius": 1.0}});
+    env.run("draftbuilder.draw.circle", circle);
+    let mut line = Line::new();
+    line.submit(&env, "BO");
+    let result = ran({
+        line.submit(&env, "1,1");
+        line.submit(&env, "")
+    });
+    assert_eq!(result["ids"].as_array().unwrap().len(), 2);
+    let area = |curve: &Curve2| match curve {
+        Curve2::Polyline(p) => {
+            assert!(p.is_closed());
+            area_of(p)
+        }
+        Curve2::Circle(c) => PI * c.radius() * c.radius(),
+        _ => panic!("not closed"),
+    };
+    // The square, and the circle beside the one it was made from.
+    let all = curves(&env);
+    let closed = all.iter().filter(|(_, c)| !matches!(c, Curve2::Segment(_)));
+    let mut areas: Vec<f64> = closed.map(|(_, c)| area(c)).collect();
+    areas.sort_by(f64::total_cmp);
+    assert!(
+        areas.len() == 3 && close(areas[1], PI) && close(areas[2], 100.0),
+        "{areas:?}"
+    );
+    let outer = json!({"points": [[1.0, 1.0]], "islands": false});
+    let made = env.run("draftbuilder.draw.boundary", outer);
+    assert_eq!(made["ids"].as_array().unwrap().len(), 1);
+    let outside = json!({"points": [[50.0, 1.0]]});
+    let error = env.invoke("draftbuilder.draw.boundary", outside);
+    assert_eq!(error.unwrap_err().code(), "geom.trace.not_enclosed");
+}
+
+#[test]
+fn the_part_of_an_ellipse_in_a_boundary_becomes_short_segments() {
+    let mut env = Env::new();
+    setup(&mut env);
+    let ellipse =
+        json!({"shape": {"mode": "center", "center": [0.0, 0.0], "end": [4.0, 0.0], "minor": 2.0}});
+    env.run("draftbuilder.draw.ellipse", ellipse);
+    env.run(
+        "draftbuilder.draw.line",
+        json!({"points": [[-5.0, 0.0], [5.0, 0.0]]}),
+    );
+    env.run(
+        "draftbuilder.draw.boundary",
+        json!({"points": [[0.0, 1.0]]}),
+    );
+    let all = curves(&env);
+    let half = area_of(polyline_of(&all[2].1));
+    assert!((half - PI * 4.0).abs() < 0.05, "{half}");
+}

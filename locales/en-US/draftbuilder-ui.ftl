@@ -82,3 +82,19 @@ draftbuilder-kind-multileader = Multileader
 draftbuilder-kind-hatch = Hatch
 draftbuilder-kind-table = Table
 draftbuilder-kind-array = Array
+
+# Messages of the plot preview.
+
+draftbuilder-preview-page = Page
+draftbuilder-preview-model = Model space
+draftbuilder-preview-paper = Paper
+draftbuilder-preview-orientation = Orientation
+draftbuilder-preview-landscape = Landscape
+draftbuilder-preview-portrait = Portrait
+draftbuilder-preview-scale = Scale
+draftbuilder-preview-fit = Fit to page
+draftbuilder-preview-plot = Plot to file…
+draftbuilder-preview-working = Drawing the page…
+draftbuilder-preview-cropped = The drawing is larger than the page at this scale; its edges are cut off.
+draftbuilder-preview-no-table = The plot style table of this layout is not in the drawing.
+draftbuilder-preview-failed = The page could not be drawn.

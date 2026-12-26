@@ -221,3 +221,41 @@ fn an_image_is_refused_with_a_wrong_resolution_or_too_many_pixels() {
         assert!(!std::path::Path::new(&path).exists());
     }
 }
+
+#[test]
+fn the_preview_is_the_page_that_a_plot_writes() {
+    let mut env = drawing();
+    let page = env.run("draftbuilder.plot.preview", json!({}));
+    assert_eq!(page["page"], json!([297.0, 210.0]));
+    assert_eq!(page["layout"], json!(null));
+    let params = json!({"paper": "a3", "orientation": "portrait", "scale": 0.01});
+    let large = env.run("draftbuilder.plot.preview", params);
+    assert_eq!(
+        (&large["page"], &large["cropped"]),
+        (&json!([297.0, 420.0]), &json!(true))
+    );
+
+    // The image has the pixels of the file of the same size.
+    let (raster, _) = draftbuilder_commands::plot::preview(
+        &env.document.snapshot(),
+        &draftbuilder_commands::plot::PreviewParams::default(),
+        1024,
+    )
+    .unwrap();
+    assert!(raster.width <= 1024 && raster.width > 1000);
+    let dark = raster.rgba.chunks(4).filter(|p| p[0] < 200).count();
+    assert!(dark > 100, "{dark}");
+
+    // Without settings the current space is shown.
+    let new = json!({"operation": {"action": "new", "name": "Plan", "paper": "a2"}});
+    env.run("draftbuilder.layout.edit", new);
+    let set = json!({"operation": {"action": "set", "name": "Plan"}});
+    env.run("draftbuilder.layout.edit", set);
+    let page = env.run("draftbuilder.plot.preview", json!({}));
+    assert_eq!(
+        (&page["layout"], &page["page"]),
+        (&json!("Plan"), &json!([594.0, 420.0]))
+    );
+    let missing = json!({"layout": "None"});
+    assert!(env.invoke("draftbuilder.plot.preview", missing).is_err());
+}
