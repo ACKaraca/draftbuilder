@@ -240,6 +240,7 @@ fn restore_brings_back_the_erased_objects_and_keeps_later_work() {
         Some(&draftbuilder_commands::interaction::HistoryLine {
             role: LineRole::Restored,
             text: "1".into(),
+            args: Vec::new(),
         })
     );
 

@@ -28,6 +28,8 @@ pub const CIRCLE_RADIUS: &str = "draftbuilder.remembered.circle_radius";
 pub const ROTATE_ANGLE: &str = "draftbuilder.remembered.rotate_angle";
 /// The remembered scale factor.
 pub const SCALE_FACTOR: &str = "draftbuilder.remembered.scale_factor";
+/// The remembered arc length of a revision cloud (meters).
+pub const REVCLOUD_ARC: &str = "draftbuilder.remembered.revcloud_arc";
 
 /// The remembered text height (meters).
 pub const TEXT_HEIGHT: &str = "draftbuilder.remembered.text_height";

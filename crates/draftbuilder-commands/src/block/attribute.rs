@@ -279,7 +279,7 @@ pub(super) fn defaults(attributes: &[Attribute]) -> BTreeMap<String, Value> {
         .collect()
 }
 
-fn current(values: &[Option<Value>]) -> BTreeMap<String, Value> {
+pub(crate) fn current(values: &[Option<Value>]) -> BTreeMap<String, Value> {
     match values.get(entity::REF_ATTRIBUTES) {
         Some(Some(Value::Map(map))) => map.clone(),
         _ => BTreeMap::new(),

@@ -2037,3 +2037,29 @@ fn one_click_picks_an_object_and_the_part_of_it_that_a_corner_keeps() {
     assert!(near(cut[0].0, [0.0, 0.0]) && near(cut[0].1, [8.0, 0.0]));
     assert!(near(cut[1].0, [10.0, 2.0]) && near(cut[1].1, [10.0, 10.0]));
 }
+
+#[test]
+fn the_history_tells_what_an_inquiry_found() {
+    let (env, mut c) = setup();
+    submit(&env, &mut c, "DIST");
+    submit(&env, &mut c, "0,0");
+    let out = submit(&env, &mut c, "30,40");
+    let line = out.history.last().unwrap();
+    assert_eq!(
+        line.role,
+        draftbuilder_commands::interaction::LineRole::Report
+    );
+    assert_eq!(line.text, "db-report-distance");
+    let distance = &line
+        .args
+        .iter()
+        .find(|(name, _)| *name == "distance")
+        .unwrap()
+        .1;
+    assert!(distance.starts_with("50"), "{distance}");
+
+    submit(&env, &mut c, "FIND");
+    submit(&env, &mut c, "nothing");
+    let out = submit(&env, &mut c, "");
+    assert_eq!(out.history.last().unwrap().text, "db-report-found");
+}

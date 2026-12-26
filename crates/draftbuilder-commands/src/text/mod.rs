@@ -1,12 +1,13 @@
 //! Text commands (area `text`): single-line text ([`line`], TEXT), paragraph text ([`paragraph`],
-//! MTEXT), editing the characters of a text ([`edit`], TEXTEDIT) and text styles ([`style`],
-//! STYLE), each as a product command `draftbuilder.text.<name>`.
+//! MTEXT), editing the characters of a text ([`edit`], TEXTEDIT), finding and replacing ([`find`],
+//! FIND) and text styles ([`style`], STYLE), each as a product command `draftbuilder.text.<name>`.
 //!
 //! The entities and the styles are the foundation's (`arc-draft`). The text comes from the
 //! parameters or, line by line, from the command line; an empty line ends it. The rows of the
 //! capability document, with what each command supports, are in `docs/architecture/overview.md`.
 
 mod edit;
+mod find;
 pub(crate) mod line;
 mod paragraph;
 pub(crate) mod style;
@@ -315,7 +316,13 @@ fn creator(
 /// `cmd.duplicate` when an identifier is already registered, and the errors of
 /// [`register_names`].
 pub fn register(registry: &mut Registry) -> Result<()> {
-    for command in [line::spec(), paragraph::spec(), edit::spec(), style::spec()] {
+    for command in [
+        line::spec(),
+        paragraph::spec(),
+        edit::spec(),
+        find::spec(),
+        style::spec(),
+    ] {
         registry.register(command)?;
     }
     register_names(registry, Area::Text)

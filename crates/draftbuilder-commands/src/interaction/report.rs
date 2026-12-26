@@ -1,0 +1,156 @@
+//! The lines the history shows for what a command found: the inquiry commands and FIND. Each line is a
+//! message with the display forms of the command's result, so the window and a script read one value.
+
+use serde_json::Value;
+
+use super::{HistoryLine, LineRole};
+use crate::error::Message;
+
+/// The most objects LIST writes to the history; the rest is counted.
+const MAX_LISTED: usize = 20;
+
+const DISTANCE: Message = Message {
+    message_id: "db-report-distance",
+};
+const POINT: Message = Message {
+    message_id: "db-report-point",
+};
+const AREA: Message = Message {
+    message_id: "db-report-area",
+};
+const LENGTH: Message = Message {
+    message_id: "db-report-length",
+};
+const OBJECT: Message = Message {
+    message_id: "db-report-object",
+};
+const OBJECT_LENGTH: Message = Message {
+    message_id: "db-report-object-length",
+};
+const MORE: Message = Message {
+    message_id: "db-report-more",
+};
+const CENTROID: Message = Message {
+    message_id: "db-report-centroid",
+};
+const FOUND: Message = Message {
+    message_id: "db-report-found",
+};
+const REPLACED: Message = Message {
+    message_id: "db-report-replaced",
+};
+
+fn line(message: Message, args: Vec<(&'static str, String)>) -> HistoryLine {
+    HistoryLine {
+        role: LineRole::Report,
+        text: message.message_id.to_owned(),
+        args,
+    }
+}
+
+/// The value at `path` as text; empty when it is not there.
+fn at(value: &Value, path: &str) -> String {
+    match value.pointer(path) {
+        Some(Value::String(text)) => text.clone(),
+        Some(Value::Null) | None => String::new(),
+        Some(other) => other.to_string(),
+    }
+}
+
+fn count(value: &Value, path: &str) -> usize {
+    value
+        .pointer(path)
+        .and_then(Value::as_array)
+        .map_or(0, Vec::len)
+}
+
+/// The line of one object of LIST.
+fn object(item: &Value) -> HistoryLine {
+    let key = at(item, "/kind");
+    let kind = key.rsplit('.').next().unwrap_or_default().to_owned();
+    let mut args = vec![("kind", kind), ("layer", at(item, "/layer"))];
+    let length = at(item, "/length_text");
+    if length.is_empty() {
+        return line(OBJECT, args);
+    }
+    args.push(("length", length));
+    line(OBJECT_LENGTH, args)
+}
+
+/// The lines that tell the result `value` of `command`; none for a command that only changes the
+/// drawing.
+pub(super) fn lines(command: &str, value: &Value) -> Vec<HistoryLine> {
+    let area = || {
+        line(
+            AREA,
+            vec![
+                ("area", at(value, "/texts/area")),
+                ("perimeter", at(value, "/texts/perimeter")),
+            ],
+        )
+    };
+    match command {
+        "draftbuilder.inquiry.distance" => vec![line(
+            DISTANCE,
+            vec![
+                ("distance", at(value, "/texts/distance")),
+                ("x", at(value, "/texts/delta_x")),
+                ("y", at(value, "/texts/delta_y")),
+                ("angle", at(value, "/texts/angle")),
+            ],
+        )],
+        "draftbuilder.inquiry.id" => vec![line(
+            POINT,
+            vec![("x", at(value, "/x")), ("y", at(value, "/y"))],
+        )],
+        "draftbuilder.inquiry.area" => vec![area()],
+        "draftbuilder.inquiry.length" => {
+            vec![line(LENGTH, vec![("length", at(value, "/total_text"))])]
+        }
+        "draftbuilder.inquiry.list" => {
+            let items = value.get("items").and_then(Value::as_array);
+            let mut out: Vec<HistoryLine> = items
+                .into_iter()
+                .flatten()
+                .take(MAX_LISTED)
+                .map(object)
+                .collect();
+            let more = count(value, "/items").saturating_sub(MAX_LISTED);
+            if more > 0 {
+                out.push(line(MORE, vec![("count", more.to_string())]));
+            }
+            out
+        }
+        "draftbuilder.inquiry.mass" => vec![
+            area(),
+            line(
+                CENTROID,
+                vec![
+                    ("x", at(value, "/texts/centroid_x")),
+                    ("y", at(value, "/texts/centroid_y")),
+                ],
+            ),
+        ],
+        "draftbuilder.text.find" => {
+            let mut out = vec![line(
+                FOUND,
+                vec![
+                    ("found", at(value, "/found")),
+                    ("objects", count(value, "/objects").to_string()),
+                ],
+            )];
+            let kept = count(value, "/kept");
+            if at(value, "/replaced") != "0" || kept > 0 {
+                out.push(line(
+                    REPLACED,
+                    vec![
+                        ("replaced", at(value, "/replaced")),
+                        ("kept", kept.to_string()),
+                    ],
+                ));
+            }
+            out
+        }
+        _ => Vec::new(),
+    }
+}

@@ -320,7 +320,7 @@ prompt form reads a bare angle with the session's angle context unit (degrees).
 | Sketch | Sketch | Not built | Needs the pointer's free movement |
 | Region, boundary | Region, boundary | Not built | The type set has no region entity (region creation needs one). Boundary: the foundation's boundary tracing (`arc-geom` `trace_region`) never bridges gaps, which the row requires |
 | Wipeout | `draftbuilder.draw.wipeout` (`WIPEOUT`) | Mask from corner points (three or more, closed) or from a closed polyline picked by identifier (kept as it is); typed and prompt forms; a boundary with no area is refused (enclosed area, bulges included, at most the linear tolerance squared), and the prompt refuses Enter before three corners and a corner equal to the previous one | The frame is always off for now (the per-wipeout frame stays off, and the drawing-wide frame setting, shown, hidden or not plotted, is not built) |
-| Revision cloud | Revision cloud | Not built | The row does not fix the arc length rule (chord or arc length, bulge) and the calligraphic style; the foundation has no construction for it |
+| Revision cloud | `draftbuilder.draw.revcloud` (`REVCLOUD`) | A closed polyline of arcs along a rectangle, a polygon or an entity, which the cloud replaces. Each side is divided into equal chords as near to the arc length as it allows; the arcs bulge outward, or inward with `reversed`; the last arc length is offered again | Free-hand path; calligraphic style; separate minimum and maximum arc lengths |
 | 2D solid and trace; fill display | 2D solid and trace; fill display | Not built | No trace or solid entity in the type set; no fill display setting in the foundation or the settings |
 | Multiline and multiline styles | Multiline and multiline styles | Not built | No multiline types in `arc-draft` |
 
@@ -441,6 +441,7 @@ refused (`db.cmd.value_invalid`), and an unknown style is `db.cmd.text_style_unk
 | Character and paragraph formatting | Formatting | Not built | The foundation stores it (`core.draft.rich_text.set`); the DXF mapping of the foundation drops it with a loss item on open and on save |
 | Edit text | `draftbuilder.text.edit` (`TEXTEDIT`) | One line for a single-line text, a line per paragraph for a paragraph text. A paragraph whose text stays keeps its runs; a changed one keeps the paragraph format and the character format of its first run. Fields in changed text are dropped | The in-place editor; attribute definitions and dimension text |
 | Text styles | `draftbuilder.text.style` (`STYLE`) | Creates a style, or changes the values given of the style with the name: font, fixed height, width factor, oblique angle, backwards, upside down (the last two in the typed form) | A current style; the vertical flag (the foundation stores it and does not apply it); the annotation flag |
+| Find and replace | `draftbuilder.text.find` (`FIND`) | Finds a text in texts, paragraph texts, attribute values and dimension texts of the current space, the whole drawing or given objects, with case and whole-word choices, selects the objects and replaces in one undo step. An object on a locked layer and a text that would be empty stay as they are and are named | Table cells, which no command creates yet; wildcards; a text that spans two formats of a paragraph; a list with zoom |
 
 Tests: `crates/draftbuilder-commands/tests/text.rs`.
 
@@ -462,7 +463,8 @@ forms use the last style set with `DIMSTYLE`. A dimension that measures nothing 
 | Radius and diameter | `draftbuilder.dimension.radius` (`DIMRADIUS`, `DRA`), `draftbuilder.dimension.diameter` (`DIMDIAMETER`, `DDI`) | A circle or an arc; the dimension meets the curve toward its text | Jogged radius; center marks |
 | Baseline and continued | `draftbuilder.dimension.baseline` (`DIMBASELINE`, `DBA`), `draftbuilder.dimension.continue` (`DIMCONTINUE`, `DCO`) | From a linear or an aligned dimension, the last one by default, any number of points in one undo step; baseline lines lie four text heights of the style apart unless a spacing is given | Chains of angular dimensions; evening out existing chains |
 | Dimension styles | `draftbuilder.dimension.style` (`DIMSTYLE`, `D`, `DST`) | Creates a style, or changes the values given of the style with the name: overall scale, text height, text gap, arrow size, extension line gap and length, measurement scale, decimals (the prompt form takes the scale, text height, arrow size and decimals). A new style `Standard` takes the dimensions that name no style, as a saved file does | The other values of the foundation's style, which the DXF mapping does not keep; sub-styles; overrides; a style manager panel |
-| Arc length and ordinate | Not built | The foundation measures and draws both | The DXF mapping does not write arc length |
+| Ordinate | `draftbuilder.dimension.ordinate` (`DIMORDINATE`, `DOR`) | The X or the Y distance of a point from the origin of the current coordinate system, or from a given origin; without a choice the direction of the leader decides | A turned coordinate system is refused (`db.cmd.dimension_ordinate_rotated`): the foundation measures along the axes of the world |
+| Arc length | Not built | The foundation measures and draws it | The DXF mapping does not write it |
 
 Limits: a dimension cannot be mirrored or put in an array; a line that a dimension refers to is erased only
 together with the dimension.
@@ -626,7 +628,8 @@ origin keeps it. A three-point system whose third point is on the clockwise side
 `db.cmd.ucs_handedness`. The reserved systems `*current*` and `*previous*` cannot be restored or deleted.
 Ortho and polar use the frame of the current system.
 
-The inquiry commands report lengths and areas in the drawing length unit and precision, and angles in
+The history of the window shows the result of the inquiry commands and of `FIND`
+(`interaction/report.rs`). The inquiry commands report lengths and areas in the drawing length unit and precision, and angles in
 decimal degrees, measured from the drawing's angle base and in its direction; coordinates are in the
 current user coordinate system. Mass properties name the second moments by their integrand over the
 centroidal axes: `second_moment_about_x` is `∫ y² dA`, `second_moment_about_y` is `∫ x² dA` and

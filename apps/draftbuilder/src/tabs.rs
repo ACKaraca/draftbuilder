@@ -481,6 +481,14 @@ fn annotate() -> CommandTab {
                         "text-style",
                         ButtonSize::Small,
                     ),
+                    button(
+                        Label {
+                            message_id: "draftbuilder-tool-find",
+                        },
+                        "FIND",
+                        "find",
+                        ButtonSize::Small,
+                    ),
                 ],
             ),
             group(
@@ -530,6 +538,14 @@ fn annotate() -> CommandTab {
                     ),
                     button(
                         Label {
+                            message_id: "draftbuilder-tool-dim-ordinate",
+                        },
+                        "DIMORDINATE",
+                        "dim-ordinate",
+                        ButtonSize::Small,
+                    ),
+                    button(
+                        Label {
                             message_id: "draftbuilder-tool-dim-baseline",
                         },
                         "DIMBASELINE",
@@ -553,6 +569,19 @@ fn annotate() -> CommandTab {
                         ButtonSize::Small,
                     ),
                 ],
+            ),
+            group(
+                Label {
+                    message_id: "draftbuilder-group-markup",
+                },
+                vec![button(
+                    Label {
+                        message_id: "draftbuilder-tool-revcloud",
+                    },
+                    "REVCLOUD",
+                    "revcloud",
+                    ButtonSize::Large,
+                )],
             ),
             group(
                 Label {
@@ -771,6 +800,7 @@ pub fn icons() -> Vec<(String, String)> {
         "spline",
         "hatch",
         "point",
+        "revcloud",
         "move",
         "copy",
         "erase",
@@ -805,11 +835,13 @@ pub fn icons() -> Vec<(String, String)> {
         "text",
         "text-edit",
         "text-style",
+        "find",
         "dim-linear",
         "dim-aligned",
         "dim-angular",
         "dim-radius",
         "dim-diameter",
+        "dim-ordinate",
         "dim-baseline",
         "dim-continue",
         "dim-style",

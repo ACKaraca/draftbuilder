@@ -552,6 +552,27 @@ impl DrawingInteraction {
                 &HISTORY_FAILED,
                 &[("command", Value::Text(typed_name(&line.text)))],
             ),
+            LineRole::Report => {
+                let args: Vec<(&str, Value)> = line
+                    .args
+                    .iter()
+                    .map(|(name, value)| {
+                        let shown = match (&self.messages, *name) {
+                            // The panels name the kinds of entities.
+                            (Some(localizer), "kind") => {
+                                let id = format!("draftbuilder-kind-{}", value.replace('_', "-"));
+                                localizer.format(&id, &[]).text
+                            }
+                            _ => value.clone(),
+                        };
+                        (*name, Value::Text(shown))
+                    })
+                    .collect();
+                match &self.messages {
+                    Some(localizer) => localizer.format(&line.text, &args).text,
+                    None => line.text.clone(),
+                }
+            }
             LineRole::Undo => self.text(&HISTORY_UNDO, &[]),
             LineRole::Redo => self.text(&HISTORY_REDO, &[]),
             LineRole::Restored => self.text(

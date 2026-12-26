@@ -359,6 +359,12 @@ pub const NAMES: &[Name] = &[
         aliases: &["ED"],
     },
     Name {
+        id: "draftbuilder.text.find",
+        area: Area::Text,
+        typed: Some("FIND"),
+        aliases: &[],
+    },
+    Name {
         id: "draftbuilder.text.style",
         area: Area::Text,
         typed: Some("STYLE"),
@@ -393,6 +399,12 @@ pub const NAMES: &[Name] = &[
         area: Area::Dimension,
         typed: Some("DIMDIAMETER"),
         aliases: &["DDI"],
+    },
+    Name {
+        id: "draftbuilder.dimension.ordinate",
+        area: Area::Dimension,
+        typed: Some("DIMORDINATE"),
+        aliases: &["DOR"],
     },
     Name {
         id: "draftbuilder.dimension.baseline",
@@ -548,6 +560,12 @@ pub const NAMES: &[Name] = &[
         id: "draftbuilder.draw.wipeout",
         area: Area::Draw,
         typed: Some("WIPEOUT"),
+        aliases: &[],
+    },
+    Name {
+        id: "draftbuilder.draw.revcloud",
+        area: Area::Draw,
+        typed: Some("REVCLOUD"),
         aliases: &[],
     },
     Name {
