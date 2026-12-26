@@ -737,6 +737,10 @@ pub mod history_words {
     pub const ENDGROUP: &str = "ENDGROUP";
 }
 
+/// The word that runs a script file from the command line of a window: `SCRIPT <file>`. Like the history
+/// words it is no command: a script runs commands, and a command cannot run others.
+pub const SCRIPT_WORD: &str = "SCRIPT";
+
 /// One keyword a selection prompt takes: its identifier, which is also what the typed word names,
 /// and the message identifier of its label.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

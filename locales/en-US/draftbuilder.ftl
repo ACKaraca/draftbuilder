@@ -24,6 +24,8 @@ draftbuilder-history-failed = { $command }: nothing could be changed at that poi
 draftbuilder-history-undo = Undo
 draftbuilder-history-redo = Redo
 draftbuilder-history-restored = Restored { $count } erased objects
+draftbuilder-history-script = Script finished, commands run: { $count }
+draftbuilder-history-script-stopped = Script stopped at line { $line }
 
 # The toolbar strip and the status bar of the window (apps/draftbuilder/src/chrome.rs).
 draftbuilder-tool-line = Line

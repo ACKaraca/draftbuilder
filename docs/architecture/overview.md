@@ -742,6 +742,14 @@ The report has a row for each drawing in `drawings` (`file`, the import report `
 `script`, the save report `saved` and the code of the `error`) and the number of the `failed` ones; the exit
 code is that of the first drawing that failed.
 
+In the window, `SCRIPT <file>` typed with no command waiting runs a script on the open drawing. The path is
+the rest of the line, with or without quotes; its folder becomes a read and write root, as for every typed
+path, and a file in another folder must have been typed before the script can use it. The commands are undo
+steps of their own. The history tells how many commands ran, or the line the script stopped at, with the
+error of that line. `SCRIPT` is no command of the registry: the automation protocol and a script itself do
+not take it. Not built: a file dialog, stopping a script with Escape (the window waits until it ends), a
+pause and a repeated run.
+
 Handles. A save writes the handles of the objects it writes; the objects that had none get handles above
 a floor. The floor is the larger of the document's high-water mark and the highest handle the save has
 already written for this drawing in this process. That mark is kept per drawing, keyed by its fingerprint,

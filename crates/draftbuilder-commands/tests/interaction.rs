@@ -1952,3 +1952,46 @@ fn a_status_toggle_snaps_the_cursor_by_the_step_without_touching_the_drawing() {
     assert!(!near(at(move_to(&env, &mut c, 12.0, 7.0)), [10.0, 10.0]));
     assert_eq!(env.document.snapshot().revision(), revision);
 }
+
+#[test]
+fn a_typed_script_runs_and_stops_at_its_failing_line() {
+    let (env, mut controller) = setup();
+    let folder = env.dir.join("my scripts");
+    std::fs::create_dir(&folder).unwrap();
+    let file = |name: &str, text: &str| {
+        let path = folder.join(name);
+        std::fs::write(&path, text).unwrap();
+        path.to_str().unwrap().to_owned()
+    };
+    let last = |out: &Outputs| out.history.last().map(|l| (l.role, l.text.clone()));
+    let walls = file(
+        "walls.scr",
+        "; two walls\nLINE\n0,0\n5,0\n\nLINE\n0,1\n5,1\n\n",
+    );
+    let out = submit(&env, &mut controller, &format!("script \"{walls}\""));
+    assert_eq!(errors_of(&out), ["cmd.permission_denied"]);
+
+    let all = [Permission::Read, Permission::Edit, Permission::FileRead];
+    controller.set_permissions(&BTreeSet::from(all));
+    let out = submit(&env, &mut controller, &format!("script \"{walls}\""));
+    assert_eq!(errors_of(&out), [""; 0]);
+    assert_eq!(last(&out), Some((LineRole::Script, "2".to_owned())));
+    assert_eq!(segments(&env).len(), 2);
+    send(&env, &mut controller, Event::Undo);
+    assert_eq!(segments(&env).len(), 1, "one step for each command");
+
+    // Without quotes; what ran before the failing line stays.
+    let broken = file("broken.scr", "LINE\n0,2\n5,2\n\nNOSUCH\nLINE\n");
+    let out = submit(&env, &mut controller, &format!("SCRIPT {broken}"));
+    assert_eq!(errors_of(&out), ["cmd.unknown"]);
+    assert_eq!(last(&out), Some((LineRole::ScriptStopped, "5".to_owned())));
+    assert_eq!(segments(&env).len(), 2);
+    assert!(out.prompt.is_none());
+
+    let out = submit(&env, &mut controller, "SCRIPT");
+    assert_eq!(errors_of(&out), ["db.cmd.script_directive"]);
+    // A script cannot run another one, so none can run itself.
+    let nested = file("nested.scr", &format!("SCRIPT \"{walls}\"\n"));
+    let out = submit(&env, &mut controller, &format!("SCRIPT {nested}"));
+    assert_eq!(last(&out), Some((LineRole::ScriptStopped, "1".to_owned())));
+}

@@ -13,7 +13,7 @@
 //! error. A failure exits with the code of its error's category and leaves the package unsaved.
 
 use std::ffi::OsString;
-use std::io::{Read, Write};
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -125,24 +125,6 @@ fn new_session(o: &Options, product: &Product) -> Result<Session, Error> {
     Ok(session.with_last_hook(product.last.clone()))
 }
 
-/// The script text, read through a read root and refused beyond the script size cap.
-fn read_script(roots: &Roots, path: &Path) -> Result<String, Error> {
-    let cap = draftbuilder_commands::script::MAX_SCRIPT_BYTES;
-    let mut bytes = Vec::new();
-    let file = roots.open_read(path)?;
-    file.take(u64::try_from(cap).unwrap_or(u64::MAX).saturating_add(1))
-        .read_to_end(&mut bytes)
-        .map_err(|e| Error::new(codes::PATH_IO).with_source(e))?;
-    if bytes.len() > cap {
-        return Err(
-            Error::new(draftbuilder_commands::error::codes::SCRIPT_LIMIT)
-                .with_detail("limit", "script_bytes")
-                .with_detail("max", cap.to_string()),
-        );
-    }
-    String::from_utf8(bytes).map_err(|_| Error::new(codes::PATH_IO).with_detail("reason", "utf8"))
-}
-
 /// Runs `script` with the arguments `args` (without the program name and the subcommand name).
 /// Returns the exit code.
 pub fn run<E, W>(args: Vec<OsString>, product: &Product, mut stdout: W, stderr: &mut E) -> Exit
@@ -178,7 +160,7 @@ fn execute<E: Write>(
     if let Some(report) = &o.report {
         roots.check_write(report)?;
     }
-    let text = read_script(&roots, script)?;
+    let text = draftbuilder_commands::script::read(&roots, script)?;
     if let Some(folder) = &o.folder {
         let session = || new_session(o, product);
         let seed = || o.seed.unwrap_or_else(crate::os_seed);
