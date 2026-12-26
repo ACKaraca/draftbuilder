@@ -32,13 +32,14 @@
 //! predicate checks of a command apply to a script line as they do to any other surface.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::io::Write;
+use std::io::{Read, Write};
+use std::path::Path;
 
 use arc_base::math::Point2;
 use arc_base::{Error, ObjectId, Result, TransactionId, Unit};
 use arc_command::{
-    Accept, CommandLine, Invocation, Invoker, LineStep, Outcome, PlaneTransform, Registry, Session,
-    Submitted, Target,
+    Accept, CommandLine, Invocation, Invoker, LineStep, Outcome, PlaneTransform, Registry, Roots,
+    Session, Submitted, Target,
 };
 use arc_doc::{Document, Object, Op, Snapshot};
 use serde_json::{Value, json};
@@ -197,6 +198,27 @@ impl Report {
             })),
         })
     }
+}
+
+/// The text of the script file `path`, read through a read root.
+///
+/// # Errors
+///
+/// The errors of the root check and of the read, `cmd.path.io` with the reason `utf8` for a file that is
+/// not UTF-8, and `db.cmd.script_limit` for one larger than [`MAX_SCRIPT_BYTES`].
+pub fn read(roots: &Roots, path: &Path) -> Result<String> {
+    let io = || Error::new(arc_command::error::codes::PATH_IO);
+    let mut bytes = Vec::new();
+    let most = u64::try_from(MAX_SCRIPT_BYTES).unwrap_or(u64::MAX);
+    roots
+        .open_read(path)?
+        .take(most.saturating_add(1))
+        .read_to_end(&mut bytes)
+        .map_err(|e| io().with_source(e))?;
+    if bytes.len() > MAX_SCRIPT_BYTES {
+        return Err(limit("script_bytes", MAX_SCRIPT_BYTES));
+    }
+    String::from_utf8(bytes).map_err(|_| io().with_detail("reason", "utf8"))
 }
 
 /// The error of a script limit: the name of the limit and its value.

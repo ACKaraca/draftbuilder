@@ -37,6 +37,8 @@
 //!   history.
 //! - [`Event::History`] and the typed history words (`UNDO n`, `UNDO MARK`, `UNDO BACK`, `UNDO GROUP`,
 //!   `UNDO ENDGROUP`, `OOPS`) read with no command waiting: see [`crate::undo`].
+//! - The typed word `SCRIPT` with a file, read with no command waiting, runs the lines of the file
+//!   ([`crate::script`]).
 //!
 //! Every command runs through [`arc_command::Invoker`], so the rules of the registry hold for
 //! typed, pointer and repeated runs alike.
@@ -195,6 +197,10 @@ pub enum LineRole {
     Redo,
     /// Objects restored by OOPS; the text is their number.
     Restored,
+    /// A script that ran to its end; the text is the number of its commands.
+    Script,
+    /// A script that stopped at an error; the text is the number of the line.
+    ScriptStopped,
     /// A pick of a repeating command (trim, extend, offset) that changed nothing; the text is the
     /// command's identifier.
     Failed,

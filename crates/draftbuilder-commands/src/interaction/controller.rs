@@ -33,6 +33,7 @@ use crate::select::{Mode, combine, methods};
 use crate::settings;
 use crate::settings::store::Values;
 use crate::tolerance::drafting;
+use crate::vocabulary::SCRIPT_WORD;
 
 /// The command whose point prompt reads typed points for a waiting modifier: a single point, with
 /// no other effect.
@@ -122,6 +123,15 @@ struct Repeat {
     /// The answers the controller gave itself when it started the command again; a cancel that
     /// has no further answer is the user ending the repetition and is not a cancelled command.
     auto: usize,
+}
+
+/// The file that a typed `SCRIPT` line names, without its quotes and empty when it names none; `None` for
+/// any other line.
+fn script_file(text: &str) -> Option<&str> {
+    let text = text.trim();
+    let (word, file) = text.split_once(char::is_whitespace).unwrap_or((text, ""));
+    word.eq_ignore_ascii_case(SCRIPT_WORD)
+        .then(|| file.trim().trim_matches('"'))
 }
 
 fn repeating(command: &str) -> bool {
@@ -365,6 +375,12 @@ impl Controller {
             }
             return;
         }
+        if self.line.active().is_none()
+            && let Some(file) = script_file(text)
+        {
+            self.run_script(document, file, errors);
+            return;
+        }
         if let Some(id) = self.selection_keyword(text) {
             self.select_keyword(document, id, errors);
             return;
@@ -386,6 +402,48 @@ impl Controller {
         }
         let result = self.with_line(document, |line, target| line.submit(target, text));
         self.settle(document, result, errors);
+    }
+
+    /// Runs the script `file` to its end or to its first failing line, whose error is reported. What the
+    /// lines before it did stays, one undo step for each command.
+    // shortcut: the window waits while the script runs, move it to a worker when Escape has to stop one.
+    fn run_script(&mut self, document: &Document, file: &str, errors: &mut Vec<ErrorOut>) {
+        if file.is_empty() {
+            errors.push(error_out(&Error::new(codes::SCRIPT_DIRECTIVE)));
+            return;
+        }
+        if !self.session.permissions.contains(&Permission::FileRead) {
+            let denied = Error::new(arc_command::error::codes::PERMISSION_DENIED);
+            errors.push(error_out(&denied.with_detail("permission", "file_read")));
+            return;
+        }
+        // The whole path again: a folder may have spaces in its name.
+        self.grant_typed_paths(file);
+        let text = crate::script::read(&self.session.roots, std::path::Path::new(file));
+        let Some(text) = push_result(errors, text) else {
+            return;
+        };
+        let seed = self.next_seed();
+        let report = crate::script::run(
+            document,
+            &self.registry,
+            &mut self.session,
+            &text,
+            seed,
+            &mut std::io::sink(),
+        );
+        self.command_ended();
+        let (role, text) = match report.failure {
+            None => (LineRole::Script, report.commands.len()),
+            Some(failure) => {
+                errors.push(error_out(&failure.error));
+                (LineRole::ScriptStopped, failure.line)
+            }
+        };
+        self.history.push(HistoryLine {
+            role,
+            text: text.to_string(),
+        });
     }
 
     /// The empty line: a locked field composes the point, else the prompt takes its default; with

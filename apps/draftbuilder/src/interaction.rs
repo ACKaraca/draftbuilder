@@ -77,6 +77,12 @@ const HISTORY_FAILED: Message = Message {
 const HISTORY_RESTORED: Message = Message {
     message_id: "draftbuilder-history-restored",
 };
+const HISTORY_SCRIPT: Message = Message {
+    message_id: "draftbuilder-history-script",
+};
+const HISTORY_SCRIPT_STOPPED: Message = Message {
+    message_id: "draftbuilder-history-script-stopped",
+};
 
 /// The interaction of one tab. Without a controller it consumes no pointer events and reports the
 /// construction error on the command line.
@@ -498,6 +504,14 @@ impl DrawingInteraction {
             LineRole::Restored => self.text(
                 &HISTORY_RESTORED,
                 &[("count", Value::Text(line.text.clone()))],
+            ),
+            LineRole::Script => self.text(
+                &HISTORY_SCRIPT,
+                &[("count", Value::Text(line.text.clone()))],
+            ),
+            LineRole::ScriptStopped => self.text(
+                &HISTORY_SCRIPT_STOPPED,
+                &[("line", Value::Text(line.text.clone()))],
             ),
         }
     }

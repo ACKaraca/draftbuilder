@@ -21,6 +21,8 @@ draftbuilder-history-failed = { $command }: bu noktada hiçbir şey değiştiril
 draftbuilder-history-undo = Geri al
 draftbuilder-history-redo = Yinele
 draftbuilder-history-restored = Silinen { $count } nesne geri getirildi
+draftbuilder-history-script = Betik tamamlandı, çalışan komut sayısı: { $count }
+draftbuilder-history-script-stopped = Betik { $line }. satırda durdu
 
 # The toolbar strip and the status bar of the window (apps/draftbuilder/src/chrome.rs).
 draftbuilder-tool-line = Çizgi
