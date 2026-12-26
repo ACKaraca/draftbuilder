@@ -1,12 +1,27 @@
 # Connect an assistant
 
-How a program that speaks the Model Context Protocol reads and changes the drawing that is open in the
-window. How the connection works is specified in `arc-core`
+How to talk about the open drawing with a model on your own computer, and how a program that speaks
+the Model Context Protocol reads and changes the drawing that is open in the window. How the connection works is specified in `arc-core`
 ([commands and automation](https://github.com/ACKaraca/arc-core/blob/main/docs/architecture/commands-and-automation.md)).
 
-## Connect
+## Talk to a model on this computer
 
-1. Open a drawing and select the **Assistant** tab beside the properties. Click **Allow an Assistant**.
+1. Start a program that serves a model with the chat completions interface on this computer. The model
+   has to support tool calls.
+2. Open a drawing and select the **Assistant** tab beside the properties. Enter the address, such as
+   `http://localhost:8080/v1`, and the name of the model. Click **Save**.
+   Small models often do not find the right command; one with about 7 billion parameters did when this
+   was tried.
+3. Write what you want to know or change and press Enter. Shift+Enter starts a new line.
+
+The message and what the assistant reads from the drawing go to that address and nowhere else;
+addresses of other computers are refused. The assistant stays with the drawing the message was written
+about, also when you choose another tab. **Stop** ends the answer; changes you applied stay and can be
+undone. **New conversation** forgets what was said.
+
+## Connect another program
+
+1. Open a drawing, select the **Assistant** tab and its page **Other programs**. Click **Allow an Assistant**.
    The panel says that access is allowed and that nothing is connected yet.
 2. Click **Copy Connection Settings** and paste them into the list of Model Context Protocol servers of
    the assistant. They look like this, with the path of the command-line program that is in the folder
@@ -47,7 +62,7 @@ It may read the open drawing, get a picture of its model space and run the comma
 drawing. It cannot open, save or export files, and it cannot change settings. **Remove Access** ends the
 connection at once.
 
-The application sends nothing over the network. What the assistant does with the drawing data it reads is
+The application sends nothing to other computers. What the assistant does with the drawing data it reads is
 up to that program and its settings.
 
 ## When it does not connect
