@@ -59,7 +59,8 @@ The toolchain is pinned in `rust-toolchain.toml`; the gate also needs `cargo-nex
   --read-root <dir> --write-root <dir>` serves the automation protocol on a new package: send
   `command.run` with `draftbuilder.drawing.open_dxf`, `move` and `draftbuilder.drawing.save_dxf`,
   and `history.undo` ([overview](docs/architecture/overview.md#implemented-in-m0)).
-- The `release` workflow, started by hand on `main`, leaves a draft release with the Windows applications.
+- The `release` workflow, started by hand on `main`, leaves a draft release with the Windows applications;
+  with `draft` off it keeps the same package with the run for a week, for trying.
   Before it, run the `cargo about` line at the top of `THIRD_PARTY_NOTICES.md`.
 - By hand, the application is tried with the
   [manual test guide](docs/engineering/manual-test-guide.md).

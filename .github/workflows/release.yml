@@ -2,9 +2,15 @@ name: release
 
 # Started by hand, once per release, from main. Builds the Windows applications, packs them with a
 # checksum and leaves a draft on the releases page. A maintainer tries the draft and publishes it;
-# the tag is created at that moment. Everyday builds are made locally, not here.
+# the tag is created at that moment. Without `draft` the same package is kept with the run for a week,
+# to be tried before a release.
 on:
   workflow_dispatch:
+    inputs:
+      draft:
+        description: Leave a draft on the releases page
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -18,7 +24,7 @@ env:
 
 jobs:
   windows:
-    name: draft release (windows-latest)
+    name: package (windows-latest)
     if: github.ref == 'refs/heads/main'
     runs-on: windows-latest
     permissions:
@@ -31,20 +37,23 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
-      - name: Read the version and refuse one that is taken
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Read the version
         run: |
           version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)
           test -n "$version"
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+      - name: Refuse a version that is taken
+        if: inputs.draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
           taken=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '.[].tag_name')
           # A leftover tag would make GitHub ignore the commit this release is built from.
           tags=$(gh api --paginate "repos/$GITHUB_REPOSITORY/tags" --jq '.[].name')
-          if grep -Fxq "v$version" <<< "$taken"$'\n'"$tags"; then
-            echo "::error::v$version is already a release, a draft or a tag. Delete a leftover draft, or raise the version in Cargo.toml."
+          if grep -Fxq "v$VERSION" <<< "$taken"$'\n'"$tags"; then
+            echo "::error::v$VERSION is already a release, a draft or a tag. Delete a leftover draft, or raise the version in Cargo.toml."
             exit 1
           fi
-          echo "VERSION=$version" >> "$GITHUB_ENV"
       - name: Install the pinned toolchain
         run: rustup toolchain install || rustup show
       # No build cache: a release is built from the source alone.
@@ -70,7 +79,18 @@ jobs:
           ./draftbuilder-cli.exe run "$try/a.draftb" --write-root "$try" \
             --command PLOT --params '{"path":"'"$try"'/a.pdf"}'
           head -c 5 "$try/a.pdf" | grep -q '%PDF-'
+      - name: Keep the package with the run
+        if: ${{ !inputs.draft }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: windows-package
+          path: |
+            DraftBuilder-*-windows-x64.zip
+            SHA256SUMS
+          retention-days: 7
+          compression-level: 0
       - name: Leave a draft on the releases page
+        if: inputs.draft
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
