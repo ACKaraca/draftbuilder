@@ -8,6 +8,7 @@ use arc_base::{Error, ObjectId, Result};
 use arc_command::Context;
 use arc_doc::link::LINK_TYPE;
 use arc_doc::{FieldPath, Header, Snapshot, Value};
+use arc_draft::image::{IMAGE, field};
 use arc_draft::types::{BLOCK, ENTITIES, SPACE, entity, table};
 use arc_draft_dxf::fields::name_of;
 
@@ -178,6 +179,13 @@ impl<'s> Transplant<'s> {
             && let Some(copy) = self.map.get(&id)
         {
             *path = crate::links::carry(id, path, *copy);
+        }
+        if key == IMAGE
+            && let Some(Some(Value::String(path))) = values.get_mut(field::PATH)
+            && let Some(from) = crate::model_space(self.source)
+            && let Some(to) = crate::model_space(ctx.txn()?.snapshot())
+        {
+            *path = crate::links::carry_image(from, path, to);
         }
         for slot in &mut values {
             if let Some(value) = slot.take() {

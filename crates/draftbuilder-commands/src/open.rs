@@ -242,7 +242,7 @@ pub(crate) fn open_drawing(
     }
     let output = read_drawing(ctx, path, format)?;
     let opened = open_output(ctx, output, format, unit)?;
-    let links = crate::links::all(ctx.txn()?.snapshot());
+    let links = crate::links::homed(ctx.txn()?.snapshot());
     crate::links::home(&links, Some(path), ctx.session(), false);
     Ok(opened)
 }

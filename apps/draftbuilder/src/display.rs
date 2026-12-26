@@ -15,8 +15,11 @@ pub(crate) fn model_space(snapshot: &Snapshot) -> Result<Vec<(ObjectId, Extracti
     let space = draftbuilder_commands::model_space(snapshot)
         .ok_or_else(|| Error::new(codes::NO_MODEL_SPACE))?;
     let links = draftbuilder_commands::links::of(snapshot);
-    let drawn =
-        space_extractions_with_links(snapshot, links.as_ref(), space, &DraftOptions::default())?;
+    let options = DraftOptions {
+        images: draftbuilder_commands::image::of(snapshot),
+        ..DraftOptions::default()
+    };
+    let drawn = space_extractions_with_links(snapshot, links.as_ref(), space, &options)?;
     Ok(drawn
         .into_iter()
         .map(|(id, d)| (id, d.extraction))

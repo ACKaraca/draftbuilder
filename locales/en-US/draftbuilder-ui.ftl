@@ -71,6 +71,7 @@ draftbuilder-kind-elliptical-arc = Elliptical arc
 draftbuilder-kind-polyline = Polyline
 draftbuilder-kind-spline = Spline
 draftbuilder-kind-block-ref = Block
+draftbuilder-kind-image = Image
 draftbuilder-kind-wipeout = Wipeout
 draftbuilder-kind-external-ref = External reference
 draftbuilder-kind-text = Text

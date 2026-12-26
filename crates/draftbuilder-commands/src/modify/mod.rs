@@ -170,13 +170,16 @@ pub(crate) fn entities(
 }
 
 /// The curve of an entity, decoded from its stored geometry; `None` for an entity without one (a
-/// point, a text, a dimension).
+/// point, a text, a dimension) and for an image, whose edge only says what part of it shows.
 ///
 /// # Errors
 ///
 /// The decoding errors of the geometry.
 pub(crate) fn curve_of(snapshot: &Snapshot, id: ObjectId) -> Result<Option<Curve2>> {
     let key = entity_key(snapshot, id)?;
+    if key == arc_draft::image::IMAGE {
+        return Ok(None);
+    }
     let object = snapshot.get(snapshot.resolve(id)?)?;
     match Reader::new(snapshot.registry(), &key, &object.values).get("geometry") {
         Some(Value::Geometry(bytes)) => Ok(Some(Curve2::decode(&bytes.0, &Limits::DEFAULT)?)),

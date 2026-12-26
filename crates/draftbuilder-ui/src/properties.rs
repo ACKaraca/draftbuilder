@@ -496,6 +496,12 @@ const LABELS: &[(&str, Message)] = &[
         },
     ),
     (
+        "core.draft.image",
+        Message {
+            message_id: "draftbuilder-kind-image",
+        },
+    ),
+    (
         "core.draft.wipeout",
         Message {
             message_id: "draftbuilder-kind-wipeout",

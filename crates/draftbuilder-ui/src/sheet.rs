@@ -12,6 +12,7 @@ use arc_base::{Color, ObjectId, Result};
 use arc_doc::link::Links;
 use arc_doc::{Object, Snapshot};
 use arc_draft::display::{Lists, viewport_list_with_links};
+use arc_draft::image::Images;
 use arc_draft::layout::{LAYOUT, VIEWPORT, settings, sheet_size};
 use arc_draft::types::{ENTITIES, SpaceUnit, f64_at};
 use arc_geom::{Curve2, Polyline2, PolylineVertex};
@@ -20,7 +21,7 @@ use arc_gpu::draft::{
     extract_entity_with_links, extract_primitives_tolerant,
 };
 use arc_gpu::{CurveItem, CurvePath, Extraction, LineStyle, LineWidth, RenderItem};
-use draftbuilder_commands::{annotation, current_space, links, settings::space_unit};
+use draftbuilder_commands::{annotation, current_space, image, links, settings::space_unit};
 
 /// The color of the edge of the paper, lighter than the margins on a dark background.
 const EDGE_COLOR: Color = Color::new(0.8, 0.8, 0.8, 1.0);
@@ -30,8 +31,9 @@ pub fn types() -> impl Iterator<Item = &'static str> {
     ENTITIES.iter().copied().chain([LAYOUT, VIEWPORT])
 }
 
-/// The current space, the annotation scale it shows and the loaded drawings the snapshot refers to.
-type Shown = (Option<ObjectId>, f64, Option<Links>);
+/// The current space, the annotation scale it shows and the loaded drawings the snapshot refers to, and the source of its
+/// images.
+type Shown = (Option<ObjectId>, f64, Option<Links>, Option<Images>);
 
 /// The extractor of the window: the drawing of one object in the current space.
 #[derive(Debug, Default)]
@@ -53,6 +55,7 @@ impl Drawing {
                     space,
                     annotation::shown(snapshot, space),
                     links::of(snapshot),
+                    image::of(snapshot),
                 );
                 *kept = Some((snapshot.clone(), shown.clone()));
                 shown
@@ -66,18 +69,19 @@ impl Drawing {
     ///
     /// The errors of [`extract_entity_with_links`] and [`extract_primitives_tolerant`].
     pub fn extract(&self, snapshot: &Snapshot, object: &Object) -> Result<Extraction> {
-        let (space, scale, links) = self.shown(snapshot);
+        let (space, scale, links, images) = self.shown(snapshot);
         if space.is_none() || object.header.owner != space {
             return Ok(Extraction::default());
         }
+        let mut options = self.options.clone();
+        options.images = images;
         let key = snapshot
             .type_key(snapshot.resolve(object.id)?)
             .map(|key| key.as_str());
         let mut out = match key {
             Some(LAYOUT) => return sheet(object),
-            Some(VIEWPORT) => self.viewport(snapshot, links.as_ref(), object.id)?,
+            Some(VIEWPORT) => viewport(snapshot, links.as_ref(), object.id, &options)?,
             _ => {
-                let mut options = self.options.clone();
                 options.display.annotation_scale = scale;
                 extract_entity_with_links(snapshot, links.as_ref(), object.id, &options)?.extraction
             }
@@ -88,34 +92,33 @@ impl Drawing {
         );
         Ok(out)
     }
+}
 
-    fn viewport(
-        &self,
-        snapshot: &Snapshot,
-        links: Option<&Links>,
-        id: ObjectId,
-    ) -> Result<Extraction> {
-        let display = display_options(&self.options);
-        // A viewport whose list fails is left out, as in a plot of the sheet.
-        let Ok(list) = viewport_list_with_links(snapshot, Lists::Direct, links, id, &display)
-        else {
-            return Ok(Extraction::default());
-        };
-        let clip = list.clip.as_ref();
-        let mut out = extract_primitives_tolerant(
-            snapshot,
-            &list.primitives,
-            Widths::Paper,
-            PAINT_BACKGROUND,
-            clip,
-            &self.options,
-        )?
-        .extraction;
-        if let Some(frame) = clip {
-            out.items.push(outline(frame.clone(), MARGIN_COLOR));
-        }
-        Ok(out)
+fn viewport(
+    snapshot: &Snapshot,
+    links: Option<&Links>,
+    id: ObjectId,
+    options: &DraftOptions,
+) -> Result<Extraction> {
+    let display = display_options(options);
+    // A viewport whose list fails is left out, as in a plot of the sheet.
+    let Ok(list) = viewport_list_with_links(snapshot, Lists::Direct, links, id, &display) else {
+        return Ok(Extraction::default());
+    };
+    let clip = list.clip.as_ref();
+    let mut out = extract_primitives_tolerant(
+        snapshot,
+        &list.primitives,
+        Widths::Paper,
+        PAINT_BACKGROUND,
+        clip,
+        options,
+    )?
+    .extraction;
+    if let Some(frame) = clip {
+        out.items.push(outline(frame.clone(), MARGIN_COLOR));
     }
+    Ok(out)
 }
 
 /// Fits what is made for white paper in millimeters to the window: masks take the background color and
@@ -140,7 +143,7 @@ fn on_screen(out: &mut Extraction, millimeter: f64) {
                     *width *= millimeter;
                 }
             }
-            RenderItem::Lines(_) => {}
+            RenderItem::Lines(_) | RenderItem::Image(_) => {}
         }
     }
 }

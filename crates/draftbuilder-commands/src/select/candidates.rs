@@ -179,6 +179,8 @@ fn parts_of(primitive: &Primitive, out: &mut Vec<Part>) -> Result<()> {
         Shape::Fill(boundary) | Shape::Mask(boundary) => {
             out.push(Part::Curve(Curve2::Polyline(boundary.clone())));
         }
+        // Picked by its edge, so what lies on the image can be picked and windows can start on it.
+        Shape::Image(image) => out.push(Part::Curve(Curve2::Polyline(image.boundary.clone()))),
         Shape::Region(region) => {
             for part in region.parts() {
                 let loops = std::iter::once(part.outer()).chain(part.holes());

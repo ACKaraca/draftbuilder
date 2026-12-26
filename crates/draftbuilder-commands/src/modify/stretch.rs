@@ -26,6 +26,7 @@ use arc_command::{CommandSpec, Context, IdParam};
 use arc_doc::{FieldPath, GeometryBytes, Value};
 use arc_draft::dimension::{DIMENSION, DefinitionPoint, points_of, resolve_definition_point};
 use arc_draft::hatch::HATCH;
+use arc_draft::image::{IMAGE, Placed};
 use arc_draft::types::{ARC, LINE, POLYLINE};
 use arc_draft_dxf::fields::Reader;
 use arc_geom::encoding::GeomCodec;
@@ -285,6 +286,14 @@ fn run(ctx: &mut Context<'_>, p: StretchParams) -> Result<Changed> {
         }
         if key == HATCH {
             hatches.push(*id);
+            continue;
+        }
+        if key == IMAGE {
+            // An image keeps its shape: it moves when its corner is in the window.
+            let object = snapshot.get(snapshot.resolve(*id)?)?;
+            if inside(window, Placed::from_values(&object.values)?.position) {
+                moving.push(*id);
+            }
             continue;
         }
         let curve = super::required_curve(&snapshot, *id)?;

@@ -291,6 +291,20 @@ fn path_dialogs(builder: &mut ProductBuilder) {
         );
     }
     builder.path_dialog(
+        draftbuilder_commands::image::ATTACH,
+        PathDialog {
+            mode: PathMode::Open,
+            title: "db-cmd-image-attach-label".into(),
+            filters: vec![PathFilter {
+                message_id: "draftbuilder-file-image".into(),
+                extensions: ["png", "jpg", "jpeg", "tif", "tiff", "bmp"]
+                    .map(String::from)
+                    .to_vec(),
+            }],
+            default_name: None,
+        },
+    );
+    builder.path_dialog(
         draftbuilder_commands::block::WRITE,
         PathDialog {
             mode: PathMode::Save,

@@ -23,6 +23,12 @@ pub mod codes {
         category: Category::Conflict,
         message_id: "db-cmd-xref-name-taken",
     };
+    /// The file is no image that can be read, or it is too large.
+    pub const IMAGE_UNREADABLE: ErrorCode = ErrorCode {
+        code: "db.cmd.image_unreadable",
+        category: Category::InvalidInput,
+        message_id: "db-cmd-image-unreadable",
+    };
     /// The document has no model space.
     pub const NO_MODEL_SPACE: ErrorCode = ErrorCode {
         code: "db.cmd.no_model_space",

@@ -306,6 +306,17 @@ fn change(ctx: &mut Context<'_>, p: &ManageParams, kept: &mut Vec<String>) -> Re
     if p.action == Action::Path && chosen.len() != 1 {
         return Err(invalid("names"));
     }
+    if p.action == Action::Reload
+        && let Some(space) = crate::model_space(&snapshot)
+    {
+        if !links::has_home(space) {
+            // The images of a drawing from a package.
+            links::home(&[space], None, ctx.session(), false);
+        }
+        if p.names.is_none() {
+            crate::image::redraw(ctx)?;
+        }
+    }
     for (link, info) in chosen {
         match p.action {
             Action::List => {}

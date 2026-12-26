@@ -310,7 +310,7 @@ fn model_page(snapshot: &Snapshot, p: &PlotParams) -> Result<(PlotStream, bool)>
     };
     let links = crate::links::of(snapshot);
     let links = links.as_ref();
-    let stream = model_stream_with_links(
+    let mut stream = model_stream_with_links(
         snapshot,
         Lists::Direct,
         links,
@@ -320,12 +320,19 @@ fn model_page(snapshot: &Snapshot, p: &PlotParams) -> Result<(PlotStream, bool)>
         &display,
     )?
     .stream;
+    load_images(snapshot, &mut stream);
     // The area is centered, so one that is too large is cut to the full printable side.
     let [low, high] = stream.area;
     let cropped = p.scale.is_some()
         && (high.x - low.x >= width - 2.0 * MARGIN_MM
             || high.y - low.y >= height - 2.0 * MARGIN_MM);
     Ok((stream, cropped))
+}
+
+fn load_images(snapshot: &Snapshot, stream: &mut PlotStream) {
+    if let Some(images) = crate::image::of(snapshot) {
+        stream.load_images(&*images.0);
+    }
 }
 
 /// The page of the layout named `name`, as its settings say, and whether the plot style table they name is
@@ -350,9 +357,10 @@ fn layout_page(snapshot: &Snapshot, name: &str, p: &PlotParams) -> Result<(PlotS
         .is_some_and(|name| stored_name(snapshot, name).ok().as_deref() != Some(name));
     let links = crate::links::of(snapshot);
     let links = links.as_ref();
-    let stream =
+    let mut stream =
         layout_stream_with_links(snapshot, Lists::Direct, links, layout, &options, &display)?
             .stream;
+    load_images(snapshot, &mut stream);
     Ok((stream, missing))
 }
 

@@ -388,6 +388,30 @@ fn files() -> CommandGroup {
                 "references",
                 ButtonSize::Small,
             ),
+            button(
+                Label {
+                    message_id: "draftbuilder-tool-image",
+                },
+                "IMAGEATTACH",
+                "image",
+                ButtonSize::Large,
+            ),
+            button(
+                Label {
+                    message_id: "draftbuilder-tool-image-clip",
+                },
+                "IMAGECLIP",
+                "image-clip",
+                ButtonSize::Small,
+            ),
+            button(
+                Label {
+                    message_id: "draftbuilder-tool-image-adjust",
+                },
+                "IMAGEADJUST",
+                "image-adjust",
+                ButtonSize::Small,
+            ),
         ],
     )
 }
@@ -872,6 +896,9 @@ pub fn icons() -> Vec<(String, String)> {
         "write-block",
         "attach",
         "references",
+        "image",
+        "image-clip",
+        "image-adjust",
         "attribute-define",
         "attribute-edit",
         "paste",
