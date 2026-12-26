@@ -6,6 +6,7 @@
 //! the reader's report is merged into the plan's report. A DWG file is read by `arc-io-dwg`, which
 //! is experimental for files that are not trusted (docs/architecture/interoperability.md).
 
+use std::collections::BTreeMap;
 use std::io::Read;
 use std::path::Path;
 
@@ -124,6 +125,56 @@ pub struct OpenResult {
     /// The loss and preservation report, in the form of `schemas/loss-report.schema.json` of
     /// `arc-core`.
     pub report: serde_json::Value,
+}
+
+/// The most kinds of entity [`Unread::kinds`] names.
+const MAX_KINDS: usize = 6;
+
+/// The reasons of a report that stand for entities missing from the drawing.
+const MISSING: [&str; 4] = [
+    "io.dwg.entity_dropped",
+    "io.dwg.value_skipped",
+    "draft.dxf.entity_unmapped",
+    "draft.dxf.paper_space_skipped",
+];
+
+/// The entities of a file that the drawing does not hold.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Unread {
+    /// How many.
+    pub count: i64,
+    /// Their kinds with the number of each, the most frequent first, for a message.
+    pub kinds: String,
+}
+
+impl Unread {
+    /// Counts them in the result of an open command.
+    pub(crate) fn of(result: &serde_json::Value) -> Self {
+        let mut kinds: BTreeMap<&str, i64> = BTreeMap::new();
+        let items = result["report"]["items"].as_array();
+        for item in items.into_iter().flatten() {
+            if item["reason"]
+                .as_str()
+                .is_some_and(|r| MISSING.contains(&r))
+            {
+                let kind = item["record_kind"].as_str().unwrap_or("?");
+                *kinds.entry(kind).or_default() += item["arguments"]["count"].as_i64().unwrap_or(1);
+            }
+        }
+        let count = kinds.values().sum();
+        let mut kinds: Vec<_> = kinds.into_iter().collect();
+        kinds.sort_by_key(|(_, n)| std::cmp::Reverse(*n));
+        let more = if kinds.len() > MAX_KINDS { ", …" } else { "" };
+        let named: Vec<String> = kinds
+            .iter()
+            .take(MAX_KINDS)
+            .map(|(kind, n)| format!("{} ({n})", kind.chars().take(32).collect::<String>()))
+            .collect();
+        Self {
+            count,
+            kinds: named.join(", ") + more,
+        }
+    }
 }
 
 pub(crate) fn is_empty(ctx: &Context<'_>) -> bool {
@@ -428,4 +479,33 @@ pub fn register(registry: &mut Registry) -> Result<()> {
         .with_undo(UndoBehavior::Undoable)
         .with_permissions([Permission::Edit, Permission::FileRead]),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_missing_entities_are_counted_by_kind_and_other_losses_are_not() {
+        let item = |reason: &str, kind: &str, count: i64| {
+            serde_json::json!({
+                "reason": reason, "record_kind": kind, "arguments": {"count": count}
+            })
+        };
+        let unread = Unread::of(&serde_json::json!({"report": {"items": [
+            item("io.dwg.entity_dropped", "LEADER", 2),
+            item("io.dwg.object_dropped", "CLASS", 260),
+            item("draft.dxf.entity_unmapped", "3DSOLID", 5),
+            item("io.dwg.value_skipped", "LEADER", 1),
+        ]}}));
+        assert_eq!(unread.count, 8);
+        assert_eq!(unread.kinds, "3DSOLID (5), LEADER (3)");
+        let many = (0..9).map(|n| item("io.dwg.entity_dropped", &format!("K{n}"), 1));
+        let many = Unread::of(&serde_json::json!({"report": {"items": many.collect::<Vec<_>>()}}));
+        assert_eq!(many.count, 9);
+        assert_eq!(
+            many.kinds,
+            "K0 (1), K1 (1), K2 (1), K3 (1), K4 (1), K5 (1), …"
+        );
+    }
 }
