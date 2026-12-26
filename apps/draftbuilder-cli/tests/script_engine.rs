@@ -230,7 +230,7 @@ fn the_name_forms_run_the_same_command() {
 }
 
 fn details(error: &arc_base::Error) -> String {
-    format!("{:?}", error.details())
+    format!("{:?} {:?}", error.details(), error.arguments())
 }
 
 #[test]

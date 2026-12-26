@@ -182,7 +182,7 @@ pub fn bits_of_codes(text: &str) -> arc_base::Result<(i64, bool)> {
             GEOMETRIC_CENTER_CODE => geometric = true,
             code => {
                 let snap = SNAP_CODES.iter().find(|s| s.code == code).ok_or_else(|| {
-                    arc_base::Error::new(super::codes::SNAP_UNKNOWN).with_detail("code", part)
+                    arc_base::Error::new(super::codes::SNAP_UNKNOWN).with_arg("code", part)
                 })?;
                 bits |= snap.bit;
             }

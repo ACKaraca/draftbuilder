@@ -845,9 +845,11 @@ where
     P: serde::de::DeserializeOwned + JsonSchema,
     R: Serialize + JsonSchema,
 {
-    CommandSpec::new(id, label.message_id, description.message_id, run)
+    let spec = CommandSpec::new(id, label.message_id, description.message_id, run)
         .with_undo(UndoBehavior::Undoable)
-        .with_permissions([Permission::Edit])
+        .with_permissions([Permission::Edit]);
+    let prompts = crate::property::asked(spec.params_schema());
+    spec.with_prompts(prompts)
 }
 
 /// Registers the commands of the area and applies its names.

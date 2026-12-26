@@ -757,7 +757,7 @@ impl Value {
 }
 
 fn invalid(setting: &Setting) -> Error {
-    Error::new(codes::SETTING_VALUE).with_detail("name", setting.name)
+    Error::new(codes::SETTING_VALUE).with_arg("name", setting.name)
 }
 
 fn in_range_int(setting: &Setting, value: i64) -> Result<i64> {
@@ -919,13 +919,11 @@ fn layer_id(snapshot: &Snapshot, name: &str) -> Option<ObjectId> {
 /// the drawing does not have; `db.cmd.layer_frozen` for a frozen layer.
 pub fn stored_form(snapshot: &Snapshot, setting: &Setting, value: Value) -> Result<Value> {
     match (setting.kind, value) {
-        (Kind::Unit, _) => {
-            Err(Error::new(codes::SETTING_READ_ONLY).with_detail("name", setting.name))
-        }
+        (Kind::Unit, _) => Err(Error::new(codes::SETTING_READ_ONLY).with_arg("name", setting.name)),
         (Kind::Layer, Value::Text(name)) => {
             let id = layer_id(snapshot, &name).ok_or_else(|| invalid(setting))?;
             if flag(snapshot, id, layer::FROZEN) == Some(true) {
-                return Err(Error::new(codes::LAYER_FROZEN).with_detail("name", name));
+                return Err(Error::new(codes::LAYER_FROZEN).with_arg("name", name));
             }
             Ok(Value::Text(id.to_string()))
         }
@@ -1074,7 +1072,7 @@ pub fn is_current_layer(snapshot: &Snapshot, id: ObjectId) -> bool {
 pub fn refuse_current(snapshot: &Snapshot, id: ObjectId) -> Result<()> {
     if is_current_layer(snapshot, id) {
         let name = name_of(snapshot, Some(id)).unwrap_or_default();
-        return Err(Error::new(codes::CURRENT_LAYER).with_detail("name", name));
+        return Err(Error::new(codes::CURRENT_LAYER).with_arg("name", name));
     }
     Ok(())
 }
@@ -1292,7 +1290,7 @@ pub struct LayerParams {
 
 /// The setting named `name`, or `db.cmd.setting_unknown`.
 pub(crate) fn lookup(name: &str) -> Result<&'static Setting> {
-    find(name).ok_or_else(|| Error::new(codes::SETTING_UNKNOWN).with_detail("name", name))
+    find(name).ok_or_else(|| Error::new(codes::SETTING_UNKNOWN).with_arg("name", name))
 }
 
 /// Stores `value` in the scope of `setting`, validated against the snapshot.
@@ -1315,7 +1313,7 @@ fn get(ctx: &mut Context<'_>, p: NameParams) -> Result<Report> {
 fn set(ctx: &mut Context<'_>, p: SetParams) -> Result<Report> {
     let setting = lookup(&p.name)?;
     if setting.kind == Kind::Unit {
-        return Err(Error::new(codes::SETTING_READ_ONLY).with_detail("name", setting.name));
+        return Err(Error::new(codes::SETTING_READ_ONLY).with_arg("name", setting.name));
     }
     let value = parse_json(setting, &p.value)?;
     write(ctx, setting, value)?;
@@ -1429,7 +1427,7 @@ fn ask_value_for(state: &PromptState<'_>, optional: bool) -> Result<Step> {
     let value = match answers.get(1) {
         Some(text) if !text.trim().is_empty() => parse_text(setting, text)?.to_json(),
         _ if optional => return finish(serde_json::json!({"name": name})),
-        _ => return Err(Error::new(codes::SETTING_VALUE).with_detail("name", setting.name)),
+        _ => return Err(Error::new(codes::SETTING_VALUE).with_arg("name", setting.name)),
     };
     finish(serde_json::json!({"name": name, "value": value}))
 }

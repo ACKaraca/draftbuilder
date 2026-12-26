@@ -10,6 +10,8 @@ mod create;
 mod edit;
 mod load;
 
+pub use load::LOAD_PATTERNS;
+
 use std::sync::Arc;
 
 use arc_base::{Error, ObjectId, Result};

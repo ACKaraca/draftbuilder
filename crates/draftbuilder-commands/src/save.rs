@@ -254,8 +254,8 @@ fn refuse_dropped(report: &serde_json::Value) -> Result<()> {
     }
     match first {
         Some(kind) => Err(Error::new(codes::EXPORT_DROPS_OBJECTS)
-            .with_detail("kind", kind)
-            .with_detail("count", count.to_string())),
+            .with_arg("kind", kind)
+            .with_arg("count", count.to_string())),
         None => Ok(()),
     }
 }
@@ -412,10 +412,10 @@ mod tests {
         let error = refuse_dropped(&report).unwrap_err();
         assert_eq!(error.code(), "db.cmd.export_drops_objects");
         assert_eq!(
-            error.details().get("kind"),
+            error.arguments().get("kind"),
             Some(&Value::from("core.draft.line"))
         );
-        assert_eq!(error.details().get("count"), Some(&Value::from("3")));
+        assert_eq!(error.arguments().get("count"), Some(&Value::from("3")));
     }
 
     #[test]
@@ -425,7 +425,7 @@ mod tests {
         ]});
         let error = refuse_dropped(&dropped).unwrap_err();
         assert_eq!(
-            error.details().get("kind"),
+            error.arguments().get("kind"),
             Some(&Value::from("core.draft.array"))
         );
         let approximated = json!({"items": [

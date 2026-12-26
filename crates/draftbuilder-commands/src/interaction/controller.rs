@@ -98,6 +98,8 @@ pub struct Controller {
     gather: Gather,
     /// The folders of the paths the user typed, granted to the session.
     granted: Vec<std::path::PathBuf>,
+    /// The folder of the drawing's file.
+    folder: Option<std::path::PathBuf>,
     /// The identifier of the command the last step ran on, for the history line of one that failed.
     running: Option<String>,
     seed: u64,
@@ -135,6 +137,9 @@ fn script_file(text: &str) -> Option<&str> {
         .then(|| file.trim().trim_matches('"'))
 }
 
+/// The commands whose `path` prompt takes a file.
+const FILE_PROMPTS: [&str; 2] = [crate::plot::PLOT, crate::hatch::LOAD_PATTERNS];
+
 fn repeating(command: &str) -> bool {
     matches!(command, TRIM | EXTEND | OFFSET)
 }
@@ -163,6 +168,7 @@ impl Controller {
             acquire: Acquire::Idle,
             gather: Gather::default(),
             granted: Vec::new(),
+            folder: None,
             running: None,
             seed: 1,
             open_groups: 0,
@@ -368,8 +374,34 @@ impl Controller {
         }
     }
 
+    /// The folder of the drawing's file, which a typed file name without a folder is in; `None` for a
+    /// drawing never saved.
+    pub fn set_folder(&mut self, folder: Option<&std::path::Path>) {
+        self.folder = folder.map(std::path::Path::to_path_buf);
+    }
+
+    /// The command that waits for the path of a file, when one does.
+    #[must_use]
+    pub fn file_prompt(&self) -> Option<&str> {
+        let active = self.line.active()?;
+        let id = active.command().id();
+        (FILE_PROMPTS.contains(&id) && active.prompt()?.key == "path").then_some(id)
+    }
+
+    /// The path a person typed, without its quotes and in the drawing's folder when it names none.
+    fn typed_path(&self, text: &str) -> String {
+        let text = text.trim().trim_matches('"');
+        match &self.folder {
+            // An empty path stays empty, and an absolute one replaces the folder.
+            Some(folder) if !text.is_empty() => folder.join(text).to_string_lossy().into_owned(),
+            _ => text.to_owned(),
+        }
+    }
+
     fn submit(&mut self, document: &Document, text: &str, errors: &mut Vec<ErrorOut>) {
         self.recall = None;
+        let path = self.file_prompt().is_some().then(|| self.typed_path(text));
+        let text = path.as_deref().unwrap_or(text);
         self.grant_typed_paths(text);
         if text.trim().is_empty() {
             self.empty_line(document, errors);
@@ -391,7 +423,8 @@ impl Controller {
         if self.line.active().is_none()
             && let Some(file) = script_file(text)
         {
-            self.run_script(document, file, errors);
+            let file = self.typed_path(file);
+            self.run_script(document, &file, errors);
             return;
         }
         if let Some(id) = self.selection_keyword(text) {
@@ -1216,6 +1249,13 @@ impl Controller {
             (Some(wants), Some(id)) if wants.pick => {
                 self.click_point = Some(at);
                 self.answer(document, PromptInput::Pick(id), errors);
+                // The place of the click also tells which part of the object is meant.
+                let place = self
+                    .active_prompt()
+                    .is_some_and(|p| p.key == "pick" || p.key.ends_with("_pick"));
+                if let Some(at) = self.click_point.take().filter(|_| place) {
+                    self.answer(document, PromptInput::Point(point_of(at)), errors);
+                }
             }
             (Some(wants), Some(id)) if wants.selection => {
                 self.gesture(document, vec![id], self.gather.mode, errors);

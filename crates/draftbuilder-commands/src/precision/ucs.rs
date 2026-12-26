@@ -351,7 +351,7 @@ fn save(ctx: &mut Context<'_>, p: NamedParams) -> Result<UcsReport> {
 fn restore(ctx: &mut Context<'_>, p: NamedParams) -> Result<UcsReport> {
     check_name(&p.name)?;
     let next = read(ctx.snapshot(), &p.name)
-        .ok_or_else(|| Error::new(codes::UCS_UNKNOWN).with_detail("name", p.name.clone()))?;
+        .ok_or_else(|| Error::new(codes::UCS_UNKNOWN).with_arg("name", p.name.clone()))?;
     let before = current(ctx.snapshot());
     set_current(ctx.txn()?, before, next)?;
     Ok(report(Some(p.name), next))
@@ -360,7 +360,7 @@ fn restore(ctx: &mut Context<'_>, p: NamedParams) -> Result<UcsReport> {
 fn delete(ctx: &mut Context<'_>, p: NamedParams) -> Result<UcsReport> {
     check_name(&p.name)?;
     let ucs = read(ctx.snapshot(), &p.name)
-        .ok_or_else(|| Error::new(codes::UCS_UNKNOWN).with_detail("name", p.name.clone()))?;
+        .ok_or_else(|| Error::new(codes::UCS_UNKNOWN).with_arg("name", p.name.clone()))?;
     write(ctx.txn()?, &p.name, None)?;
     Ok(report(Some(p.name), ucs))
 }

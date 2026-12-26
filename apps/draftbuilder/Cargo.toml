@@ -22,5 +22,8 @@ draftbuilder-commands = { path = "../../crates/draftbuilder-commands" }
 draftbuilder-ui = { path = "../../crates/draftbuilder-ui" }
 serde_json = { workspace = true }
 
+[target.'cfg(windows)'.dependencies]
+rfd = { version = "0.18.0", default-features = false }
+
 [lints]
 workspace = true

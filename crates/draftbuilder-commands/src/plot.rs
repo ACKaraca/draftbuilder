@@ -171,6 +171,8 @@ const ORIENTATION: Message = Message {
 const SCALE: Message = Message {
     message_id: "db-cmd-plot-scale",
 };
+/// The identifier of the command PLOT runs.
+pub const PLOT: &str = "draftbuilder.plot.file";
 const PATH: Message = Message {
     message_id: "db-cmd-plot-path",
 };
@@ -585,15 +587,10 @@ pub(crate) fn check(state: &PromptState<'_>, prompt: &Prompt, input: &PromptInpu
 /// [`register_names`].
 pub fn register(registry: &mut Registry) -> Result<()> {
     registry.register(
-        CommandSpec::new(
-            "draftbuilder.plot.file",
-            LABEL.message_id,
-            DESCRIPTION.message_id,
-            run,
-        )
-        .with_undo(UndoBehavior::NotUndoable)
-        .with_permissions([Permission::Read, Permission::FileWrite])
-        .with_prompt(machine(next, check)),
+        CommandSpec::new(PLOT, LABEL.message_id, DESCRIPTION.message_id, run)
+            .with_undo(UndoBehavior::NotUndoable)
+            .with_permissions([Permission::Read, Permission::FileWrite])
+            .with_prompt(machine(next, check)),
     )?;
     for command in crate::layout::specs() {
         registry.register(command)?;

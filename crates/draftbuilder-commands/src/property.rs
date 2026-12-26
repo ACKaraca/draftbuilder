@@ -10,7 +10,9 @@
 use std::collections::BTreeMap;
 
 use arc_base::{Error, ObjectId, Result};
-use arc_command::{CommandSpec, Context, IdParam, Permission, Registry, UndoBehavior};
+use arc_command::{
+    CommandSpec, Context, IdParam, Permission, PromptSequence, PromptStep, Registry, UndoBehavior,
+};
 use arc_doc::{FieldPath, Snapshot, Value};
 use arc_draft::types::{By, MAX_LINEWEIGHT_MM, POLYLINE, entity};
 use arc_draft_dxf::fields::name_of;
@@ -468,6 +470,48 @@ fn match_props(ctx: &mut Context<'_>, p: MatchProps) -> Result<Moved> {
     })
 }
 
+/// The prompts of a command that asks for its required parameters in order, in words instead of the
+/// parameters' names.
+pub(crate) fn asked(schema: &serde_json::Value) -> PromptSequence {
+    let steps = PromptSequence::from_schema(schema);
+    steps
+        .steps()
+        .iter()
+        .fold(PromptSequence::new(), |sequence, step| {
+            let prompt = step.prompt();
+            let message = match prompt.key.as_str() {
+                "objects" => ASK_OBJECTS,
+                "source" => ASK_SOURCE,
+                "layers" | "sources" => ASK_LAYERS,
+                "target" => ASK_TARGET,
+                "name" => ASK_NAME,
+                _ => return sequence.step(step.clone()),
+            };
+            let mut accepts = prompt.accepts.iter().cloned();
+            let Some(first) = accepts.next() else {
+                return sequence;
+            };
+            let step = PromptStep::new(prompt.key.clone(), message.message_id, first);
+            sequence.step(accepts.fold(step, PromptStep::or))
+        })
+}
+
+const ASK_OBJECTS: Message = Message {
+    message_id: "db-cmd-ask-objects",
+};
+const ASK_SOURCE: Message = Message {
+    message_id: "db-cmd-ask-source",
+};
+const ASK_LAYERS: Message = Message {
+    message_id: "db-cmd-ask-layers",
+};
+const ASK_TARGET: Message = Message {
+    message_id: "db-cmd-ask-target",
+};
+const ASK_NAME: Message = Message {
+    message_id: "db-cmd-ask-layer-name",
+};
+
 fn spec<P, R>(
     id: &'static str,
     label: Message,
@@ -478,9 +522,11 @@ where
     P: serde::de::DeserializeOwned + JsonSchema,
     R: Serialize + JsonSchema,
 {
-    CommandSpec::new(id, label.message_id, description.message_id, run)
+    let spec = CommandSpec::new(id, label.message_id, description.message_id, run)
         .with_undo(UndoBehavior::Undoable)
-        .with_permissions([Permission::Edit])
+        .with_permissions([Permission::Edit]);
+    let prompts = asked(spec.params_schema());
+    spec.with_prompts(prompts)
 }
 
 /// Registers the commands of the area and applies its names.

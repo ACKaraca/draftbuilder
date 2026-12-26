@@ -290,7 +290,7 @@ fn resolve_command(ctx: &mut Context<'_>, p: ResolveParams) -> Result<Resolved> 
     let over = match p.over.as_deref() {
         None => Override::None,
         Some(code) => snaps::override_of(code).ok_or_else(|| {
-            arc_base::Error::new(super::codes::SNAP_UNKNOWN).with_detail("code", code)
+            arc_base::Error::new(super::codes::SNAP_UNKNOWN).with_arg("code", code)
         })?,
     };
     let space = crate::current_space(ctx.snapshot())

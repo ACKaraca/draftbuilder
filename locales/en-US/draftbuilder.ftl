@@ -3,6 +3,11 @@
 
 draftbuilder-file-draftb = DraftBuilder working document
 draftbuilder-file-dxf = DXF drawing
+draftbuilder-file-pdf = PDF document (*.pdf)
+draftbuilder-file-svg = SVG drawing (*.svg)
+draftbuilder-file-png = PNG image (*.png)
+draftbuilder-file-tiff = TIFF image (*.tiff)
+draftbuilder-file-pat = Hatch patterns (*.pat)
 draftbuilder-panel-viewport = Viewport
 draftbuilder-panel-properties = Properties
 draftbuilder-panel-outliner = Outliner

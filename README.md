@@ -2,7 +2,7 @@
 
 2D drafting and 3D CAD on the DWG/DXF drawing data model, part of the Arc suite.
 
-> **Status: foundation phase.** No release builds are available. This repository contains the product definition, architecture and roadmap that implementation follows, and the first code (milestone M0): a drawing database prototype that opens a DXF drawing, moves objects with undo and saves DXF with the handles of the source ([AGENTS.md](AGENTS.md) lists what exists).
+> **Status: early development.** Version 0.1.0 is being prepared: 2D drawing, editing, text, dimensions, hatches, blocks, layouts and plotting on DXF files, in a window and headless. The [manual test guide](docs/engineering/manual-test-guide.md) is a tour of it with its limits; [AGENTS.md](AGENTS.md) lists the parts that exist. Everything else in this repository is the product definition that implementation follows.
 
 ## What DraftBuilder is
 

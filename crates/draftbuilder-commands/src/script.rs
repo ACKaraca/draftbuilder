@@ -224,8 +224,8 @@ pub fn read(roots: &Roots, path: &Path) -> Result<String> {
 /// The error of a script limit: the name of the limit and its value.
 fn limit(name: &str, max: usize) -> Error {
     Error::new(codes::SCRIPT_LIMIT)
-        .with_detail("limit", name)
-        .with_detail("max", max.to_string())
+        .with_arg("limit", name)
+        .with_arg("max", max.to_string())
 }
 
 /// The context units a drawing gives the session: its length unit (meters for an unitless drawing)
@@ -547,7 +547,7 @@ fn refused_setting(registry: &Registry, text: &str) -> Option<Error> {
     let name = named.or(positional.copied())?.trim_matches('"');
     let setting = settings::find(name)?;
     (!settings::TRANSPARENT_SETTINGS.contains(&setting.name))
-        .then(|| Error::new(codes::SETTING_NOT_TRANSPARENT).with_detail("name", setting.name))
+        .then(|| Error::new(codes::SETTING_NOT_TRANSPARENT).with_arg("name", setting.name))
 }
 
 /// A command that ran on a line.
@@ -786,9 +786,9 @@ pub fn run(
     report.skipped = engine.skipped;
     if let Some(active) = engine.line.active() {
         let mut error =
-            Error::new(codes::SCRIPT_PENDING).with_detail("command", active.command().id());
+            Error::new(codes::SCRIPT_PENDING).with_arg("command", active.command().id());
         if let Some(prompt) = active.prompt() {
-            error = error.with_detail("prompt", prompt.key.clone());
+            error = error.with_arg("prompt", prompt.key.clone());
         }
         report.failure = Some(failure(&last, waiting_command(&engine.line), error));
     }

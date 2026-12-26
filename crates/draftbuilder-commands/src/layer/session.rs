@@ -236,7 +236,7 @@ fn corrupt() -> Error {
 }
 
 fn not_active(command: &str) -> Error {
-    Error::new(codes::LAYER_NOT_ACTIVE).with_detail("command", command)
+    Error::new(codes::LAYER_NOT_ACTIVE).with_arg("command", command)
 }
 
 fn other_drawing() -> Error {

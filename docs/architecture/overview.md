@@ -463,7 +463,7 @@ forms use the last style set with `DIMSTYLE`. A dimension that measures nothing 
 | Angular | `draftbuilder.dimension.angular` (`DIMANGULAR`, `DAN`) | Two lines, an arc, or a vertex and two points; the position of the dimension arc chooses the angle | The angle of two points of a circle picked on it |
 | Radius and diameter | `draftbuilder.dimension.radius` (`DIMRADIUS`, `DRA`), `draftbuilder.dimension.diameter` (`DIMDIAMETER`, `DDI`) | A circle or an arc; the dimension meets the curve toward its text | Jogged radius; center marks |
 | Baseline and continued | `draftbuilder.dimension.baseline` (`DIMBASELINE`, `DBA`), `draftbuilder.dimension.continue` (`DIMCONTINUE`, `DCO`) | From a linear or an aligned dimension, the last one by default, any number of points in one undo step; baseline lines lie four text heights of the style apart unless a spacing is given | Chains of angular dimensions; evening out existing chains |
-| Dimension styles | `draftbuilder.dimension.style` (`DIMSTYLE`, `D`, `DST`) | Creates a style, or changes the values given of the style with the name: overall scale, text height, text gap, arrow size, extension line gap and length, measurement scale, decimals (the prompt form takes the scale, text height, arrow size and decimals) | The other values of the foundation's style, which the DXF mapping does not keep; sub-styles; overrides; a style manager panel |
+| Dimension styles | `draftbuilder.dimension.style` (`DIMSTYLE`, `D`, `DST`) | Creates a style, or changes the values given of the style with the name: overall scale, text height, text gap, arrow size, extension line gap and length, measurement scale, decimals (the prompt form takes the scale, text height, arrow size and decimals). A new style `Standard` takes the dimensions that name no style, as a saved file does | The other values of the foundation's style, which the DXF mapping does not keep; sub-styles; overrides; a style manager panel |
 | Arc length and ordinate | Not built | The foundation measures and draws both | The DXF mapping does not write arc length |
 
 Limits: a dimension cannot be mirrored or put in an array; a line that a dimension refers to is erased only
@@ -1000,6 +1000,10 @@ belong to the window. The lookups are tested in `tests/command_lookup.rs`.
   `draftbuilder.modify.grip` (`GRIP`) for it, the object is previewed at the pointer, and the next point
   moves the grip. Move, rotate, scale and mirror from a grip, and several hot grips, are not built.
 - PAN moves the view of the window by the displacement between two points and is no undo step.
+- Files. `NEW`, `OPEN`, `SAVE`, `QSAVE`, `SAVEAS`, `CLOSE`, `QUIT` and `EXIT`, typed with no command waiting,
+  run the file commands of the shell; `OPEN` and `SAVEAS` take a file after the name. A prompt for a file (`PLOT`,
+  `HATCHLOAD`) opens the file window when Enter is pressed, and takes a name without a folder as a file in the
+  folder of the drawing.
 
 The headless tests (`tests/interaction.rs`) drive the controller with event sequences on a metric drawing
 and check the outputs and the drawing. The adapter's unit tests (`apps/draftbuilder/src/interaction.rs`)

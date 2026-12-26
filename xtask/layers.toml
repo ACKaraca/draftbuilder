@@ -31,6 +31,7 @@ third_party = [
   "arc-io-pdf",
   "arc-ui",
   "image",
+  "rfd",
   "schemars",
   "serde",
   "serde_json",

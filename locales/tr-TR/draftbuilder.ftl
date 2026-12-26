@@ -2,6 +2,11 @@
 
 draftbuilder-file-draftb = DraftBuilder çalışma belgesi
 draftbuilder-file-dxf = DXF çizimi
+draftbuilder-file-pdf = PDF belgesi (*.pdf)
+draftbuilder-file-svg = SVG çizimi (*.svg)
+draftbuilder-file-png = PNG görüntüsü (*.png)
+draftbuilder-file-tiff = TIFF görüntüsü (*.tiff)
+draftbuilder-file-pat = Tarama desenleri (*.pat)
 draftbuilder-panel-viewport = Görünüm
 draftbuilder-panel-properties = Özellikler
 draftbuilder-panel-outliner = Ağaç görünümü
