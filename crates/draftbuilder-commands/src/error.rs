@@ -11,6 +11,18 @@ pub mod codes {
         category: Category::Conflict,
         message_id: "db-cmd-drawing-not-empty",
     };
+    /// The drawing has no external reference with the name given.
+    pub const XREF_UNKNOWN: ErrorCode = ErrorCode {
+        code: "db.cmd.xref_unknown",
+        category: Category::NotFound,
+        message_id: "db-cmd-xref-unknown",
+    };
+    /// A block or an external reference has the name already.
+    pub const XREF_NAME_TAKEN: ErrorCode = ErrorCode {
+        code: "db.cmd.xref_name_taken",
+        category: Category::Conflict,
+        message_id: "db-cmd-xref-name-taken",
+    };
     /// The document has no model space.
     pub const NO_MODEL_SPACE: ErrorCode = ErrorCode {
         code: "db.cmd.no_model_space",

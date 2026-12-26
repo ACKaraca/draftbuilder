@@ -16,7 +16,7 @@ use arc_command::{
 };
 use arc_doc::{FieldPath, Header, Snapshot, Value};
 use arc_draft::TransformParam;
-use arc_draft::display::{DisplayOptions, entity_list};
+use arc_draft::display::{DisplayOptions, entity_list_with_links};
 use arc_draft::types::{self, BLOCK, BLOCK_REF, SpaceUnit, entity, reference_at, table};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -167,8 +167,9 @@ fn space_of(snapshot: &Snapshot) -> Result<ObjectId> {
 /// The lower left corner of the box around the entities; the origin when none has an extent.
 fn corner(snapshot: &Snapshot, ids: &[ObjectId]) -> [f64; 2] {
     let options = DisplayOptions::default();
+    let links = crate::links::of(snapshot);
     let boxes = ids.iter().filter_map(|id| {
-        let list = entity_list(snapshot, *id, &options).ok()?;
+        let list = entity_list_with_links(snapshot, links.as_ref(), *id, &options).ok()?;
         box_of(&list.primitives)
     });
     boxes

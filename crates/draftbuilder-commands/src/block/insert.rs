@@ -101,6 +101,33 @@ pub(super) fn place(
     p: &BlockInsertParams,
 ) -> Result<Created> {
     let block = block_named(snapshot, &p.name)?;
+    let attributes = attributes(snapshot, block, &p.attributes)?;
+    let placed = Placed {
+        points: &p.points,
+        scale: p.scale,
+        rotation: p.rotation,
+    };
+    let made = references(ctx, snapshot, BLOCK_REF, block, &placed, Some(&attributes))?;
+    remember(ctx, &p.name);
+    Ok(made)
+}
+
+/// Where and how references are placed.
+pub(super) struct Placed<'a> {
+    pub(super) points: &'a [[f64; 2]],
+    pub(super) scale: Option<[f64; 2]>,
+    pub(super) rotation: Option<f64>,
+}
+
+/// Places references of the type `key` to `object`, a block or the link of another drawing.
+pub(super) fn references(
+    ctx: &mut Context<'_>,
+    snapshot: &Snapshot,
+    key: &str,
+    object: ObjectId,
+    p: &Placed<'_>,
+    attributes: Option<&BTreeMap<String, Value>>,
+) -> Result<Created> {
     let [x, y] = p.scale.unwrap_or([1.0, 1.0]);
     check_finite("scale", &[x, y])?;
     if x == 0.0 || y == 0.0 {
@@ -108,29 +135,26 @@ pub(super) fn place(
     }
     let rotation = p.rotation.unwrap_or(0.0);
     check_finite("rotation", &[rotation])?;
-    let attributes = attributes(snapshot, block, &p.attributes)?;
     let mut creator = Creator::new(snapshot)?;
-    for point in &p.points {
+    for point in p.points {
         check_finite("points", point)?;
-        creator.add(
-            ctx,
-            BLOCK_REF,
-            vec![
-                (entity::KIND, Value::Reference(block)),
-                (
-                    entity::REF_POSITION,
-                    Value::Point2(Point2::new(point[0], point[1])),
-                ),
-                (
-                    entity::REF_SCALE,
-                    Value::Vector3(Vector3::new(x, y, x.abs())),
-                ),
-                (entity::REF_ROTATION, Value::F64(rotation)),
-                (entity::REF_ATTRIBUTES, Value::Map(attributes.clone())),
-            ],
-        )?;
+        let mut values = vec![
+            (entity::KIND, Value::Reference(object)),
+            (
+                entity::REF_POSITION,
+                Value::Point2(Point2::new(point[0], point[1])),
+            ),
+            (
+                entity::REF_SCALE,
+                Value::Vector3(Vector3::new(x, y, x.abs())),
+            ),
+            (entity::REF_ROTATION, Value::F64(rotation)),
+        ];
+        if let Some(attributes) = attributes {
+            values.push((entity::REF_ATTRIBUTES, Value::Map(attributes.clone())));
+        }
+        creator.add(ctx, key, values)?;
     }
-    remember(ctx, &p.name);
     Ok(creator.finish(ctx))
 }
 

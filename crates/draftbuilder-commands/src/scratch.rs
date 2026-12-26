@@ -77,7 +77,11 @@ pub(crate) fn scratch<R: Send + 'static>(
         .with_permissions([Permission::Edit]),
     )?;
     let mut session = session.clone();
-    session.permissions = [Permission::Read, Permission::Edit].into();
+    // `fill` may read files when the caller may.
+    session.permissions.retain(|p| *p == Permission::FileRead);
+    session
+        .permissions
+        .extend([Permission::Read, Permission::Edit]);
     let invocation = Invocation {
         seed: crate::fresh_seed(),
         ..Invocation::new(ID, serde_json::json!({}))

@@ -263,18 +263,33 @@ fn path_dialogs(builder: &mut ProductBuilder) {
             default_name: None,
         },
     );
-    builder.path_dialog(
-        draftbuilder_commands::block::INSERT_FILE,
-        PathDialog {
-            mode: PathMode::Open,
-            title: "db-cmd-block-insert-file-label".into(),
-            filters: vec![PathFilter {
-                message_id: "draftbuilder-file-drawing".into(),
-                extensions: vec!["dxf".into(), "dwg".into()],
-            }],
-            default_name: None,
-        },
-    );
+    for (command, title) in [
+        (
+            draftbuilder_commands::block::INSERT_FILE,
+            "db-cmd-block-insert-file-label",
+        ),
+        (
+            draftbuilder_commands::block::ATTACH,
+            "db-cmd-xref-attach-label",
+        ),
+        (
+            draftbuilder_commands::block::MANAGE,
+            "db-cmd-xref-manage-label",
+        ),
+    ] {
+        builder.path_dialog(
+            command,
+            PathDialog {
+                mode: PathMode::Open,
+                title: title.into(),
+                filters: vec![PathFilter {
+                    message_id: "draftbuilder-file-drawing".into(),
+                    extensions: vec!["dxf".into(), "dwg".into()],
+                }],
+                default_name: None,
+            },
+        );
+    }
     builder.path_dialog(
         draftbuilder_commands::block::WRITE,
         PathDialog {

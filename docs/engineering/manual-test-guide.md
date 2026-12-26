@@ -52,6 +52,7 @@ nothing is selected and no command waits: a command that asks for objects takes 
 | 19 | `PLOT`, Enter, Enter, Enter, and choose a place for `plan.pdf` | A PDF of one A3 page; 5000 mm measure 100 mm on it |
 | 20 | `SAVEAS` and choose `plan.dxf`; close the application and open the file again | The drawing, the block, the dimension and the layout are as they were |
 | 21 | Open a DXF file of your own | It is drawn; save it under a new name and compare the two in another application |
+| 22 | Open a new drawing, `XATTACH`, Enter, choose `plan.dxf`, click a place; then change and save `plan.dxf` in its own tab, and here `XREF`, `reload`, Enter | The other drawing is shown as one object, and after the reload with the change |
 
 More to try: `TRIM`, `EXTEND`, `MIRROR`, `ROTATE`, `ARRAY`, `POLYGON`, `ELLIPSE`, `SPLINE`, `MTEXT`, `REVCLOUD`,
 `DIMALIGNED`, `DIMRADIUS`, `DIMORDINATE`, `FIND`, `LIST`, `DIST`, `AREA`, and `SCRIPT` with a text file that holds such lines.
@@ -77,7 +78,7 @@ The first line of the script of a new drawing is `NEW`. `draftbuilder-cli comman
 
 - The window opens and saves DXF. DWG is not read or written yet.
 - A DXF drawing has no recovery after a crash; the yellow line above the drawing says so. Save often.
-- There are no dynamic blocks, external references, tables made by a command or constraints.
+- There are no dynamic blocks, images, tables made by a command or constraints.
 - A plot goes to PDF, SVG, PNG or TIFF, not to a printer. There is no preview.
 - A dimension style holds the values that the prompts of `DIMSTYLE` ask for and no more after a DXF round trip.
 - Sizes of text, dimensions and hatches follow the drawing, not the sheet: without step 1 and the scale in

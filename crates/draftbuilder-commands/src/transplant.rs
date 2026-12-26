@@ -6,6 +6,7 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use arc_base::{Error, ObjectId, Result};
 use arc_command::Context;
+use arc_doc::link::LINK_TYPE;
 use arc_doc::{FieldPath, Header, Snapshot, Value};
 use arc_draft::types::{BLOCK, ENTITIES, SPACE, entity, table};
 use arc_draft_dxf::fields::name_of;
@@ -15,6 +16,9 @@ use crate::error::codes;
 use crate::modify::{follows, refer_changes};
 use crate::select::candidates::entities_of;
 use crate::text::style_named;
+
+/// The index of the path in the values of a link object.
+const LINK_PATH: usize = 1;
 
 /// What [`transplant`] made.
 pub(crate) struct Transplanted {
@@ -168,6 +172,12 @@ impl<'s> Transplant<'s> {
                     *slot = value;
                 }
             }
+        }
+        if key == LINK_TYPE
+            && let Some(Some(Value::String(path))) = values.get_mut(LINK_PATH)
+            && let Some(copy) = self.map.get(&id)
+        {
+            *path = crate::links::carry(id, path, *copy);
         }
         for slot in &mut values {
             if let Some(value) = slot.take() {

@@ -1,6 +1,6 @@
 //! Block commands (area `block`): BLOCK ([`define`]) makes a definition of entities or replaces one,
 //! INSERT ([`insert`]) places references of it, INSERTFILE and
-//! WBLOCK ([`file`]) read and write files, and [`attribute`] has ATTDEF, ATTEDIT and ATTSYNC, each as
+//! WBLOCK ([`file`]) read and write files, XATTACH and XREF ([`xref`]) show other drawings, and [`attribute`] has ATTDEF, ATTEDIT and ATTSYNC, each as
 //! a product command `draftbuilder.block.<name>`.
 //!
 //! Definitions, references and their drawing are the foundation's (`arc-draft`). The rows of the
@@ -10,8 +10,11 @@ pub(crate) mod attribute;
 mod define;
 mod file;
 mod insert;
+mod xref;
 
+pub(crate) use file::prepare;
 pub use file::{INSERT_FILE, WRITE};
+pub use xref::{ATTACH, MANAGE};
 
 use arc_base::{Error, ObjectId, Result};
 use arc_command::{Accept, Context, Prompt, PromptInput, PromptState, Registry};
@@ -92,7 +95,8 @@ pub fn register(registry: &mut Registry) -> Result<()> {
     let commands = define::specs()
         .into_iter()
         .chain(insert::specs())
-        .chain(file::specs());
+        .chain(file::specs())
+        .chain(xref::specs());
     for command in commands.chain(attribute::specs()) {
         registry.register(command)?;
     }

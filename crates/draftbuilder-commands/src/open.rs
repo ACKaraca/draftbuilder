@@ -241,7 +241,10 @@ pub(crate) fn open_drawing(
         return Err(Error::new(codes::DRAWING_NOT_EMPTY));
     }
     let output = read_drawing(ctx, path, format)?;
-    open_output(ctx, output, format, unit)
+    let opened = open_output(ctx, output, format, unit)?;
+    let links = crate::links::all(ctx.txn()?.snapshot());
+    crate::links::home(&links, Some(path), ctx.session(), false);
+    Ok(opened)
 }
 
 /// Makes the empty document the drawing that was read: plans the import, creates the model space and the
@@ -276,6 +279,7 @@ pub(crate) fn open_output(
             target_unit: target,
             limits: *ctx.limits(),
             source_document: SOURCE_DOCUMENT.to_owned(),
+            external_references: true,
             ..ImportOptions::default()
         },
         &output.report,

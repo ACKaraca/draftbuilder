@@ -36,6 +36,7 @@ pub mod hatch;
 pub mod interaction;
 pub mod layer;
 pub mod layout;
+pub mod links;
 pub mod modify;
 pub mod names;
 pub mod new_drawing;
@@ -80,6 +81,7 @@ pub const PRODUCT_NAME: &str = "draftbuilder";
 pub fn types() -> Result<TypeRegistry> {
     let mut registry = TypeRegistry::new();
     arc_draft::register_types(&mut registry)?;
+    arc_doc::link::register(&mut registry)?;
     Ok(registry)
 }
 
@@ -204,6 +206,9 @@ pub fn open_document(path: &Path, config: DocumentConfig, session: &Session) -> 
         )
     };
     Invoker::new(&commands).invoke(&document, session, invocation)?;
+    // A person opened the drawing: the drawings it refers to may be in another folder.
+    let drawn = links::all(&document.snapshot());
+    links::home(&drawn, Some(&absolute), session, true);
     Ok(document)
 }
 

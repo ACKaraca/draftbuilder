@@ -9,17 +9,18 @@ use std::sync::{Mutex, PoisonError};
 
 use arc_base::math::{Point2, Point3};
 use arc_base::{Color, ObjectId, Result};
+use arc_doc::link::Links;
 use arc_doc::{Object, Snapshot};
-use arc_draft::display::{Lists, viewport_list};
+use arc_draft::display::{Lists, viewport_list_with_links};
 use arc_draft::layout::{LAYOUT, VIEWPORT, settings, sheet_size};
 use arc_draft::types::{ENTITIES, SpaceUnit, f64_at};
 use arc_geom::{Curve2, Polyline2, PolylineVertex};
 use arc_gpu::draft::{
     DraftOptions, MARGIN_COLOR, PAINT_BACKGROUND, PAINT_PAPER, Widths, display_options,
-    extract_entity, extract_primitives_tolerant,
+    extract_entity_with_links, extract_primitives_tolerant,
 };
 use arc_gpu::{CurveItem, CurvePath, Extraction, LineStyle, LineWidth, RenderItem};
-use draftbuilder_commands::{annotation, current_space, settings::space_unit};
+use draftbuilder_commands::{annotation, current_space, links, settings::space_unit};
 
 /// The color of the edge of the paper, lighter than the margins on a dark background.
 const EDGE_COLOR: Color = Color::new(0.8, 0.8, 0.8, 1.0);
@@ -29,8 +30,8 @@ pub fn types() -> impl Iterator<Item = &'static str> {
     ENTITIES.iter().copied().chain([LAYOUT, VIEWPORT])
 }
 
-/// The current space and the annotation scale it shows.
-type Shown = (Option<ObjectId>, f64);
+/// The current space, the annotation scale it shows and the loaded drawings the snapshot refers to.
+type Shown = (Option<ObjectId>, f64, Option<Links>);
 
 /// The extractor of the window: the drawing of one object in the current space.
 #[derive(Debug, Default)]
@@ -45,11 +46,15 @@ impl Drawing {
     fn shown(&self, snapshot: &Snapshot) -> Shown {
         let mut kept = self.space.lock().unwrap_or_else(PoisonError::into_inner);
         match &*kept {
-            Some((of, shown)) if of.ptr_eq(snapshot) => *shown,
+            Some((of, shown)) if of.ptr_eq(snapshot) => shown.clone(),
             _ => {
                 let space = current_space(snapshot);
-                let shown = (space, annotation::shown(snapshot, space));
-                *kept = Some((snapshot.clone(), shown));
+                let shown = (
+                    space,
+                    annotation::shown(snapshot, space),
+                    links::of(snapshot),
+                );
+                *kept = Some((snapshot.clone(), shown.clone()));
                 shown
             }
         }
@@ -59,9 +64,9 @@ impl Drawing {
     ///
     /// # Errors
     ///
-    /// The errors of [`extract_entity`] and [`extract_primitives_tolerant`].
+    /// The errors of [`extract_entity_with_links`] and [`extract_primitives_tolerant`].
     pub fn extract(&self, snapshot: &Snapshot, object: &Object) -> Result<Extraction> {
-        let (space, scale) = self.shown(snapshot);
+        let (space, scale, links) = self.shown(snapshot);
         if space.is_none() || object.header.owner != space {
             return Ok(Extraction::default());
         }
@@ -70,11 +75,11 @@ impl Drawing {
             .map(|key| key.as_str());
         let mut out = match key {
             Some(LAYOUT) => return sheet(object),
-            Some(VIEWPORT) => self.viewport(snapshot, object.id)?,
+            Some(VIEWPORT) => self.viewport(snapshot, links.as_ref(), object.id)?,
             _ => {
                 let mut options = self.options.clone();
                 options.display.annotation_scale = scale;
-                extract_entity(snapshot, object.id, &options)?.extraction
+                extract_entity_with_links(snapshot, links.as_ref(), object.id, &options)?.extraction
             }
         };
         on_screen(
@@ -84,10 +89,16 @@ impl Drawing {
         Ok(out)
     }
 
-    fn viewport(&self, snapshot: &Snapshot, id: ObjectId) -> Result<Extraction> {
+    fn viewport(
+        &self,
+        snapshot: &Snapshot,
+        links: Option<&Links>,
+        id: ObjectId,
+    ) -> Result<Extraction> {
         let display = display_options(&self.options);
         // A viewport whose list fails is left out, as in a plot of the sheet.
-        let Ok(list) = viewport_list(snapshot, Lists::Direct, id, &display) else {
+        let Ok(list) = viewport_list_with_links(snapshot, Lists::Direct, links, id, &display)
+        else {
             return Ok(Extraction::default());
         };
         let clip = list.clip.as_ref();
