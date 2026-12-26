@@ -195,7 +195,7 @@ left out, and the report of the import counts them.
 
 | Format | Read | Write | Validation |
 |---|---|---|---|
-| DWG | R13 to R2018 through `arc-io-dwg`; experimental for files that are not trusted, because parsing is not yet isolated in a worker process | not implemented; a DWG target is refused | Unit tests in `arc-core`; the DraftBuilder tests cover the refusals and the mapping path |
+| DWG | R13 to R2018 through `arc-io-dwg`; experimental for files that are not trusted, because parsing is not yet isolated in a worker process. Layouts, dimensions, tables, multileaders and images come as from DXF; meshes and entity types the DXF model does not map are reported | not implemented; a DWG target is refused | Unit tests in `arc-core`; the DraftBuilder tests cover the refusals and the mapping path |
 | DXF | ASCII and binary, R12 to R2018 through `arc-io-dxf` | R2000 to R2018 (the writer refuses earlier targets) | Round-trip tests of this repository; the independent-reader check of [Validation](#validation) is not run in CI yet |
 
 ## Formats without a published specification
