@@ -8,19 +8,21 @@
 //! layer (the component keeps its own layer, so the value is written, not inherited). A reference that is
 //! itself by-block leaves the component by-block. A block reference is placed by its position, rotation and
 //! scale. A uniform scale, or a scale whose axes differ only in sign, is exact; any other
-//! non-uniform scale is refused. A block reference with attribute values is refused, because its
-//! attribute text is not exploded yet. Polylines with widths are refused, because the components
+//! non-uniform scale is refused. The attribute values that a block reference shows become single-line texts
+//! with its layer and appearance. Polylines with widths are refused, because the components
 //! would lose them.
 //!
 //! The source is erased; the components are new entities, owned by the source's owner, in order.
 
 use std::f64::consts::PI;
 
+use arc_base::math::Vector2;
 use arc_base::{Error, ObjectId, Result};
 use arc_command::{CommandSpec, Context, IdParam};
 use arc_doc::{Snapshot, Value};
-use arc_draft::types::{self, BLOCK, BLOCK_REF, By, ENTITIES, POLYLINE, entity};
-use arc_draft_dxf::fields::{Reader, name_of};
+use arc_draft::text::{DEFAULT_HEIGHT, TEXT, field};
+use arc_draft::types::{self, BLOCK_REF, By, ENTITIES, POLYLINE, entity};
+use arc_draft_dxf::fields::name_of;
 use arc_geom::{Curve2, Polyline2, PolylineSegment};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -32,8 +34,11 @@ use super::{
     entities, entity_key, entity_selection, erase_entities, follows, refer, refuse_associated_copy,
     refuse_locked, selection_answer,
 };
+use crate::block::attribute::{Placement, attributes_of};
 use crate::draw::create::{Creator, accept_all, done, machine};
 use crate::error::{Message, codes};
+use crate::text::fixed_height;
+use crate::text::line::LINE_PITCH;
 
 /// Parameters of `draftbuilder.modify.explode`.
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -160,45 +165,92 @@ fn linear(p: [f64; 2], mirror: bool, scale: f64, rotation: f64) -> [f64; 2] {
 
 /// The transform of a block reference's entities: `p ↦ position + A (p − base)` with `A = R diag(sx, sy)`,
 /// as the foundation's similarity transform, or an error when the scale is not uniform up to a sign.
-fn placement(snapshot: &Snapshot, insert: &[Option<Value>], key: &str) -> Result<TransformParam> {
-    let reader = Reader::new(snapshot.registry(), BLOCK_REF, insert);
-    let block = reader
-        .reference("block")
-        .ok_or_else(|| unsupported(key, "block"))?;
-    let position = match reader.get("position") {
-        Some(Value::Point2(p)) => [p.x, p.y],
-        _ => [0.0, 0.0],
-    };
-    let (sx, sy) = match reader.get("scale") {
-        Some(Value::Vector3(v)) => (v.x, v.y),
-        _ => (1.0, 1.0),
-    };
-    let rotation = reader.f64("rotation").unwrap_or(0.0);
-    let definition = snapshot.get(snapshot.resolve(block)?)?;
-    let base = match Reader::new(snapshot.registry(), BLOCK, &definition.values).get("base_point") {
-        Some(Value::Point2(p)) => [p.x, p.y],
-        _ => [0.0, 0.0],
-    };
-    let (mirror, scale) = if (sx - sy).abs() == 0.0 {
-        (false, sx.abs())
+fn placement(at: &Placement, key: &str) -> Result<TransformParam> {
+    let [sx, sy] = at.scale;
+    let mirror = if (sx - sy).abs() == 0.0 {
+        false
     } else if (sx + sy).abs() == 0.0 {
-        (true, sx.abs())
+        true
     } else {
         return Err(unsupported(key, "scale"));
     };
+    let scale = sx.abs();
     if !(scale.is_finite() && scale > 0.0) {
         return Err(unsupported(key, "scale"));
     }
     // A negative factor on both axes is a half turn; on the mirrored form it turns the mirror.
     let turn = if sx < 0.0 { PI } else { 0.0 };
-    let rotation = rotation + turn;
-    let moved = linear(base, mirror, scale, rotation);
+    let rotation = at.rotation + turn;
+    let moved = linear(at.base, mirror, scale, rotation);
     Ok(TransformParam {
         mirror: mirror.then_some([1.0, 0.0]),
         scale,
         rotation,
-        translation: [position[0] - moved[0], position[1] - moved[1]],
+        translation: [at.position[0] - moved[0], at.position[1] - moved[1]],
     })
+}
+
+/// The values that a reference with the fields `insert` and the placement `reference` shows for the
+/// attributes of its block, as single-line texts with the appearance of the reference: one text per line
+/// of a value. The width and slant come from the text style, because a text has none of its own; a text
+/// that the reference mirrors takes the same place and stays readable.
+fn attribute_texts(
+    snapshot: &Snapshot,
+    reference: &Placement,
+    insert: &[Option<Value>],
+) -> Result<Vec<Component>> {
+    let given = insert.get(entity::REF_ATTRIBUTES).and_then(Option::as_ref);
+    let mut out = Vec::new();
+    for mut attribute in attributes_of(snapshot, reference.block)? {
+        if attribute.invisible {
+            continue;
+        }
+        if attribute.format.height <= 0.0 {
+            let fixed = fixed_height(snapshot, attribute.format.style);
+            attribute.format.height = fixed.unwrap_or(DEFAULT_HEIGHT);
+        }
+        let (mut format, mirrored) = attribute.placed(reference.scale, reference.rotation);
+        match mirrored {
+            [true, true] => format.rotation += PI,
+            [true, false] => format.halign = 2_u32.saturating_sub(format.halign),
+            [false, true] => {
+                format.valign = match format.valign {
+                    2 => 2,
+                    3 => 1,
+                    _ => 3,
+                }
+            }
+            [false, false] => {}
+        }
+        let own = &attribute.format;
+        let down =
+            Vector2::new(own.rotation.sin(), -own.rotation.cos()) * (own.height * LINE_PITCH);
+        let mut at = attribute.position;
+        for line in attribute.value(given).unwrap_or_default().split('\n') {
+            if !line.is_empty() {
+                let mut values = types::defaults(snapshot.registry(), TEXT);
+                for (slot, value) in values.iter_mut().zip(insert).take(entity::KIND) {
+                    slot.clone_from(value);
+                }
+                for (index, value) in [
+                    (field::CONTENT, Some(Value::String(line.to_owned()))),
+                    (field::POSITION, Some(Value::Point2(reference.place(at)))),
+                    (field::ROTATION, Some(Value::F64(format.rotation))),
+                    (field::HEIGHT, Some(Value::F64(format.height))),
+                    (field::HALIGN, Some(Value::Enum(format.halign))),
+                    (field::VALIGN, Some(Value::Enum(format.valign))),
+                    (field::STYLE, format.style.map(Value::Reference)),
+                ] {
+                    if let Some(slot) = values.get_mut(index) {
+                        *slot = value;
+                    }
+                }
+                out.push((TEXT, values));
+            }
+            at += down;
+        }
+    }
+    Ok(out)
 }
 
 /// The components of a block reference: the entities of its definition, with the reference's layer
@@ -208,16 +260,9 @@ fn block_components(snapshot: &Snapshot, id: ObjectId) -> Result<(Vec<Member>, T
     let key = entity_key(snapshot, id)?;
     let object = snapshot.get(snapshot.resolve(id)?)?;
     let insert = &object.values;
-    let reader = Reader::new(snapshot.registry(), BLOCK_REF, insert);
-    if let Some(Value::Map(attributes)) = reader.get("attributes")
-        && !attributes.is_empty()
-    {
-        return Err(unsupported(&key, "attributes"));
-    }
-    let block = reader
-        .reference("block")
-        .ok_or_else(|| unsupported(&key, "block"))?;
-    let placement = placement(snapshot, insert, &key)?;
+    let at = Placement::of(snapshot, id)?;
+    let block = at.block;
+    let placement = placement(&at, &key)?;
     let mut out = Vec::new();
     for member_key in ENTITIES {
         let Ok(members) = snapshot.iter_type(member_key) else {
@@ -307,6 +352,10 @@ fn run(ctx: &mut Context<'_>, p: ExplodeParams) -> Result<Exploded> {
                     }
                 }
                 transform_entities(ctx, &created, placement)?;
+                let reference = Placement::of(&snapshot, *id)?;
+                for (text_key, values) in attribute_texts(&snapshot, &reference, &object.values)? {
+                    created.push(creator.add_values(ctx, text_key, owner, values)?);
+                }
                 out.extend(created);
             }
             other => return Err(unsupported(other, "kind")),

@@ -423,6 +423,24 @@ pub const NAMES: &[Name] = &[
         aliases: &["I"],
     },
     Name {
+        id: "draftbuilder.block.attribute_define",
+        area: Area::Block,
+        typed: Some("ATTDEF"),
+        aliases: &["ATT"],
+    },
+    Name {
+        id: "draftbuilder.block.attribute_edit",
+        area: Area::Block,
+        typed: Some("ATTEDIT"),
+        aliases: &["ATE"],
+    },
+    Name {
+        id: "draftbuilder.block.attribute_sync",
+        area: Area::Block,
+        typed: Some("ATTSYNC"),
+        aliases: &[],
+    },
+    Name {
         id: "draftbuilder.hatch.create",
         area: Area::Hatch,
         typed: Some("HATCH"),

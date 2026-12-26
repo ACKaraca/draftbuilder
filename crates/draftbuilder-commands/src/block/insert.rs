@@ -3,13 +3,15 @@
 use std::collections::BTreeMap;
 
 use arc_base::math::{Point2, Vector3};
-use arc_base::{Error, ObjectId, Result};
+use arc_base::{ObjectId, Result};
 use arc_command::{Accept, CommandSpec, Context, Prompt, PromptInput, PromptState, Step};
 use arc_doc::{Snapshot, Value};
-use arc_draft::types::{BLOCK_REF, entity, table, text_at};
+use arc_draft::attribute::Attribute;
+use arc_draft::types::{BLOCK_REF, entity};
 use schemars::JsonSchema;
 use serde::Deserialize;
 
+use super::attribute::{attributes_of, change, defaults, told_values, value_prompt};
 use super::{block_named, known_name_prompt, point_accept, remember};
 use crate::draw::create::{
     Created, Creator, OPTION_END, done, keyword_of, machine, option, point_of,
@@ -69,43 +71,19 @@ const OPTION_REPEAT: Message = Message {
 ///
 /// # Errors
 ///
-/// `draft.block.attribute_unknown` for a tag the block does not define, and `db.cmd.value_invalid` for a
-/// constant one.
+/// As [`change`].
 pub(super) fn attributes(
     snapshot: &Snapshot,
     block: ObjectId,
     given: &BTreeMap<String, String>,
 ) -> Result<BTreeMap<String, Value>> {
-    let Ok(handle) = snapshot.resolve(block) else {
+    if snapshot.resolve(block).is_err() {
         // A definition made by this command has none.
         return Ok(BTreeMap::new());
-    };
-    let definition = snapshot.get(handle)?;
-    let mut out = BTreeMap::new();
-    let mut constant = Vec::new();
-    if let Some(Some(Value::List(list))) = definition.values.get(table::BLOCK_ATTRIBUTES) {
-        for attribute in list {
-            if let Value::Record(fields) = attribute
-                && let Some(tag) = text_at(fields, 0)
-            {
-                let default = text_at(fields, 2).unwrap_or_default();
-                out.insert(tag.to_owned(), Value::String(default.to_owned()));
-                if matches!(fields.get(3), Some(Some(Value::Bool(true)))) {
-                    constant.push(tag);
-                }
-            }
-        }
     }
-    for (tag, value) in given {
-        if constant.contains(&tag.as_str()) {
-            return Err(invalid("attributes"));
-        }
-        let slot = out.get_mut(tag).ok_or_else(|| {
-            Error::new(arc_draft::error::codes::BLOCK_ATTRIBUTE_UNKNOWN)
-                .with_arg("tag", tag.as_str())
-        })?;
-        *slot = Value::String(value.clone());
-    }
+    let attributes = attributes_of(snapshot, block)?;
+    let mut out = defaults(&attributes);
+    change(&attributes, &mut out, given)?;
     Ok(out)
 }
 
@@ -166,8 +144,14 @@ fn next(state: &PromptState<'_>) -> Result<Step> {
         }
     }
     if end || (!repeat && !points.is_empty()) {
+        let attributes = attributes_of(state.snapshot, block_named(state.snapshot, name)?)?;
+        let default = |a: &Attribute| a.default.clone();
+        if let Some(prompt) = value_prompt(state, &attributes, |a| !a.preset, default) {
+            return Ok(Step::Ask(prompt));
+        }
         return done(serde_json::json!({
-            "name": name, "points": points, "scale": scale, "rotation": rotation
+            "name": name, "points": points, "scale": scale, "rotation": rotation,
+            "attributes": told_values(state)
         }));
     }
     let last = state.answers.last();

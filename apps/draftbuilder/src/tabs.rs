@@ -328,6 +328,22 @@ fn home() -> CommandTab {
                         "block-create",
                         ButtonSize::Small,
                     ),
+                    button(
+                        Label {
+                            message_id: "draftbuilder-tool-attribute-define",
+                        },
+                        "ATTDEF",
+                        "attribute-define",
+                        ButtonSize::Small,
+                    ),
+                    button(
+                        Label {
+                            message_id: "draftbuilder-tool-attribute-edit",
+                        },
+                        "ATTEDIT",
+                        "attribute-edit",
+                        ButtonSize::Small,
+                    ),
                 ],
             ),
             group(
@@ -706,6 +722,8 @@ pub fn icons() -> Vec<(String, String)> {
         "layer-match",
         "block-insert",
         "block-create",
+        "attribute-define",
+        "attribute-edit",
         "zoom-extents",
         "mtext",
         "text",

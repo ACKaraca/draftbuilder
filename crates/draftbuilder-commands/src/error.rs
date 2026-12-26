@@ -92,6 +92,12 @@ pub mod codes {
         category: Category::InvalidInput,
         message_id: "db-cmd-block-unknown",
     };
+    /// The block of the reference has no attribute whose value can change.
+    pub const BLOCK_NO_ATTRIBUTES: ErrorCode = ErrorCode {
+        code: "db.cmd.block_no_attributes",
+        category: Category::InvalidInput,
+        message_id: "db-cmd-block-no-attributes",
+    };
     /// No layout has the name given (detail `name`).
     pub const LAYOUT_UNKNOWN: ErrorCode = ErrorCode {
         code: "db.cmd.layout_unknown",
@@ -385,6 +391,7 @@ pub mod codes {
         PATTERN_FILE_INVALID,
         BLOCK_EXISTS,
         BLOCK_UNKNOWN,
+        BLOCK_NO_ATTRIBUTES,
         LAYOUT_UNKNOWN,
         PLOT_STYLE_TABLE_UNKNOWN,
         ANNOTATION_LAST_SCALE,

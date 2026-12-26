@@ -1,14 +1,16 @@
 //! BLOCK (`draftbuilder.block.define`): makes a block definition of entities of the current space, or
 //! replaces the content of one, so every reference of it changes in the same undo step.
 
-use arc_base::math::{Point2, Vector3};
+use arc_base::math::{Point2, Vector2, Vector3};
 use arc_base::{Error, ObjectId, Result};
 use arc_command::{Accept, CommandSpec, Context, IdParam, Prompt, PromptInput, PromptState, Step};
 use arc_doc::{FieldPath, Header, Value};
+use arc_draft::attribute::to_values;
 use arc_draft::types::{self, BLOCK, BLOCK_REF, entity, table};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+use super::attribute::{Placement, attributes_of};
 use super::{block_named, name_prompt, point_accept, remember};
 use crate::draw::create::{Creator, done, keyword_of, machine, option, point_of};
 use crate::draw::spec;
@@ -135,8 +137,18 @@ fn definition(ctx: &mut Context<'_>, p: &BlockDefineParams) -> Result<ObjectId> 
             return Err(Error::new(codes::BLOCK_EXISTS).with_detail("name", p.name.as_str()));
         }
         erase_entities(ctx, &entities_of(&snapshot, block))?;
+        // The attributes keep their place from the base point.
+        let old = Placement::base_of(&snapshot, block)?;
+        let mut attributes = attributes_of(&snapshot, block)?;
+        for attribute in &mut attributes {
+            attribute.position += Vector2::new(p.base[0] - old[0], p.base[1] - old[1]);
+        }
         let txn = ctx.txn()?;
         txn.modify(block, FieldPath::new("base_point"), Some(base))?;
+        if !attributes.is_empty() {
+            let data = to_values(&attributes).0;
+            txn.modify(block, FieldPath::new("attributes"), Some(data))?;
+        }
         if description.is_some() {
             txn.modify(block, FieldPath::new("description"), description)?;
         }

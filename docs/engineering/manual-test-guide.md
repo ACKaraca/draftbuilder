@@ -44,12 +44,13 @@ nothing is selected and no command waits: a command that asks for objects takes 
 | 11 | `TEXT`, `500,3000`, `250`, `0`, `Living room`, Enter | The text at that place |
 | 12 | `DIMLINEAR`, `0,0`, `5000,0`, `2500,-600` | A dimension that reads 5000 |
 | 13 | `BLOCK`, `TABLE`, `6500,2500`, click the circle, Enter; then `INSERT`, `TABLE`, `7500,2500` | A second circle; both are references of one block |
-| 14 | Undo with Ctrl+Z until nothing changes, then redo with Ctrl+Y | Every step goes back and returns exactly |
-| 15 | `LAYOUT`, `n`, `Plan`, `a3`, `l` | A tab `Plan` appears under the drawing |
-| 16 | Press the tab `Plan`, then `MVIEW`, Enter, `50` | The drawing at 1:50 in the middle of an A3 sheet |
-| 17 | `PLOT`, Enter, Enter, Enter, and choose a place for `plan.pdf` | A PDF of one A3 page; 5000 mm measure 100 mm on it |
-| 18 | `SAVEAS` and choose `plan.dxf`; close the application and open the file again | The drawing, the block, the dimension and the layout are as they were |
-| 19 | Open a DXF file of your own | It is drawn; save it under a new name and compare the two in another application |
+| 14 | `ATTDEF`, click one of the two circles of step 13, `NO`, `Table number`, `1`, click above the circle, `250`; then `ATTEDIT`, click the other circle, `2` | Both circles get a number at the same place; the second then reads 2 |
+| 15 | Undo with Ctrl+Z until nothing changes, then redo with Ctrl+Y | Every step goes back and returns exactly |
+| 16 | `LAYOUT`, `n`, `Plan`, `a3`, `l` | A tab `Plan` appears under the drawing |
+| 17 | Press the tab `Plan`, then `MVIEW`, Enter, `50` | The drawing at 1:50 in the middle of an A3 sheet |
+| 18 | `PLOT`, Enter, Enter, Enter, and choose a place for `plan.pdf` | A PDF of one A3 page; 5000 mm measure 100 mm on it |
+| 19 | `SAVEAS` and choose `plan.dxf`; close the application and open the file again | The drawing, the block, the dimension and the layout are as they were |
+| 20 | Open a DXF file of your own | It is drawn; save it under a new name and compare the two in another application |
 
 More to try: `TRIM`, `EXTEND`, `MIRROR`, `ROTATE`, `ARRAY`, `POLYGON`, `ELLIPSE`, `SPLINE`, `MTEXT`, `MLEADER`,
 `DIMALIGNED`, `DIMRADIUS`, `LIST`, `DIST`, `AREA`, and `SCRIPT` with a text file that holds such lines.
@@ -75,8 +76,7 @@ The first line of the script of a new drawing is `NEW`. `draftbuilder-cli comman
 
 - The window opens and saves DXF. DWG is not read or written yet.
 - A DXF drawing has no recovery after a crash; the yellow line above the drawing says so. Save often.
-- Blocks have no attributes yet, and there are no dynamic blocks, external references, tables made by a
-  command or constraints.
+- There are no dynamic blocks, external references, tables made by a command or constraints.
 - A plot goes to PDF, SVG, PNG or TIFF, not to a printer. There is no preview.
 - A dimension style holds the values that the prompts of `DIMSTYLE` ask for and no more after a DXF round trip.
 - Sizes of text, dimensions and hatches follow the drawing, not the sheet: without step 1 and the scale in
