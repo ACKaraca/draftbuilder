@@ -45,12 +45,13 @@ nothing is selected and no command waits: a command that asks for objects takes 
 | 12 | `DIMLINEAR`, `0,0`, `5000,0`, `2500,-600` | A dimension that reads 5000 |
 | 13 | `BLOCK`, `TABLE`, `6500,2500`, click the circle, Enter; then `INSERT`, `TABLE`, `7500,2500` | A second circle; both are references of one block |
 | 14 | `ATTDEF`, click one of the two circles of step 13, `NO`, `Table number`, `1`, click above the circle, `250`; then `ATTEDIT`, click the other circle, `2` | Both circles get a number at the same place; the second then reads 2 |
-| 15 | Undo with Ctrl+Z until nothing changes, then redo with Ctrl+Y | Every step goes back and returns exactly |
-| 16 | `LAYOUT`, `n`, `Plan`, `a3`, `l` | A tab `Plan` appears under the drawing |
-| 17 | Press the tab `Plan`, then `MVIEW`, Enter, `50` | The drawing at 1:50 in the middle of an A3 sheet |
-| 18 | `PLOT`, Enter, Enter, Enter, and choose a place for `plan.pdf` | A PDF of one A3 page; 5000 mm measure 100 mm on it |
-| 19 | `SAVEAS` and choose `plan.dxf`; close the application and open the file again | The drawing, the block, the dimension and the layout are as they were |
-| 20 | Open a DXF file of your own | It is drawn; save it under a new name and compare the two in another application |
+| 15 | Click a circle, Ctrl+C, then with the pointer over the drawing Ctrl+V and click a place; open a new drawing and press Ctrl+V there, click a place, then `ZOOM`, `e` | A second circle in the drawing, and the same block with its attribute in the new drawing |
+| 16 | Undo with Ctrl+Z until nothing changes, then redo with Ctrl+Y | Every step goes back and returns exactly |
+| 17 | `LAYOUT`, `n`, `Plan`, `a3`, `l` | A tab `Plan` appears under the drawing |
+| 18 | Press the tab `Plan`, then `MVIEW`, Enter, `50` | The drawing at 1:50 in the middle of an A3 sheet |
+| 19 | `PLOT`, Enter, Enter, Enter, and choose a place for `plan.pdf` | A PDF of one A3 page; 5000 mm measure 100 mm on it |
+| 20 | `SAVEAS` and choose `plan.dxf`; close the application and open the file again | The drawing, the block, the dimension and the layout are as they were |
+| 21 | Open a DXF file of your own | It is drawn; save it under a new name and compare the two in another application |
 
 More to try: `TRIM`, `EXTEND`, `MIRROR`, `ROTATE`, `ARRAY`, `POLYGON`, `ELLIPSE`, `SPLINE`, `MTEXT`, `MLEADER`,
 `DIMALIGNED`, `DIMRADIUS`, `LIST`, `DIST`, `AREA`, and `SCRIPT` with a text file that holds such lines.

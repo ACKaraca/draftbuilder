@@ -384,8 +384,6 @@ with their own codes. Geometry changes use `arc-geom` (`trim`, `extend`, `split_
 | Change | `draftbuilder.modify.change` (identifier only: the typed name `CHANGE` is the property change command) | A line's endpoint nearer the pick point is moved to the change point; a circle's radius becomes the distance from its center to the change point. A result at or below the linear tolerance is refused (`db.cmd.value_invalid`). In place | Text insertion and content; block base points; arcs |
 | Geometry cleanup | Geometry cleanup | Phase 2 | Phase 2 |
 | Draw order | `draftbuilder.modify.draw_order` (`DRAWORDER`) | Moves the selected entities to the front or back of their space's draw order, or directly above or below a reference entity of that space; the foundation's placement rule decides the keys, and the changed keys are saved with the drawing. Renumbering may change the keys of other entities of the space, including entities on a locked layer; only their keys change, never their geometry | Bulk placement of kinds (all text, dimensions and leaders to the front; all hatches to the back) |
-| Clipboard copy and paste | Clipboard copy, cut and paste | Not built | The foundation has no clipboard for drawing content (the clipboard in the UI layer covers tables), so a headless paste has no facility |
-| Paste as block and to original coordinates | Paste as block | Not built | Depends on the clipboard, which the foundation does not have |
 
 A copy keeps the stored values of its source: its layer, its appearance and the fields of its kind. A block
 reference keeps its block definition and its attribute values (the attributes are values of the reference,
@@ -470,6 +468,21 @@ Limits: a dimension cannot be mirrored or put in an array; a line that a dimensi
 together with the dimension.
 
 Tests: `crates/draftbuilder-commands/tests/dimension.rs`.
+
+### Clipboard commands (DB-MOD-034, DB-MOD-035)
+
+The clipboard commands are the `draftbuilder.clipboard.*` family in `clipboard.rs`; `transplant.rs` copies
+the entities with the layers, styles, patterns and blocks they use.
+
+| Capability ([rows of 06-modify-2d](../product/capabilities/06-modify-2d.md)) | Command (typed name) | Built | Not built |
+|---|---|---|---|
+| Copy and cut | `draftbuilder.clipboard.copy` (`COPYCLIP`), `copy_base` (`COPYBASE`), `cut` (`CUTCLIP`) | Entities of the current space, with the lower left corner of their box or a given base point. The content is a snapshot: later changes of the source do not reach it | Paste into another running application: the content lives in the process |
+| Paste | `draftbuilder.clipboard.paste` (`PASTECLIP`), `paste_original` (`PASTEORIG`), `paste_block` (`PASTEBLOCK`) | Into the current space of any open drawing, at a point, at the original coordinates, or as one reference of a new block `Pasted N`. Lengths follow the units of the two spaces. A definition whose name the drawing has is not copied; the result lists in `kept` the names that differ. A dimension or hatch follows the pasted entities, and is free where they did not come along | A drag image of the content; the report of `kept` in the window; a paragraph text between spaces of different units |
+
+In the window, the keys C, X and V with the command key run `COPYCLIP`, `CUTCLIP` and `PASTECLIP` while no
+command waits and the pointer is over the drawing.
+
+Tests: `crates/draftbuilder-commands/tests/clipboard.rs`.
 
 ### Block commands (Phase-1 rows of DB-BLOCK)
 
@@ -995,8 +1008,8 @@ belong to the window. The lookups are tested in `tests/command_lookup.rs`.
 
 ### Window
 
-- Command tabs. `apps/draftbuilder/src/tabs.rs` arranges the commands in the tabs Home, Annotate, Layout
-  and output, and Tools. A button types the command's name, so a button and the command line take one path.
+- Command tabs. `apps/draftbuilder/src/tabs.rs` arranges the commands in the tabs Home, Insert, Annotate,
+  Layout and output, and Tools. A button types the command's name, so a button and the command line take one path.
   The icons are original drawings (`apps/draftbuilder/icons/README.md`).
 - Assistant. The panel lets a program that speaks the Model Context Protocol work on the open drawing
   through `draftbuilder-cli mcp --attach`; each change is approved in the window

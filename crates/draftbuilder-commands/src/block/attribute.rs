@@ -173,7 +173,7 @@ fn point_at(values: &[Option<Value>], index: usize) -> [f64; 2] {
 }
 
 /// The unit that the space or block `id` declares.
-fn unit_of(snapshot: &Snapshot, id: ObjectId) -> Result<SpaceUnit> {
+pub(crate) fn unit_of(snapshot: &Snapshot, id: ObjectId) -> Result<SpaceUnit> {
     // A space and a block keep their unit in the same field index.
     let code = enum_at(values_of(snapshot, id)?, table::BLOCK_UNIT);
     Ok(code.and_then(SpaceUnit::of).unwrap_or(SpaceUnit::Unitless))

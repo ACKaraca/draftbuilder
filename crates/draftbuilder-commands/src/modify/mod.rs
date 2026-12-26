@@ -67,7 +67,7 @@ use serde::de::DeserializeOwned;
 
 use crate::draw::create::{Creator, drawing_point, from_meters};
 use crate::error::{Message, codes};
-use crate::hatch::refer_boundary;
+use crate::hatch::boundary_changes;
 use crate::vocabulary::{Area, register_names};
 
 /// The most entities one modify command takes, as the foundation's transform does.
@@ -269,40 +269,53 @@ pub(crate) fn follows(key: &str) -> bool {
 }
 
 /// Makes the dimension or hatch `target` refer to what the one named `source` refers to, with
-/// `entity_for` giving the entity that takes the place of each; see [`refer_points`] and
-/// [`refer_boundary`].
+/// `entity_for` giving the entity that takes the place of each; see [`refer_changes`].
 ///
 /// # Errors
 ///
-/// The errors of the two functions.
+/// The errors of [`refer_changes`] and of the transaction.
 pub(crate) fn refer(
     ctx: &mut Context<'_>,
     source: ObjectId,
     target: ObjectId,
     entity_for: impl Fn(ObjectId) -> Option<ObjectId>,
 ) -> Result<()> {
-    if entity_type(ctx.txn()?.snapshot(), source)? == HATCH {
-        refer_boundary(ctx, source, target, entity_for)
-    } else {
-        refer_points(ctx, source, target, entity_for)
+    let txn = ctx.txn()?;
+    for (field, value) in refer_changes(txn.snapshot(), source, entity_for)? {
+        txn.modify(target, FieldPath::new(field), value)?;
     }
+    Ok(())
 }
 
-/// Stores in the dimension `target` the points of the dimension `source`, with `entity_for` giving the
-/// entity a point on an entity refers to from now on. A point without one becomes free at the place it
-/// has now.
+/// The fields that make a dimension or a hatch refer to what `source` refers to, with `entity_for` giving
+/// the entity that takes the place of each; see [`point_changes`] and [`boundary_changes`].
 ///
 /// # Errors
 ///
-/// The errors of the object lookup, of the resolution of a point and of the transaction.
-fn refer_points(
-    ctx: &mut Context<'_>,
+/// The errors of the two functions.
+pub(crate) fn refer_changes(
+    snapshot: &Snapshot,
     source: ObjectId,
-    target: ObjectId,
     entity_for: impl Fn(ObjectId) -> Option<ObjectId>,
-) -> Result<()> {
-    let txn = ctx.txn()?;
-    let snapshot = txn.snapshot();
+) -> Result<Vec<(&'static str, Option<Value>)>> {
+    if entity_type(snapshot, source)? == HATCH {
+        boundary_changes(snapshot, source, entity_for)
+    } else {
+        point_changes(snapshot, source, entity_for)
+    }
+}
+
+/// The points of the dimension `source`, with `entity_for` giving the entity a point on an entity refers
+/// to from now on, when one changes. A point without one becomes free at the place it has now.
+///
+/// # Errors
+///
+/// The errors of the object lookup and of the resolution of a point.
+fn point_changes(
+    snapshot: &Snapshot,
+    source: ObjectId,
+    entity_for: impl Fn(ObjectId) -> Option<ObjectId>,
+) -> Result<Vec<(&'static str, Option<Value>)>> {
     let mut points = points_of(&snapshot.get(snapshot.resolve(source)?)?.values);
     let mut changed = false;
     for p in &mut points {
@@ -319,11 +332,11 @@ fn refer_points(
         p.object = entity;
         changed = true;
     }
-    if changed {
-        let points = points.iter().map(DefinitionPoint::to_value).collect();
-        txn.modify(target, FieldPath::new("points"), Some(Value::List(points)))?;
+    if !changed {
+        return Ok(Vec::new());
     }
-    Ok(())
+    let points = points.iter().map(DefinitionPoint::to_value).collect();
+    Ok(vec![("points", Some(Value::List(points)))])
 }
 
 /// Fails with `db.cmd.erase_dependent` (detail `id`, the referring entity) when an entity outside `ids`
