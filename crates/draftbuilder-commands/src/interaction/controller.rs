@@ -19,6 +19,7 @@ use super::band;
 use super::fields::Fields;
 use super::gather::{self, Gather, Region, Shape};
 use super::lookup::{self, CommandEntry, Help, Suggestion};
+use super::report;
 use super::resolution::{Resolved, Resolver};
 use super::{
     BandMode, BandOut, CursorOut, ErrorOut, Event, Expect, HistoryLine, LineRole, MAX_HISTORY,
@@ -410,6 +411,7 @@ impl Controller {
         self.history.push(HistoryLine {
             role: LineRole::Input,
             text: text.to_owned(),
+            args: Vec::new(),
         });
         if self.line.active().is_none()
             && let Some(parsed) = crate::undo::parse(text)
@@ -489,6 +491,7 @@ impl Controller {
         self.history.push(HistoryLine {
             role,
             text: text.to_string(),
+            args: Vec::new(),
         });
     }
 
@@ -735,7 +738,9 @@ impl Controller {
                 self.history.push(HistoryLine {
                     role: LineRole::Command,
                     text: command.clone(),
+                    args: Vec::new(),
                 });
+                self.history.extend(report::lines(&command, &outcome.value));
                 // A transparent run ends beside the prompt it ran in, which the foundation leaves
                 // in place: the prompt keeps its answers, its gathered picks, a locked dynamic
                 // field, a waiting modifier and a repeat loop (DB-CMD-012, DB-CMD-037, DB-CMD-038).
@@ -778,12 +783,14 @@ impl Controller {
                             self.history.push(HistoryLine {
                                 role: LineRole::Failed,
                                 text: name.clone(),
+                                args: Vec::new(),
                             });
                             self.restart(document, &name, errors);
                         }
                         Some(name) => self.history.push(HistoryLine {
                             role: LineRole::Cancelled,
                             text: name,
+                            args: Vec::new(),
                         }),
                         None => {}
                     }
@@ -948,6 +955,7 @@ impl Controller {
                 self.history.push(HistoryLine {
                     role: LineRole::Cancelled,
                     text: name,
+                    args: Vec::new(),
                 });
             }
         }
@@ -1030,6 +1038,7 @@ impl Controller {
                 self.history.push(HistoryLine {
                     role: LineRole::Cancelled,
                     text: name,
+                    args: Vec::new(),
                 });
             }
             self.command_ended();
@@ -1094,18 +1103,22 @@ impl Controller {
             } => Some(HistoryLine {
                 role: LineRole::Redo,
                 text: applied.command.unwrap_or_default(),
+                args: Vec::new(),
             }),
             Request::Step { .. } => Some(HistoryLine {
                 role: LineRole::Undo,
                 text: applied.command.unwrap_or_default(),
+                args: Vec::new(),
             }),
             Request::BackToMark(_) if applied.steps > 0 => Some(HistoryLine {
                 role: LineRole::Undo,
                 text: String::new(),
+                args: Vec::new(),
             }),
             Request::RestoreErased => Some(HistoryLine {
                 role: LineRole::Restored,
                 text: applied.restored.to_string(),
+                args: Vec::new(),
             }),
             _ => None,
         };
@@ -1148,6 +1161,7 @@ impl Controller {
                 self.history.push(HistoryLine {
                     role,
                     text: stepped.command.unwrap_or_default(),
+                    args: Vec::new(),
                 });
                 self.command_ended();
             }

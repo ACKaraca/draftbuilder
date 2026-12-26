@@ -1,6 +1,6 @@
 //! Dimension commands (area `dimension`): linear and aligned dimensions ([`linear`]: DIMLINEAR,
 //! DIMALIGNED), angles ([`angular`]: DIMANGULAR), radii and diameters ([`radial`]: DIMRADIUS,
-//! DIMDIAMETER), dimensions that go on from another one ([`chain`]: DIMBASELINE, DIMCONTINUE) and
+//! DIMDIAMETER), ordinates ([`ordinate`]: DIMORDINATE), dimensions that go on from another one ([`chain`]: DIMBASELINE, DIMCONTINUE) and
 //! dimension styles ([`style`]: DIMSTYLE), each as a product command
 //! `draftbuilder.dimension.<name>`.
 //!
@@ -12,6 +12,7 @@
 mod angular;
 mod chain;
 mod linear;
+mod ordinate;
 mod radial;
 mod style;
 
@@ -74,7 +75,15 @@ fn add(ctx: &mut Context<'_>, creator: &mut Creator, new: New) -> Result<()> {
         text_position: None,
         rotation: new.rotation,
     };
-    if measure(&definition, &drafting())?.abs() <= drafting().linear {
+    // An ordinate may be zero; what it needs is a leader.
+    let extent = match new.kind {
+        Kind::OrdinateX | Kind::OrdinateY => definition
+            .points
+            .get(1)
+            .map_or(0.0, |feature| (new.line - feature).norm()),
+        _ => measure(&definition, &drafting())?.abs(),
+    };
+    if extent <= drafting().linear {
         return Err(Error::new(arc_draft::error::codes::DIMENSION_DEGENERATE));
     }
     let points = new.points.iter().map(DefinitionPoint::to_value).collect();
@@ -332,6 +341,7 @@ pub fn register(registry: &mut Registry) -> Result<()> {
         .into_iter()
         .chain(angular::specs())
         .chain(radial::specs())
+        .chain(ordinate::specs())
         .chain(chain::specs())
         .chain(style::specs());
     for command in specs {

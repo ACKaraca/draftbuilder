@@ -53,8 +53,8 @@ nothing is selected and no command waits: a command that asks for objects takes 
 | 20 | `SAVEAS` and choose `plan.dxf`; close the application and open the file again | The drawing, the block, the dimension and the layout are as they were |
 | 21 | Open a DXF file of your own | It is drawn; save it under a new name and compare the two in another application |
 
-More to try: `TRIM`, `EXTEND`, `MIRROR`, `ROTATE`, `ARRAY`, `POLYGON`, `ELLIPSE`, `SPLINE`, `MTEXT`, `MLEADER`,
-`DIMALIGNED`, `DIMRADIUS`, `LIST`, `DIST`, `AREA`, and `SCRIPT` with a text file that holds such lines.
+More to try: `TRIM`, `EXTEND`, `MIRROR`, `ROTATE`, `ARRAY`, `POLYGON`, `ELLIPSE`, `SPLINE`, `MTEXT`, `REVCLOUD`,
+`DIMALIGNED`, `DIMRADIUS`, `DIMORDINATE`, `FIND`, `LIST`, `DIST`, `AREA`, and `SCRIPT` with a text file that holds such lines.
 
 ## An assistant on the drawing
 

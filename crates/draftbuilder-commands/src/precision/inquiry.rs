@@ -442,6 +442,8 @@ pub struct Properties {
     pub closed: Option<bool>,
     /// The length of its curve in drawing units, when it has one.
     pub length: Option<f64>,
+    /// That length as text.
+    pub length_text: Option<String>,
 }
 
 fn by_text(values: &[Option<Value>], index: usize) -> Option<String> {
@@ -507,7 +509,11 @@ fn properties(snapshot: &Snapshot, id: IdParam) -> Result<Properties> {
         .or_else(|| default_layer(snapshot))
         .and_then(|l| name_of(snapshot, Some(l)));
     let curve = curve_of(snapshot, object)?;
-    let tolerance = drafting();
+    let length = match &curve {
+        Some(c) => Some(c.length(&drafting())?),
+        None => None,
+    };
+    let values = Values::of(snapshot, &|_| None);
     Ok(Properties {
         id,
         kind: key,
@@ -516,10 +522,12 @@ fn properties(snapshot: &Snapshot, id: IdParam) -> Result<Properties> {
         linetype: by_text(&stored.values, entity::LINETYPE_BY),
         lineweight: by_text(&stored.values, entity::LINEWEIGHT_BY),
         closed: curve.as_ref().map(Curve2::is_closed),
-        length: match &curve {
-            Some(c) => Some(c.length(&tolerance)?),
-            None => None,
-        },
+        length,
+        // The curve of a ray has no end.
+        length_text: length
+            .filter(|l| l.is_finite())
+            .map(|l| length_text(snapshot, &values, l))
+            .transpose()?,
     })
 }
 

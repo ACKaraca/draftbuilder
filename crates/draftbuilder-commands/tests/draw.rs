@@ -1340,3 +1340,69 @@ fn divide_and_measure_on_a_polyline_with_a_bulged_segment_use_arc_length() {
         assert!(near(*point, expected), "{point:?} vs {expected:?}");
     }
 }
+
+/// The bounding box of a cloud and the number of its arcs.
+fn cloud_of(env: &Env) -> ([f64; 4], usize) {
+    let (_, curve) = curves(env)
+        .into_iter()
+        .find(|(key, _)| *key == arc_draft::types::POLYLINE)
+        .unwrap();
+    let cloud = polyline_of(&curve);
+    let size = cloud.bounding_box();
+    (
+        [size.min().x, size.min().y, size.max().x, size.max().y],
+        cloud.segment_count(),
+    )
+}
+
+#[test]
+fn a_revision_cloud_bulges_outward_whatever_the_direction_of_its_outline() {
+    for points in [
+        [[0.0, 0.0], [40.0, 0.0], [40.0, 20.0], [0.0, 20.0]],
+        [[0.0, 0.0], [0.0, 20.0], [40.0, 20.0], [40.0, 0.0]],
+    ] {
+        let mut env = Env::new();
+        setup(&mut env);
+        env.run(
+            "draftbuilder.draw.revcloud",
+            json!({"outline": {"mode": "polygon", "points": points}, "arc_length": 5.0}),
+        );
+        let ([x0, y0, x1, y1], arcs) = cloud_of(&env);
+        assert_eq!(arcs, 24);
+        assert!(x0 < -1.0 && y0 < -1.0 && x1 > 41.0 && y1 > 21.0);
+        assert!(env.document.undo().wait().unwrap().value);
+        assert_eq!(count(&env, arc_draft::types::POLYLINE), 0);
+    }
+}
+
+#[test]
+fn a_revision_cloud_replaces_the_object_it_runs_along() {
+    let mut env = Env::new();
+    setup(&mut env);
+    let circle = env.run(
+        "draftbuilder.draw.circle",
+        json!({"shape": {"mode": "center", "center": [0.0, 0.0], "radius": 10.0}}),
+    )["ids"][0]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let outline = json!({"mode": "object", "object": circle});
+    for arc_length in [0.0, 1e-9] {
+        assert!(
+            env.invoke(
+                "draftbuilder.draw.revcloud",
+                json!({"outline": outline, "arc_length": arc_length}),
+            )
+            .is_err()
+        );
+    }
+    let mut script = Line::new();
+    for text in ["REVCLOUD", "a", "5", "o"] {
+        script.submit(&env, text);
+    }
+    ran(script.submit(&env, &circle));
+    assert_eq!(count(&env, arc_draft::types::CIRCLE), 0);
+    let ([x0, ..], arcs) = cloud_of(&env);
+    assert_eq!(arcs, 13);
+    assert!(x0 < -10.5);
+}

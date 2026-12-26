@@ -140,6 +140,12 @@ pub mod codes {
         category: Category::NotFound,
         message_id: "db-cmd-dimension-style-unknown",
     };
+    /// An ordinate dimension was made in a turned user coordinate system.
+    pub const DIMENSION_ORDINATE_ROTATED: ErrorCode = ErrorCode {
+        code: "db.cmd.dimension_ordinate_rotated",
+        category: Category::Unsupported,
+        message_id: "db-cmd-dimension-ordinate-rotated",
+    };
     /// A layer name uses a character or a length that the drawing format does not allow.
     pub const NAME_INVALID: ErrorCode = ErrorCode {
         code: "db.cmd.name_invalid",
@@ -394,6 +400,7 @@ pub mod codes {
         LAYER_UNKNOWN,
         TEXT_STYLE_UNKNOWN,
         DIMENSION_STYLE_UNKNOWN,
+        DIMENSION_ORDINATE_ROTATED,
         PATTERN_FILE_INVALID,
         BLOCK_EXISTS,
         BLOCK_UNKNOWN,

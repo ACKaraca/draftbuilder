@@ -381,3 +381,69 @@ fn refused_values_change_nothing() {
     }
     assert_eq!(state(&env.document.snapshot()), before);
 }
+
+#[test]
+fn find_replaces_in_every_kind_of_text_in_one_step() {
+    let mut env = drawing("millimeter");
+    let at = json!([0.0, 0.0]);
+    env.run(
+        "draftbuilder.text.line",
+        json!({"lines": ["Room 1, ROOM 12"], "position": at}),
+    );
+    env.run(
+        "draftbuilder.text.paragraph",
+        json!({"lines": ["the room", "roomy"], "position": at}),
+    );
+    env.run(
+        "draftbuilder.dimension.linear",
+        json!({"measured": {"mode": "points", "first": [0.0, 0.0], "second": [30.0, 0.0]},
+               "line": [15.0, -10.0], "text": "<> room"}),
+    );
+    let before = state(&env.document.snapshot());
+    let found = env.run("draftbuilder.text.find", json!({"find": "room"}));
+    assert_eq!(found["found"], 5);
+    assert_eq!(found["replaced"], 0);
+    assert_eq!(found["objects"].as_array().unwrap().len(), 3);
+    assert_eq!(state(&env.document.snapshot()), before);
+
+    let found = env.run(
+        "draftbuilder.text.find",
+        json!({"find": "room", "replace": "Oda", "whole_words": true}),
+    );
+    assert_eq!(
+        (&found["found"], &found["replaced"]),
+        (&json!(4), &json!(4))
+    );
+    let line = |env: &Env| {
+        text_at(&values(env, TEXT)[0], field::CONTENT)
+            .unwrap()
+            .to_owned()
+    };
+    assert_eq!(line(&env), "Oda 1, Oda 12");
+    assert_eq!(
+        paragraphs(&values(&env, RICH_TEXT)[0]),
+        ["the Oda", "roomy"]
+    );
+    let dimension = &values(&env, arc_draft::dimension::DIMENSION)[0];
+    assert_eq!(
+        text_at(dimension, arc_draft::dimension::field::TEXT_OVERRIDE),
+        Some("{} Oda")
+    );
+    assert!(env.document.undo().wait().unwrap().value);
+    assert_eq!(state(&env.document.snapshot()), before);
+
+    // Capital letters count when asked, and a text is never left empty.
+    let found = env.run(
+        "draftbuilder.text.find",
+        json!({"find": "Room 1, ROOM 12", "replace": "", "match_case": true}),
+    );
+    assert_eq!(
+        (&found["found"], &found["replaced"]),
+        (&json!(1), &json!(0))
+    );
+    assert_eq!(found["kept"].as_array().unwrap().len(), 1);
+    type_lines(&env, &["FIND", "ROOM 12", "Straße"]);
+    assert_eq!(line(&env), "Room 1, Straße");
+    let found = env.run("draftbuilder.text.find", json!({"find": "STRASSE"}));
+    assert_eq!(found["found"], 1);
+}

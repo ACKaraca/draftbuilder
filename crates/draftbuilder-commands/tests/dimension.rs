@@ -182,6 +182,20 @@ fn each_command_measures_and_undoes_and_redoes_its_exact_content() {
         ),
         ("radius", json!({"object": circle, "line": [110.0, 0.0]})),
         ("diameter", json!({"object": circle, "line": [100.0, 20.0]})),
+        // A leader that runs up measures x, one that runs sideways y.
+        (
+            "ordinate",
+            json!({"feature": [30.0, 40.0], "line": [32.0, 60.0]}),
+        ),
+        (
+            "ordinate",
+            json!({"feature": [30.0, 40.0], "line": [60.0, 42.0], "origin": [0.0, 10.0]}),
+        ),
+        // The origin itself has an ordinate, zero.
+        (
+            "ordinate",
+            json!({"feature": [0.0, 0.0], "line": [0.0, 20.0], "ordinate": "x"}),
+        ),
     ] {
         run_and_replay(
             &mut env,
@@ -190,7 +204,9 @@ fn each_command_measures_and_undoes_and_redoes_its_exact_content() {
         );
     }
     let angle = 40_f64.atan2(30.0);
-    let expected = [30.0, 40.0, 30.0, 50.0, angle, FRAC_PI_2, 7.0, 14.0];
+    let expected = [
+        30.0, 40.0, 30.0, 50.0, angle, FRAC_PI_2, 7.0, 14.0, 30.0, 30.0, 0.0,
+    ];
     let all = dimensions(&env);
     assert_eq!(all.len(), expected.len());
     for (values, expected) in all.iter().zip(expected) {
@@ -552,4 +568,24 @@ fn the_standard_style_takes_the_dimensions_that_name_none() {
         json!({"name": "standard", "overall_scale": 50.0}),
     );
     assert!(styled(&env));
+}
+
+#[test]
+fn an_ordinate_is_typed_from_the_current_origin_and_survives_dxf() {
+    let mut env = drawing();
+    line(&mut env, [10.0, 0.0], [30.0, 40.0]);
+    env.run(
+        "draftbuilder.precision.ucs",
+        json!({"mode": "origin", "origin": [10.0, 0.0]}),
+    );
+    type_lines(&env, &["DOR", "20,40", "y", "20,80"]);
+    type_lines(&env, &["DIMORDINATE", "20,40", "22,80"]);
+    assert_eq!(all_measured(&env), [40.0, 10.0]);
+    let path = env.path("ordinate.dxf");
+    env.run("draftbuilder.drawing.save_dxf", json!({"path": path}));
+    let bytes = std::fs::read(&path).unwrap();
+    let mut read = Env::new();
+    let path = read.write("ordinate.dxf", &bytes);
+    read.run("draftbuilder.drawing.open_dxf", json!({"path": path}));
+    assert_eq!(all_measured(&read), [40.0, 10.0]);
 }

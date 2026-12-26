@@ -189,6 +189,16 @@ db-cmd-draw-wipeout-first = Specify first point or [Polyline]:
 db-cmd-draw-wipeout-next = Specify next point or [Enter to close]:
 db-cmd-draw-wipeout-object = Select a closed polyline:
 db-cmd-draw-wipeout-option-polyline = Polyline
+db-cmd-draw-revcloud-label = Revision cloud
+db-cmd-draw-revcloud-description = Draws a polyline of arcs along a rectangle, a polygon or an object.
+db-cmd-draw-revcloud-first = Specify first corner or [Polygon/Object/Arc length]:
+db-cmd-draw-revcloud-second = Specify opposite corner:
+db-cmd-draw-revcloud-corner = Specify corner of the cloud:
+db-cmd-draw-revcloud-object = Select the object the cloud replaces:
+db-cmd-draw-revcloud-arc-length = Specify arc length:
+db-cmd-draw-revcloud-option-polygon = Polygon
+db-cmd-draw-revcloud-option-object = Object
+db-cmd-draw-revcloud-option-arc = Arc length
 db-cmd-draw-rectangle-option-fillet = Fillet
 db-cmd-draw-rectangle-option-chamfer = Chamfer
 db-cmd-draw-rectangle-option-width = Width
@@ -601,6 +611,10 @@ db-cmd-text-edit-label = Edit text
 db-cmd-text-edit-description = Replaces the characters of a text and keeps its format.
 db-cmd-text-edit-object = Select a text:
 db-cmd-text-edit-content = Enter new text:
+db-cmd-text-find-label = Find and replace
+db-cmd-text-find-description = Finds a text in texts, attribute values and dimensions, selects the objects and replaces it.
+db-cmd-text-find-find = Enter the text to find:
+db-cmd-text-find-replace = Enter the replacement, or press Enter to only find:
 db-cmd-text-style-label = Text style
 db-cmd-text-style-description = Creates a text style, or changes the style that has the name.
 db-cmd-text-style-name = Enter name of text style:
@@ -661,6 +675,11 @@ db-cmd-dimension-option-style = Style
 db-cmd-dimension-option-object = Object
 db-cmd-dimension-option-rotated = Rotated
 db-cmd-dimension-option-vertex = Vertex
+db-cmd-dimension-option-ordinate-x = X
+db-cmd-dimension-option-ordinate-y = Y
+db-cmd-dimension-ordinate-label = Ordinate dimension
+db-cmd-dimension-ordinate-description = Writes the X or the Y coordinate of a point at the end of a leader.
+db-cmd-dimension-ordinate-feature = Specify the point to measure:
 db-cmd-dimension-style-label = Dimension style
 db-cmd-dimension-style-description = Creates a dimension style, or changes the style that has the name, and uses it for new dimensions.
 db-cmd-dimension-style-name = Enter name of dimension style:
@@ -669,6 +688,7 @@ db-cmd-dimension-style-text-height = Specify height of text:
 db-cmd-dimension-style-arrow-size = Specify size of arrowheads:
 db-cmd-dimension-style-precision = Specify number of decimals:
 db-cmd-dimension-style-unknown = No dimension style has that name.
+db-cmd-dimension-ordinate-rotated = An ordinate dimension needs a user coordinate system that is not turned.
 db-cmd-hatch-create-label = Hatch
 db-cmd-hatch-create-description = Fills the areas around points or inside objects with a pattern or a solid color.
 db-cmd-hatch-point = Specify a point inside an area:
@@ -818,3 +838,14 @@ db-cmd-ask-source = Select source object:
 db-cmd-ask-layers = Enter names of layers:
 db-cmd-ask-target = Enter name of target layer:
 db-cmd-ask-layer-name = Enter name of layer:
+
+db-report-distance = Distance = { $distance }, X = { $x }, Y = { $y }, angle = { $angle }
+db-report-point = X = { $x }, Y = { $y }
+db-report-area = Area = { $area }, perimeter = { $perimeter }
+db-report-length = Total length = { $length }
+db-report-object = { $kind }, layer { $layer }
+db-report-object-length = { $kind }, layer { $layer }, length { $length }
+db-report-more = Objects not listed: { $count }
+db-report-centroid = Centroid: X = { $x }, Y = { $y }
+db-report-found = Found: { $found }, objects: { $objects }
+db-report-replaced = Replaced: { $replaced }, objects left as they are: { $kept }

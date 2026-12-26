@@ -25,6 +25,7 @@ mod point;
 mod polygon;
 mod polyline;
 mod rectangle;
+mod revcloud;
 mod spline;
 mod wipeout;
 
@@ -65,6 +66,7 @@ pub fn register(registry: &mut Registry) -> Result<()> {
         .chain(construction::specs())
         .chain(polyline::specs())
         .chain(rectangle::specs())
+        .chain(revcloud::specs())
         .chain(polygon::specs())
         .chain(circle::specs())
         .chain(arc::specs())

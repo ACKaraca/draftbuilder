@@ -144,6 +144,16 @@ db-cmd-draw-wipeout-first = İlk noktayı veya [Çoklu çizgi] belirtin:
 db-cmd-draw-wipeout-next = Sonraki noktayı veya [kapatmak için Enter] belirtin:
 db-cmd-draw-wipeout-object = Kapalı bir çoklu çizgi seçin:
 db-cmd-draw-wipeout-option-polyline = Çoklu çizgi
+db-cmd-draw-revcloud-label = Revizyon bulutu
+db-cmd-draw-revcloud-description = Bir dikdörtgen, çokgen veya nesne boyunca yaylardan oluşan bir çoklu çizgi çizer.
+db-cmd-draw-revcloud-first = İlk köşeyi belirtin veya [Çokgen/Nesne/Yay uzunluğu]:
+db-cmd-draw-revcloud-second = Karşı köşeyi belirtin:
+db-cmd-draw-revcloud-corner = Bulutun köşesini belirtin:
+db-cmd-draw-revcloud-object = Buluta dönüşecek nesneyi seçin:
+db-cmd-draw-revcloud-arc-length = Yay uzunluğunu belirtin:
+db-cmd-draw-revcloud-option-polygon = Çokgen
+db-cmd-draw-revcloud-option-object = Nesne
+db-cmd-draw-revcloud-option-arc = Yay uzunluğu
 db-cmd-draw-rectangle-option-fillet = Köşe yuvarlatma
 db-cmd-draw-rectangle-option-chamfer = Pah
 db-cmd-draw-rectangle-option-width = Genişlik
@@ -603,6 +613,10 @@ db-cmd-text-edit-label = Metni düzenle
 db-cmd-text-edit-description = Bir metnin karakterlerini değiştirir, biçimini korur.
 db-cmd-text-edit-object = Bir metin seçin:
 db-cmd-text-edit-content = Yeni metni girin:
+db-cmd-text-find-label = Bul ve değiştir
+db-cmd-text-find-description = Yazılarda, öznitelik değerlerinde ve ölçülerde bir metni bulur, nesneleri seçer ve metni değiştirir.
+db-cmd-text-find-find = Aranacak metni girin:
+db-cmd-text-find-replace = Yerine yazılacak metni girin; yalnızca bulmak için Enter:
 db-cmd-text-style-label = Metin stili
 db-cmd-text-style-description = Bir metin stili oluşturur veya bu adı taşıyan stili değiştirir.
 db-cmd-text-style-name = Metin stilinin adını girin:
@@ -663,6 +677,11 @@ db-cmd-dimension-option-style = Stil
 db-cmd-dimension-option-object = Nesne
 db-cmd-dimension-option-rotated = Döndürülmüş
 db-cmd-dimension-option-vertex = Tepe noktası
+db-cmd-dimension-option-ordinate-x = X
+db-cmd-dimension-option-ordinate-y = Y
+db-cmd-dimension-ordinate-label = Ordinat ölçüsü
+db-cmd-dimension-ordinate-description = Bir noktanın X veya Y koordinatını bir kılavuz çizginin ucuna yazar.
+db-cmd-dimension-ordinate-feature = Ölçülecek noktayı belirtin:
 db-cmd-dimension-style-label = Ölçü stili
 db-cmd-dimension-style-description = Bir ölçü stili oluşturur veya bu adı taşıyan stili değiştirir ve yeni ölçülerde kullanır.
 db-cmd-dimension-style-name = Ölçü stilinin adını girin:
@@ -671,6 +690,7 @@ db-cmd-dimension-style-text-height = Metin yüksekliğini belirtin:
 db-cmd-dimension-style-arrow-size = Ok ucu boyutunu belirtin:
 db-cmd-dimension-style-precision = Ondalık basamak sayısını belirtin:
 db-cmd-dimension-style-unknown = Bu adda bir ölçü stili yok.
+db-cmd-dimension-ordinate-rotated = Ordinat ölçüsü, döndürülmemiş bir kullanıcı koordinat sistemi ister.
 db-cmd-hatch-create-label = Tarama
 db-cmd-hatch-create-description = Noktaların çevresindeki veya nesnelerin içindeki alanları bir desenle veya düz renkle doldurur.
 db-cmd-hatch-point = Bir alanın içinde bir nokta belirtin:
@@ -820,3 +840,14 @@ db-cmd-ask-source = Özellikleri alınacak nesneyi seçin:
 db-cmd-ask-layers = Katmanların adlarını girin:
 db-cmd-ask-target = Hedef katmanın adını girin:
 db-cmd-ask-layer-name = Katmanın adını girin:
+
+db-report-distance = Uzaklık = { $distance }, X = { $x }, Y = { $y }, açı = { $angle }
+db-report-point = X = { $x }, Y = { $y }
+db-report-area = Alan = { $area }, çevre = { $perimeter }
+db-report-length = Toplam uzunluk = { $length }
+db-report-object = { $kind }, katman { $layer }
+db-report-object-length = { $kind }, katman { $layer }, uzunluk { $length }
+db-report-more = Listelenmeyen nesne sayısı: { $count }
+db-report-centroid = Ağırlık merkezi: X = { $x }, Y = { $y }
+db-report-found = Bulunan: { $found }, nesne: { $objects }
+db-report-replaced = Değiştirilen: { $replaced }, olduğu gibi kalan nesne: { $kept }

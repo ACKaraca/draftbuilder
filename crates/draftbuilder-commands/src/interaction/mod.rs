@@ -49,6 +49,7 @@ mod controller;
 mod fields;
 mod gather;
 mod lookup;
+mod report;
 mod resolution;
 
 use arc_base::ObjectId;
@@ -204,6 +205,9 @@ pub enum LineRole {
     /// A pick of a repeating command (trim, extend, offset) that changed nothing; the text is the
     /// command's identifier.
     Failed,
+    /// What a command found (a distance, an area, the number of texts); the text is the identifier of
+    /// the message, which takes the arguments of the line.
+    Report,
 }
 
 /// One line of the command history.
@@ -211,8 +215,10 @@ pub enum LineRole {
 pub struct HistoryLine {
     /// What the line is.
     pub role: LineRole,
-    /// The text: the typed line or a command identifier.
+    /// The text: the typed line, a command identifier or a message identifier.
     pub text: String,
+    /// The arguments of the message of a [`LineRole::Report`]; empty for every other line.
+    pub args: Vec<(&'static str, String)>,
 }
 
 /// One keyword option of the active prompt.
