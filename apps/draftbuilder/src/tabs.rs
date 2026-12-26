@@ -372,6 +372,22 @@ fn files() -> CommandGroup {
                 "write-block",
                 ButtonSize::Small,
             ),
+            button(
+                Label {
+                    message_id: "draftbuilder-tool-attach",
+                },
+                "XATTACH",
+                "attach",
+                ButtonSize::Large,
+            ),
+            button(
+                Label {
+                    message_id: "draftbuilder-tool-xref",
+                },
+                "XREF",
+                "references",
+                ButtonSize::Small,
+            ),
         ],
     )
 }
@@ -854,6 +870,8 @@ pub fn icons() -> Vec<(String, String)> {
         "block-create",
         "insert-file",
         "write-block",
+        "attach",
+        "references",
         "attribute-define",
         "attribute-edit",
         "paste",

@@ -46,6 +46,26 @@ const INSERTED: Message = Message {
 const KEPT: Message = Message {
     message_id: "db-report-block-kept",
 };
+/// The most references XREF writes to the history.
+const MAX_REFERENCES: usize = 200;
+const REFERENCES_NONE: Message = Message {
+    message_id: "db-report-xref-none",
+};
+const REFERENCE_LOADED: Message = Message {
+    message_id: "db-report-xref-loaded",
+};
+const REFERENCE_CHANGED: Message = Message {
+    message_id: "db-report-xref-changed",
+};
+const REFERENCE_UNLOADED: Message = Message {
+    message_id: "db-report-xref-unloaded",
+};
+const REFERENCE_NOT_FOUND: Message = Message {
+    message_id: "db-report-xref-not-found",
+};
+const REFERENCE_UNREADABLE: Message = Message {
+    message_id: "db-report-xref-unreadable",
+};
 const WRITTEN: Message = Message {
     message_id: "db-report-block-written",
 };
@@ -85,6 +105,44 @@ fn object(item: &Value) -> HistoryLine {
     }
     args.push(("length", length));
     line(OBJECT_LENGTH, args)
+}
+
+/// The line of one external reference.
+fn reference(item: &Value) -> HistoryLine {
+    let message = match at(item, "/status").as_str() {
+        "loaded" => REFERENCE_LOADED,
+        "changed" => REFERENCE_CHANGED,
+        "unloaded" => REFERENCE_UNLOADED,
+        "not_found" => REFERENCE_NOT_FOUND,
+        _ => REFERENCE_UNREADABLE,
+    };
+    line(
+        message,
+        vec![("name", at(item, "/name")), ("path", at(item, "/path"))],
+    )
+}
+
+/// The line with the names for which the definition of the drawing holds.
+fn kept(value: &Value) -> Option<HistoryLine> {
+    let kept = value.get("kept").and_then(Value::as_array)?;
+    let kept: Vec<&str> = kept.iter().filter_map(Value::as_str).collect();
+    (!kept.is_empty()).then(|| line(KEPT, vec![("names", kept.join(", "))]))
+}
+
+/// One line per reference of the drawing.
+fn references(value: &Value) -> Vec<HistoryLine> {
+    let references = value.get("references").and_then(Value::as_array);
+    let mut out: Vec<HistoryLine> = references
+        .into_iter()
+        .flatten()
+        .take(MAX_REFERENCES)
+        .map(reference)
+        .collect();
+    if out.is_empty() {
+        out.push(line(REFERENCES_NONE, Vec::new()));
+    }
+    out.extend(kept(value));
+    out
 }
 
 /// The lines that tell the result `value` of `command`; none for a command that only changes the
@@ -169,17 +227,10 @@ pub(super) fn lines(command: &str, value: &Value) -> Vec<HistoryLine> {
                     ("objects", at(value, "/objects")),
                 ],
             )];
-            let kept = value.get("kept").and_then(Value::as_array);
-            let kept: Vec<&str> = kept
-                .into_iter()
-                .flatten()
-                .filter_map(Value::as_str)
-                .collect();
-            if !kept.is_empty() {
-                out.push(line(KEPT, vec![("names", kept.join(", "))]));
-            }
+            out.extend(kept(value));
             out
         }
+        crate::block::MANAGE => references(value),
         crate::block::WRITE => vec![line(
             WRITTEN,
             vec![

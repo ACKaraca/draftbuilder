@@ -511,6 +511,33 @@ values that a reference shows into single-line texts.
 
 Tests: `crates/draftbuilder-commands/tests/block.rs` and `block_file.rs`.
 
+### External references (Phase-1 rows of DB-XREF)
+
+| Capability ([rows of 12-references-underlays](../product/capabilities/12-references-underlays.md)) | Command (typed name) | Built | Not built |
+|---|---|---|---|
+| Attach a drawing | `draftbuilder.xref.attach` (`XATTACH`, `XA`) | The model space of a DXF or DWG file, shown at any number of points with a scale per axis and a rotation, from its `$INSBASE` and in the unit of this drawing. A file that is attached already gets another placement. As an overlay it is not shown in a drawing that references this one | A choice of the path type |
+| List and change references | `draftbuilder.xref.manage` (`XREF`, `XR`) | The name, path, found file, state (loaded, changed, unloaded, not found, unreadable) and number of placements of every reference; reload, unload, detach, bind and a new path, each for the named references or all, in one undo step | A panel; opening a referenced drawing; a notification when a file changes; search folders |
+| Clip | Not built | A clip boundary of a DXF file is not read | |
+
+A reference is an `arc-doc` link object with the path and a placed reference of `arc-draft`; the drawing
+holds none of the content of the other file. `links::of` finds and reads the files the first time a snapshot is
+drawn, picked, snapped to or plotted, and keeps them until a reload. A path is tried from the folder of the
+drawing, then the file name in that folder. References in referenced drawings are followed, a cycle once.
+
+Files are read through the read roots of the session that opened the drawing or attached the reference. The
+window opens a drawing for a person, so its references may be in any local folder. A path to another machine
+is never followed. A package (`.draftb`) says nothing about who may read, so its references show after `XREF`
+with reload.
+
+A save writes the references as external reference blocks. An attached file in the folder of the drawing or
+beside it gets a relative path; a path that came with the drawing stays as it was. A bound reference
+becomes a block with the name of the reference, by the rules of `INSERTFILE`: the drawing's own definition
+holds for a layer, style or block name it has.
+
+The layers of a referenced drawing are shown as they are there and cannot be switched here.
+
+Tests: `crates/draftbuilder-commands/tests/xref.rs`.
+
 ### Hatch commands (Phase-1 rows of DB-HATCH)
 
 The hatch commands are the `draftbuilder.hatch.*` family in `draftbuilder-commands`, one module per command
@@ -1029,7 +1056,7 @@ belong to the window. The lookups are tested in `tests/command_lookup.rs`.
 - PAN moves the view of the window by the displacement between two points and is no undo step.
 - Files. `NEW`, `OPEN`, `SAVE`, `QSAVE`, `SAVEAS`, `CLOSE`, `QUIT` and `EXIT`, typed with no command waiting,
   run the file commands of the shell; `OPEN` and `SAVEAS` take a file after the name. A prompt for a file (`PLOT`,
-  `HATCHLOAD`, `INSERTFILE`, `WBLOCK`) opens the file window when Enter is pressed, and takes a name without a folder as a file in the
+  `HATCHLOAD`, `INSERTFILE`, `WBLOCK`, `XATTACH`, `XREF`) opens the file window when Enter is pressed, and takes a name without a folder as a file in the
   folder of the drawing.
 
 The headless tests (`tests/interaction.rs`) drive the controller with event sequences on a metric drawing

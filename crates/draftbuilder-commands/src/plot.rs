@@ -16,7 +16,8 @@ use arc_command::{
 use arc_doc::Snapshot;
 use arc_draft::display::{DisplayOptions, Lists};
 use arc_draft::plot::{
-    Paper as Page, PlotArea, PlotOptions, PlotScale, PlotStream, layout_stream, model_stream,
+    Paper as Page, PlotArea, PlotOptions, PlotScale, PlotStream, layout_stream_with_links,
+    model_stream_with_links,
 };
 use arc_draft::raster::{RasterOptions, render};
 use arc_io_dxf::loss::{Direction, LossHeader, LossReport, LossSummary};
@@ -307,7 +308,18 @@ fn model_page(snapshot: &Snapshot, p: &PlotParams) -> Result<(PlotStream, bool)>
         annotation_scale: crate::annotation::shown(snapshot, Some(space)),
         ..DisplayOptions::default()
     };
-    let stream = model_stream(snapshot, Lists::Direct, space, &page, &options, &display)?;
+    let links = crate::links::of(snapshot);
+    let links = links.as_ref();
+    let stream = model_stream_with_links(
+        snapshot,
+        Lists::Direct,
+        links,
+        space,
+        &page,
+        &options,
+        &display,
+    )?
+    .stream;
     // The area is centered, so one that is too large is cut to the full printable side.
     let [low, high] = stream.area;
     let cropped = p.scale.is_some()
@@ -336,7 +348,11 @@ fn layout_page(snapshot: &Snapshot, name: &str, p: &PlotParams) -> Result<(PlotS
         .style_table
         .as_deref()
         .is_some_and(|name| stored_name(snapshot, name).ok().as_deref() != Some(name));
-    let stream = layout_stream(snapshot, Lists::Direct, layout, &options, &display)?;
+    let links = crate::links::of(snapshot);
+    let links = links.as_ref();
+    let stream =
+        layout_stream_with_links(snapshot, Lists::Direct, links, layout, &options, &display)?
+            .stream;
     Ok((stream, missing))
 }
 

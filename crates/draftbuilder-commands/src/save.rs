@@ -220,6 +220,7 @@ const PRODUCT_KINDS: &[&str] = &[
     arc_draft::types::POLYLINE,
     arc_draft::types::SPLINE,
     arc_draft::types::BLOCK_REF,
+    arc_draft::types::EXTERNAL_REF,
     // An array is written as block references and reported as approximated, which the check
     // skips. The export drops an array it cannot place (a path it cannot read, or more items than an
     // array may hold); that drop refuses the save.
@@ -342,6 +343,7 @@ fn save_drawing(ctx: &mut Context<'_>, p: SaveParams) -> Result<SaveResult> {
         annotation_scale: crate::annotation::stored(&snapshot),
     };
     let mut exported = export(&snapshot, space, &request)?;
+    crate::links::write_paths(&snapshot, &mut exported.drawing, Path::new(&p.path));
     // The drawing's settings replace the header values the export wrote under the same names.
     for variable in crate::settings::header::header_values(&snapshot) {
         set_header(&mut exported.drawing, variable);

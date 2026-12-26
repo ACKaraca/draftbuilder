@@ -139,7 +139,9 @@ fn script_file(text: &str) -> Option<&str> {
 }
 
 /// The commands whose `path` prompt takes a file.
-const FILE_PROMPTS: [&str; 4] = [
+const FILE_PROMPTS: [&str; 6] = [
+    crate::block::ATTACH,
+    crate::block::MANAGE,
     crate::plot::PLOT,
     crate::hatch::LOAD_PATTERNS,
     crate::block::INSERT_FILE,

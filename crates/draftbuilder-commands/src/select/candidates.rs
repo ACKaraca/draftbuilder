@@ -7,7 +7,7 @@
 //! primitives of nested content on an off or frozen layer (in any layer of their chain) are left
 //! out of its geometry, and the entity's own layer decides the lock.
 //!
-//! Geometry: the display list of the entity ([`arc_draft::display::entity_list`]). A stroke gives
+//! Geometry: the display list of the entity ([`arc_draft::display::entity_list_with_links`]). A stroke gives
 //! its whole curve (dashes and clipped pieces do not change the object), a fill, a wipeout mask
 //! and every loop of a region give their boundary curves, a point gives the point. Text drawn with
 //! a stroke font gives its exact curves. Text drawn with an outline font gives the box of its
@@ -22,7 +22,7 @@ use arc_base::math::Point2;
 use arc_base::{Error, ObjectId, Result};
 use arc_doc::relationship::ReferenceField;
 use arc_doc::{Snapshot, Value};
-use arc_draft::display::{DisplayOptions, Primitive, Shape, entity_list};
+use arc_draft::display::{DisplayOptions, Primitive, Shape, entity_list_with_links};
 use arc_draft::types::{ENTITIES, LAYER, entity, layer};
 use arc_geom::{Aabb2, Curve2, Polyline2, PolylineVertex, SpatialIndex2};
 
@@ -235,6 +235,7 @@ pub(crate) fn gather(snapshot: &Snapshot, space: ObjectId, options: Options) -> 
     }
     let default = default_layer(snapshot);
     let scale = crate::annotation::shown(snapshot, Some(space));
+    let links = crate::links::of(snapshot);
     let mut items = Vec::new();
     let mut skipped = 0_u64;
     for id in ids {
@@ -242,7 +243,8 @@ pub(crate) fn gather(snapshot: &Snapshot, space: ObjectId, options: Options) -> 
             continue;
         }
         // An entity whose display list fails is left out and counted in `skipped`.
-        let Ok(list) = entity_list(snapshot, id, &DisplayOptions::default()) else {
+        let display = DisplayOptions::default();
+        let Ok(list) = entity_list_with_links(snapshot, links.as_ref(), id, &display) else {
             skipped += 1;
             continue;
         };

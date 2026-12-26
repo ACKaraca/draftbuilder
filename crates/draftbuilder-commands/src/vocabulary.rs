@@ -449,6 +449,18 @@ pub const NAMES: &[Name] = &[
         aliases: &["W"],
     },
     Name {
+        id: "draftbuilder.xref.attach",
+        area: Area::Block,
+        typed: Some("XATTACH"),
+        aliases: &["XA"],
+    },
+    Name {
+        id: "draftbuilder.xref.manage",
+        area: Area::Block,
+        typed: Some("XREF"),
+        aliases: &["XR"],
+    },
+    Name {
         id: "draftbuilder.block.attribute_define",
         area: Area::Block,
         typed: Some("ATTDEF"),

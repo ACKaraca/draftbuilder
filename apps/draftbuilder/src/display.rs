@@ -7,14 +7,16 @@ use arc_doc::events::Changes;
 use arc_doc::{ReferenceField, Snapshot};
 use arc_draft::types::SPACE;
 use arc_gpu::Extraction;
-use arc_gpu::draft::{DraftOptions, space_extractions};
+use arc_gpu::draft::{DraftOptions, space_extractions_with_links};
 use draftbuilder_commands::error::codes;
 
 /// The drawn objects of the model space, one extraction each, for a view asked for by a program.
 pub(crate) fn model_space(snapshot: &Snapshot) -> Result<Vec<(ObjectId, Extraction)>> {
     let space = draftbuilder_commands::model_space(snapshot)
         .ok_or_else(|| Error::new(codes::NO_MODEL_SPACE))?;
-    let drawn = space_extractions(snapshot, space, &DraftOptions::default())?;
+    let links = draftbuilder_commands::links::of(snapshot);
+    let drawn =
+        space_extractions_with_links(snapshot, links.as_ref(), space, &DraftOptions::default())?;
     Ok(drawn
         .into_iter()
         .map(|(id, d)| (id, d.extraction))

@@ -15,7 +15,7 @@ use arc_command::{
 use arc_doc::Snapshot;
 use arc_draft::types::SpaceUnit;
 use arc_draft_dxf::commands::DxfVersion;
-use arc_io_dxf::model::{Block, BlockBegin, HeaderVariable, SeqEnd};
+use arc_io_dxf::model::{Block, BlockBegin, HeaderVariable, Insert, SeqEnd};
 use arc_io_dxf::{Drawing, Entity, EntityKind, Group, Value};
 use draftbuilder_io::report::merge;
 use draftbuilder_io::save::{Request, export};
@@ -211,6 +211,30 @@ fn space_to_block(drawing: &mut Drawing, name: &str) -> Result<()> {
     Ok(())
 }
 
+/// The name of the block that holds the content of a drawing whose base point is not the origin.
+const MOVED: &str = "ARC-BASE";
+
+/// Makes a drawing that was read ready to be placed in another: the content of the block `block`, or, with
+/// `None`, a model space whose origin is the insertion base point.
+pub(crate) fn prepare(drawing: &mut Drawing, block: Option<&str>) -> Result<()> {
+    if let Some(name) = block {
+        return space_to_block(drawing, name);
+    }
+    let base = drawing.header_variable(BASE_VARIABLE).unwrap_or_default();
+    let moved = |g: &Group| {
+        matches!(g.code, 10 | 20) && matches!(g.value, Value::Double(value) if value != 0.0)
+    };
+    if base.iter().any(moved) {
+        space_to_block(drawing, MOVED)?;
+        let insert = Insert {
+            block: MOVED.to_owned(),
+            ..Insert::default()
+        };
+        drawing.entities = vec![Entity::new(EntityKind::Insert(insert))];
+    }
+    Ok(())
+}
+
 /// Moves the content of the block `name` of an exported drawing to its model space.
 fn block_to_space(drawing: &mut Drawing, name: &str) {
     let Some(index) = drawing.blocks.iter().position(|b| is_named(b, name)) else {
@@ -234,7 +258,7 @@ fn block_to_space(drawing: &mut Drawing, name: &str) {
 }
 
 /// The name of the block of the file at `path`.
-fn name_of_file(path: &str) -> String {
+pub(super) fn name_of_file(path: &str) -> String {
     let stem = Path::new(path).file_stem().and_then(|s| s.to_str());
     stem.unwrap_or_default().trim().to_owned()
 }
@@ -254,6 +278,8 @@ fn insert_file(ctx: &mut Context<'_>, p: InsertFileParams) -> Result<InsertFileR
         let (source, opened) = scratch(ctx.session(), move |ctx| {
             open_output(ctx, output, format, None)
         })?;
+        let links = crate::links::all(&source);
+        crate::links::home(&links, Some(path), ctx.session(), false);
         report = opened.report;
         if let Some(own) = own {
             erase_entities(ctx, &entities_of(&snapshot, own))?;
@@ -358,6 +384,7 @@ fn write(ctx: &mut Context<'_>, p: BlockWriteParams) -> Result<BlockWriteResult>
         annotation_scale: crate::annotation::stored(&source),
     };
     let mut exported = export(&drawing, space, &request)?;
+    crate::links::write_paths(&drawing, &mut exported.drawing, path);
     if let Some(name) = &p.block {
         block_to_space(&mut exported.drawing, name);
     }

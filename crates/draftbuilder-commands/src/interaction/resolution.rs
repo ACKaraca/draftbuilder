@@ -75,7 +75,12 @@ impl Resolver {
             // The bounds and tolerance of the query are the defaults of every query of the
             // controller, so the index serves all of them.
             let query = SnapQuery::new(Point2::new(0.0, 0.0), 1.0, SnapModes::ALL, drafting());
-            let index = SnapIndex::build(snapshot, space, &query)?;
+            let index = SnapIndex::build_with_links(
+                snapshot,
+                crate::links::of(snapshot).as_ref(),
+                space,
+                &query,
+            )?;
             self.builds += 1;
             self.cache = Some(Cached {
                 revision,

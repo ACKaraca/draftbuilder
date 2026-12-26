@@ -10,7 +10,7 @@ use arc_base::{Dimension, Error, ObjectId, Result};
 use arc_command::{Accept, CommandSpec, Context, IdParam, Prompt, PromptInput, PromptState, Step};
 
 use arc_doc::{FieldPath, Header, Snapshot, StoredForeign, Value};
-use arc_draft::display::{DisplayOptions, Lists, Primitive, Shape, space_list};
+use arc_draft::display::{DisplayOptions, Lists, Primitive, Shape, space_list_with_links};
 use arc_draft::layout::{LAYOUT, VIEWPORT, settings, sheet_size, viewport};
 use arc_draft::types::{ENTITIES, SPACE, SpaceKind, SpaceUnit, defaults, table};
 use arc_draft_dxf::fields::name_of;
@@ -435,7 +435,8 @@ fn extents(snapshot: &Snapshot, space: ObjectId) -> Result<Option<Aabb2>> {
         annotation_scale: crate::annotation::shown(snapshot, Some(space)),
         ..DisplayOptions::default()
     };
-    let list = space_list(snapshot, Lists::Direct, space, &options)?;
+    let links = crate::links::of(snapshot);
+    let list = space_list_with_links(snapshot, Lists::Direct, links.as_ref(), space, &options)?;
     Ok(box_of(&list.primitives))
 }
 
