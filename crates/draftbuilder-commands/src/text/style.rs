@@ -1,7 +1,7 @@
 //! STYLE (`draftbuilder.text.style`, typed `STYLE`): creates the text style of a name, or changes
 //! the values given of the style that has it. Every text that uses the style follows.
 
-use arc_base::{Dimension, Error, Quantity, Result};
+use arc_base::{Dimension, Error, ObjectId, Quantity, Result};
 use arc_command::{Accept, CommandSpec, Context, IdParam, Prompt, PromptInput, PromptState, Step};
 use arc_doc::{FieldPath, Header, Value};
 use arc_draft::style::{MAX_OBLIQUE, TEXT_STYLE};
@@ -13,6 +13,7 @@ use serde::{Deserialize, Serialize};
 use super::{invalid, style_named, text};
 use crate::draw::create::{done, from_meters, machine, meters_per_unit};
 use crate::error::{Message, codes};
+use crate::fold::fold;
 use crate::layer::valid_name;
 
 /// Parameters of `draftbuilder.text.style`. A value left out keeps the style's, or takes the
@@ -85,6 +86,41 @@ pub(crate) fn check_name(name: &str) -> Result<()> {
     } else {
         Err(Error::new(codes::NAME_INVALID).with_detail("name", name))
     }
+}
+
+/// The style a drawing file gives an entity that names none.
+pub(crate) const STANDARD: &str = "Standard";
+
+/// The style of the type `key` named `name`, made with the defaults of the type when there is none, and
+/// whether it was made. The entities of the type `users` have a field `style` for it.
+pub(crate) fn named_or_new(
+    ctx: &mut Context<'_>,
+    key: &str,
+    users: &str,
+    name: &str,
+) -> Result<(ObjectId, bool)> {
+    let snapshot = ctx.snapshot().clone();
+    if let Some(id) = style_named(&snapshot, key, name) {
+        return Ok((id, false));
+    }
+    let mut values = types::defaults(snapshot.registry(), key);
+    if let Some(slot) = values.get_mut(types::table::NAME) {
+        *slot = Some(Value::String(name.to_owned()));
+    }
+    let id = ctx.new_id();
+    let txn = ctx.txn()?;
+    txn.create(key, id, Header::default(), values)?;
+    // A drawing file gives an entity without a style this one, so it follows it from now on.
+    if fold(name) == fold(STANDARD) {
+        for (_, object) in snapshot.iter_type(users)? {
+            let reader = Reader::new(snapshot.registry(), users, &object.values);
+            if reader.get("style").is_none() {
+                let style = Some(Value::Reference(id));
+                txn.modify(object.id, FieldPath::new("style"), style)?;
+            }
+        }
+    }
+    Ok((id, true))
 }
 
 fn run(ctx: &mut Context<'_>, p: TextStyleParams) -> Result<TextStyleResult> {

@@ -1,5 +1,5 @@
 //! FIND (`draftbuilder.text.find`, typed `FIND`): finds a text in the single-line and paragraph
-//! texts, the attribute values of block references and the text of dimensions, selects the entities
+//! texts, the attribute values of block references, the texts of dimensions, multi-leaders and tables, selects the entities
 //! that hold it and, when a replacement is given, replaces it in one undo step. A found text is
 //! replaced inside one run of a paragraph, so the format of the runs stays; a text that starts in one
 //! run and ends in another is not found.
@@ -8,6 +8,8 @@ use arc_base::{Limits, ObjectId, Result};
 use arc_command::{CommandSpec, Context, IdParam, Prompt, PromptInput, PromptState, Step};
 use arc_doc::{FieldPath, Snapshot, Value};
 use arc_draft::dimension::{self, DIMENSION};
+use arc_draft::leader::{MULTILEADER, multi};
+use arc_draft::table::{Content, TABLE, Table};
 use arc_draft::text::{RICH_TEXT, TEXT, field, paragraphs_of, paragraphs_value, validate};
 use arc_draft::types::{BLOCK_REF, SPACE, text_at};
 use schemars::JsonSchema;
@@ -196,6 +198,32 @@ fn look(snapshot: &Snapshot, limits: &Limits, id: ObjectId, search: &Search<'_>)
             // An empty text gives the measured value back.
             hit.changes
                 .extend(new.map(|t| ("text_override", Value::String(t))));
+        }
+        MULTILEADER => {
+            let (found, new) = search.apply(text_at(&object.values, multi::TEXT).unwrap_or(""));
+            hit.found = found;
+            hit.empty = new.as_ref().is_some_and(String::is_empty);
+            hit.changes.extend(new.map(|t| ("text", Value::String(t))));
+        }
+        TABLE => {
+            let mut table = Table::from_values(&object.values);
+            let mut changed = false;
+            // Numbers and formulas are values, not texts.
+            for cell in &mut table.cells {
+                if let Content::Text { text, fields } = &mut cell.content {
+                    let (found, new) = search.apply(text);
+                    hit.found += found;
+                    if let Some(new) = new {
+                        *text = new;
+                        fields.clear();
+                        changed = true;
+                    }
+                }
+            }
+            if changed {
+                table.validate(limits)?;
+                hit.changes.extend(table.stored());
+            }
         }
         BLOCK_REF => {
             let mut values = attribute::current(&object.values);

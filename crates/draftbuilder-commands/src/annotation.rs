@@ -11,6 +11,7 @@ use arc_doc::{FieldPath, Snapshot, SourceMap, Value};
 use arc_draft::annotation::{Representation, representations};
 use arc_draft::dimension::{self, DIMENSION};
 use arc_draft::layout::{VIEWPORT, viewport};
+use arc_draft::leader::{MULTILEADER, multi};
 use arc_draft::text::{
     DEFAULT_HEIGHT, Paragraph, RICH_TEXT, TEXT, field, paragraphs_of, paragraphs_value,
 };
@@ -37,7 +38,7 @@ pub const NEW_OBJECTS: &str = "annotation.new_objects";
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ScaleParams {
-    /// The texts, paragraph texts and dimensions.
+    /// The texts, paragraph texts, dimensions and multi-leaders.
     #[schemars(length(min = 1, max = 10000))]
     pub objects: Vec<IdParam>,
     /// The scales to add, each as the N of 1:N. An object that is not annotative becomes annotative, at
@@ -136,7 +137,8 @@ fn reciprocals(name: &str, numbers: &[f64]) -> Result<Vec<f64>> {
     numbers.iter().map(scale).collect()
 }
 
-/// The sizes a text stores, times `factor`; none for a dimension, whose sizes are its style's.
+/// The sizes a text and the block of a multi-leader store, times `factor`; none for a dimension, whose sizes
+/// are its style's.
 fn sizes(
     snapshot: &Snapshot,
     key: &str,
@@ -147,6 +149,10 @@ fn sizes(
         return Vec::new();
     }
     let sized = |v: f64| rounded(v * factor);
+    if key == MULTILEADER {
+        let scale = f64_at(values, multi::BLOCK_SCALE).unwrap_or(1.0);
+        return vec![("block_scale", Value::F64(sized(scale)))];
+    }
     let style = match values.get(field::STYLE) {
         Some(Some(Value::Reference(style))) => Some(*style),
         _ => None,
@@ -345,7 +351,11 @@ fn loaded(
             let model = f64_at(values, index).unwrap_or(0.0);
             out.push((name, Value::F64(rounded(model * first.scale))));
         };
-        size("height", field::HEIGHT);
+        if key == MULTILEADER {
+            size("block_scale", multi::BLOCK_SCALE);
+        } else {
+            size("height", field::HEIGHT);
+        }
         if key == RICH_TEXT {
             size("width", field::WIDTH);
         }
@@ -355,7 +365,7 @@ fn loaded(
 
 fn next(state: &PromptState<'_>) -> Result<Step> {
     let Some(objects) = selection_answer(state, "objects") else {
-        let types = [TEXT, RICH_TEXT, dimension::DIMENSION];
+        let types = [TEXT, RICH_TEXT, dimension::DIMENSION, MULTILEADER];
         let accept = Accept::Selection {
             min: 1,
             max: None,

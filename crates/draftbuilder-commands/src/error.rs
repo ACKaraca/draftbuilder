@@ -164,6 +164,12 @@ pub mod codes {
         category: Category::NotFound,
         message_id: "db-cmd-dimension-style-unknown",
     };
+    /// No style of the kind asked for has the name given (detail `name`).
+    pub const STYLE_UNKNOWN: ErrorCode = ErrorCode {
+        code: "db.cmd.style_unknown",
+        category: Category::NotFound,
+        message_id: "db-cmd-style-unknown",
+    };
     /// An ordinate dimension was made in a turned user coordinate system.
     pub const DIMENSION_ORDINATE_ROTATED: ErrorCode = ErrorCode {
         code: "db.cmd.dimension_ordinate_rotated",
@@ -424,6 +430,7 @@ pub mod codes {
         LAYER_UNKNOWN,
         TEXT_STYLE_UNKNOWN,
         DIMENSION_STYLE_UNKNOWN,
+        STYLE_UNKNOWN,
         DIMENSION_ORDINATE_ROTATED,
         PATTERN_FILE_INVALID,
         BLOCK_EXISTS,

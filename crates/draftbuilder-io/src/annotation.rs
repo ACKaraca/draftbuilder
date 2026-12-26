@@ -17,6 +17,7 @@ use arc_doc::{Snapshot, Value};
 use arc_draft::annotation::{Representation, representations};
 use arc_draft::dimension::{self, DIMENSION};
 use arc_draft::layout::{VIEWPORT, viewport};
+use arc_draft::leader::{MULTILEADER, multi};
 use arc_draft::text::{self, RICH_TEXT, TEXT};
 use arc_draft::types::f64_at;
 use arc_io_dxf::{Drawing, Group, Value as Data};
@@ -61,6 +62,7 @@ pub fn fields(key: &str) -> Option<Fields> {
         TEXT => (text::field::TEXT_ANNOTATIVE, text::field::TEXT_SCALES),
         RICH_TEXT => (text::field::RICH_ANNOTATIVE, text::field::RICH_SCALES),
         DIMENSION => (dimension::field::ANNOTATIVE, dimension::field::SCALES),
+        MULTILEADER => (multi::ANNOTATIVE, multi::SCALES),
         _ => return None,
     };
     Some(Fields { annotative, scales })
@@ -80,6 +82,8 @@ pub fn anchor(key: &str, values: &[Option<Value>]) -> Point2 {
     if key == DIMENSION {
         let points = dimension::points_of(values);
         points.first().map_or_else(Point2::origin, |p| p.position)
+    } else if key == MULTILEADER {
+        point_at(values, multi::POSITION)
     } else {
         point_at(values, text::field::POSITION)
     }
