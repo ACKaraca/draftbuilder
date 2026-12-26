@@ -79,7 +79,9 @@ The first line of the script of a new drawing is `NEW`. `draftbuilder-cli comman
 
 ## Known limits
 
-- The window opens and saves DXF. DWG is not read or written yet.
+- The window opens DXF and DWG and saves DXF: saving a drawing from a DWG file asks for a new DXF file, and
+  the DWG file stays as it was. A line above the drawing names the kinds of objects of the file that are missing.
+  DWG files of programs other than ours have not been tried yet; reports are welcome.
 - A DXF drawing has no recovery after a crash; the yellow line above the drawing says so. Save often.
 - There are no dynamic blocks or constraints.
 - A plot goes to PDF, SVG, PNG or TIFF, not to a printer.

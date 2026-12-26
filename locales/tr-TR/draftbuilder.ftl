@@ -1,6 +1,8 @@
 # Messages owned by the DraftBuilder application in Turkish. Identifiers match locales/en-US/draftbuilder.ftl.
 
 draftbuilder-file-draftb = DraftBuilder çalışma belgesi
+draftbuilder-file-dwg = DWG çizimi
+draftbuilder-file-unread = Bu dosyadaki { $count } nesne çizime alınamadı: { $kinds }. Kaydedeceğiniz dosyada bulunmazlar; özgün dosyayı saklayın.
 draftbuilder-file-dxf = DXF çizimi
 draftbuilder-file-pdf = PDF belgesi (*.pdf)
 draftbuilder-file-svg = SVG çizimi (*.svg)

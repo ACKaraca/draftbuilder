@@ -22,6 +22,9 @@ draftbuilder-commands = { path = "../../crates/draftbuilder-commands" }
 draftbuilder-ui = { path = "../../crates/draftbuilder-ui" }
 serde_json = { workspace = true }
 
+[dev-dependencies]
+arc-io-dwg = { workspace = true, features = ["testing"] }
+
 [target.'cfg(windows)'.dependencies]
 rfd = { version = "0.18.0", default-features = false }
 

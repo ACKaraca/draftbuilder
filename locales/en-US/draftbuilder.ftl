@@ -2,6 +2,11 @@
 # title. Identifiers are registered in apps/draftbuilder/src/lib.rs.
 
 draftbuilder-file-draftb = DraftBuilder working document
+draftbuilder-file-dwg = DWG drawing
+draftbuilder-file-unread = { $count ->
+    [one] One entity of this file is not in the drawing
+   *[other] { $count } entities of this file are not in the drawing
+}: { $kinds }. They are missing from a file you save; keep the original.
 draftbuilder-file-dxf = DXF drawing
 draftbuilder-file-pdf = PDF document (*.pdf)
 draftbuilder-file-svg = SVG drawing (*.svg)

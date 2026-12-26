@@ -188,13 +188,25 @@ pub fn last_objects(snapshot: &Snapshot) -> Vec<ObjectId> {
     select::last_objects(snapshot)
 }
 
-/// Opens the DXF drawing at `path` as a new document with the product's types and validators:
-/// the native open of the application. `session` is the application's session with the read
-/// root of the file's directory, as the application passes it.
+/// Opens the DXF or DWG drawing at `path` as a new document with the product's types and
+/// validators: the native open of the application, without what [`open_counted`] adds.
 ///
 /// # Errors
-/// The errors of the document and of `draftbuilder.drawing.open_dxf`.
+/// The errors of [`open_counted`].
 pub fn open_document(path: &Path, config: DocumentConfig, session: &Session) -> Result<Document> {
+    open_counted(path, config, session).map(|(document, _)| document)
+}
+
+/// [`open_document`], with the entities of the file that the document does not hold. `session` is the application's session with the read root of the file's
+/// directory, as the application passes it.
+///
+/// # Errors
+/// The errors of the document and of `draftbuilder.drawing.open`.
+pub fn open_counted(
+    path: &Path,
+    config: DocumentConfig,
+    session: &Session,
+) -> Result<(Document, open::Unread)> {
     let document = Document::open(
         Snapshot::empty(Arc::new(types()?)),
         Arc::new(Evaluators::new()),
@@ -207,15 +219,16 @@ pub fn open_document(path: &Path, config: DocumentConfig, session: &Session) -> 
     let invocation = Invocation {
         seed: fresh_seed(),
         ..Invocation::new(
-            open::ID,
+            open::OPEN_ID,
             serde_json::json!({"path": absolute.to_string_lossy()}),
         )
     };
-    Invoker::new(&commands).invoke(&document, session, invocation)?;
+    let outcome = Invoker::new(&commands).invoke(&document, session, invocation)?;
     // A person opened the drawing: the drawings it refers to may be in another folder.
     let drawn = links::homed(&document.snapshot());
     links::home(&drawn, Some(&absolute), session, true);
-    Ok(document)
+    let unread = open::Unread::of(&outcome.value);
+    Ok((document, unread))
 }
 
 /// Saves `document` to `path` with `draftbuilder.drawing.save_dxf`: the native save of the

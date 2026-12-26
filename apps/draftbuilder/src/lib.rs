@@ -1,18 +1,22 @@
 //! The DraftBuilder desktop application (wiring only): the DraftBuilder type set and commands
 //! in the windowed shell of `arc-app`, with the viewport and the layout tabs of `draftbuilder-ui`
 //! drawing the current space. DXF is a native format of the application: a `.dxf` file
-//! opens and saves through the application's own open and save path. The binary builds this
+//! opens and saves through the application's own open and save path, and a `.dwg` file opens and is
+//! saved as DXF. The binary builds this
 //! product and starts the event loop; tests drive the same product headless.
 
+use std::path::Path;
 use std::sync::Arc;
 
+use arc_app::application::Banner;
 use arc_app::product::{
-    Entry, Extractor, FileType, NativeFormat, PathDialog, PathFilter, PathMode, Product,
+    Entry, Extractor, FileType, NativeFormat, Opened, PathDialog, PathFilter, PathMode, Product,
     ProductBuilder,
 };
 use arc_app::shell::{self, AssistantPanel, CommandLinePanel, OutlinerPanel, ShellConfig};
 use arc_base::{Error, Result};
-use arc_command::Clock;
+use arc_command::{Clock, Session};
+use arc_doc::DocumentConfig;
 use arc_doc::package::LockOwner;
 use arc_gpu::extract;
 use arc_ui::{Axis, Binding, Dock, DockLayout};
@@ -54,8 +58,28 @@ fn entry(id: &str, label: Message, make: fn() -> Box<dyn shell::Panel>) -> Entry
     }
 }
 
+/// Shown above a drawing whose file has entities that the drawing does not hold.
+const UNREAD: Message = Message {
+    message_id: "draftbuilder-file-unread",
+};
+
+/// Opens a DXF or DWG file, with a message when entities of the file are missing from the drawing.
+fn open_drawing(path: &Path, config: DocumentConfig, session: &Session) -> Result<Opened> {
+    let (document, unread) = draftbuilder_commands::open_counted(path, config, session)?;
+    let mut opened = Opened::from(document);
+    if unread.count > 0 {
+        opened.banners.push(
+            Banner::new(UNREAD.message_id)
+                .with("count", unread.count)
+                .with("kinds", unread.kinds),
+        );
+    }
+    Ok(opened)
+}
+
 /// The product of the application: the type set and commands of `draftbuilder-commands`, the
-/// shell commands and settings, the `draftb` package and the native `dxf` file type, the panels and the drafting extractor.
+/// shell commands and settings, the `draftb` package, the native `dxf` file type and `dwg` for
+/// reading, the panels and the drafting extractor.
 ///
 /// # Errors
 /// The registries' errors; none occur for this set.
@@ -83,13 +107,19 @@ pub fn product(clock: Arc<dyn Clock>, owner: LockOwner) -> Result<Product> {
         open: true,
         save: true,
     })?;
-    builder.opener(
-        "dxf",
-        NativeFormat::new(
-            draftbuilder_commands::open_document,
-            draftbuilder_commands::save_document,
-        ),
-    )?;
+    // Read only: a drawing from a DWG file is saved as DXF, which the shell asks a file for.
+    builder.file_type(FileType {
+        extension: "dwg".into(),
+        message_id: "draftbuilder-file-dwg".into(),
+        open: true,
+        save: false,
+    })?;
+    for extension in ["dxf", "dwg"] {
+        builder.opener(
+            extension,
+            NativeFormat::new(open_drawing, draftbuilder_commands::save_document),
+        )?;
+    }
     path_dialogs(&mut builder);
     let panels = [
         entry(
