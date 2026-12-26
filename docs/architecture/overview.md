@@ -439,9 +439,9 @@ refused (`db.cmd.value_invalid`), and an unknown style is `db.cmd.text_style_unk
 | Control codes | Control codes | Not built | Codes typed in a text are kept as characters; the decoder belongs to the DXF mapping of the foundation and is not public |
 | Paragraph text | `draftbuilder.text.paragraph` (`MTEXT`) | A paragraph per line, wrapped to a width; nine attachment points; height, rotation (typed form), style; the prompt form takes width and place from two corners, and the last height unless the height option sets one | The in-place editor; a fixed box height; an empty paragraph in the prompt form |
 | Character and paragraph formatting | Formatting | Not built | The foundation stores it (`core.draft.rich_text.set`); the DXF mapping of the foundation drops it with a loss item on open and on save |
-| Edit text | `draftbuilder.text.edit` (`TEXTEDIT`) | One line for a single-line text, a line per paragraph for a paragraph text. A paragraph whose text stays keeps its runs; a changed one keeps the paragraph format and the character format of its first run. Fields in changed text are dropped | The in-place editor; attribute definitions and dimension text |
+| Edit text | `draftbuilder.text.edit` (`TEXTEDIT`) | One line for a single-line text, a line per paragraph for a paragraph text. A paragraph whose text stays keeps its runs; a changed one keeps the paragraph format and the character format of its first run. Fields in changed text are dropped | The in-place editor; attribute definitions and dimension text. The text of a multi-leader is replaced as a whole |
 | Text styles | `draftbuilder.text.style` (`STYLE`) | Creates a style, or changes the values given of the style with the name: font, fixed height, width factor, oblique angle, backwards, upside down (the last two in the typed form) | A current style; the vertical flag (the foundation stores it and does not apply it); the annotation flag |
-| Find and replace | `draftbuilder.text.find` (`FIND`) | Finds a text in texts, paragraph texts, attribute values and dimension texts of the current space, the whole drawing or given objects, with case and whole-word choices, selects the objects and replaces in one undo step. An object on a locked layer and a text that would be empty stay as they are and are named | Table cells, which no command creates yet; wildcards; a text that spans two formats of a paragraph; a list with zoom |
+| Find and replace | `draftbuilder.text.find` (`FIND`) | Finds a text in texts, paragraph texts, attribute values, dimension texts, multi-leaders and the text cells of tables of the current space, the whole drawing or given objects, with case and whole-word choices, selects the objects and replaces in one undo step. An object on a locked layer and a text that would be empty stay as they are and are named | Numbers and formulas of a table; wildcards; a text that spans two formats of a paragraph; a list with zoom |
 
 Tests: `crates/draftbuilder-commands/tests/text.rs`.
 
@@ -464,12 +464,51 @@ forms use the last style set with `DIMSTYLE`. A dimension that measures nothing 
 | Baseline and continued | `draftbuilder.dimension.baseline` (`DIMBASELINE`, `DBA`), `draftbuilder.dimension.continue` (`DIMCONTINUE`, `DCO`) | From a linear or an aligned dimension, the last one by default, any number of points in one undo step; baseline lines lie four text heights of the style apart unless a spacing is given | Chains of angular dimensions; evening out existing chains |
 | Dimension styles | `draftbuilder.dimension.style` (`DIMSTYLE`, `D`, `DST`) | Creates a style, or changes the values given of the style with the name: overall scale, text height, text gap, arrow size, extension line gap and length, measurement scale, decimals (the prompt form takes the scale, text height, arrow size and decimals). A new style `Standard` takes the dimensions that name no style, as a saved file does | The other values of the foundation's style, which the DXF mapping does not keep; sub-styles; overrides; a style manager panel |
 | Ordinate | `draftbuilder.dimension.ordinate` (`DIMORDINATE`, `DOR`) | The X or the Y distance of a point from the origin of the current coordinate system, or from a given origin; without a choice the direction of the leader decides | A turned coordinate system is refused (`db.cmd.dimension_ordinate_rotated`): the foundation measures along the axes of the world |
-| Arc length | Not built | The foundation measures and draws it | The DXF mapping does not write it |
+| Arc length | `draftbuilder.dimension.arc_length` (`DIMARC`, `DAR`) | An arc, whose changes the dimension follows, or the arc of a polyline nearest to the dimension line, at fixed points | A part of an arc; the arc symbol and a leader. In a DXF file it is an angular dimension with a marker of its own, so other applications show an angle |
 
 Limits: a dimension cannot be mirrored or put in an array; a line that a dimension refers to is erased only
 together with the dimension.
 
 Tests: `crates/draftbuilder-commands/tests/dimension.rs`.
+
+### Multi-leader commands (Phase-1 rows of DB-DIM)
+
+The commands are in `leader.rs` of `draftbuilder-commands`; the entity, its style and its drawing are the
+foundation's. The sizes of a multi-leader are those of its style. The content is on the side of the landing
+point that the arrows are not. The prompt forms use the last style set or named; a style name that the drawing
+does not have is `db.cmd.style_unknown`.
+
+| Command (typed name) | Built | Not built |
+|---|---|---|
+| `draftbuilder.leader.create` (`MLEADER`, `MLD`) | A text of one or more lines, or a block at a scale; one or more lines with corners (the prompt form makes one straight line) | Spline lines; text wrapped to a width; attribute values of the block |
+| `draftbuilder.leader.edit` (`MLEADEREDIT`, `MLE`) | Adds lines, and removes the line whose arrow is nearest to a point; the last line stays | Aligning and collecting several multi-leaders |
+| `draftbuilder.leader.style` (`MLEADERSTYLE`, `MLS`) | Creates a style, or changes the values given of the style with the name: text style and height, arrowhead and its size, length of the landing, gap (the prompt form takes the height and the two lengths) | A style manager panel; overrides of one multi-leader |
+
+`TEXTEDIT` replaces the text, `FIND` searches it, `OBJECTSCALE` makes the object annotative, and the grips move
+an arrow, a corner or the content alone.
+
+Tests: `crates/draftbuilder-commands/tests/leader.rs`.
+
+### Table commands (Phase-1 rows of DB-TEXT)
+
+The commands are in `table/` of `draftbuilder-commands`; the entity, its formulas and its drawing are the
+foundation's. A cell is named by its column and row, such as `B3`. What is typed into a cell is a formula after
+`=`, a number when it reads as a plain number, else a text; a text after `'` stays a text. In the window a cell
+is chosen by a click in it. A formula takes the functions of the expression language of the foundation, with
+`SUM`, `AVERAGE` and `COUNT` over cells and ranges such as `B2:B9`. A range is kept as the list of its cells.
+Formulas follow inserted and deleted rows and columns: one inserted inside a range joins it, and one whose cell
+a calculation needs is not deleted. An empty cell counts as zero.
+
+| Command (typed name) | Built | Not built |
+|---|---|---|
+| `draftbuilder.table.create` (`TABLE`, `TB`) | Columns and data rows, with a merged title row and a header row unless left out; contents, sizes, rotation and style | A table linked to a file or made from the properties of objects |
+| `draftbuilder.table.edit` (`TABLEDIT`) | Writes texts, numbers, formulas and blocks into any number of cells in one undo step | Typing in place; the format of one cell; text of more than one line in a cell after a DXF round trip |
+| `draftbuilder.table.modify` (`TABLEMODIFY`, `TM`) | Inserts and deletes a row or a column, merges and separates cells, sets the height of a row or the width of a column | Dragging the borders; breaking a table into parts by a command |
+| `draftbuilder.table.style` (`TABLESTYLE`, `TS`) | Creates a style, or changes the values given of the style with the name: cell margin, and for title, header and data rows the text style and height, alignment, borders and decimals (the prompt form takes the heights and the margin) | Fill colors; a style manager panel |
+
+Exploding a table or a multi-leader and writing a table to a file are not built.
+
+Tests: `crates/draftbuilder-commands/tests/table.rs`.
 
 ### Clipboard commands (DB-MOD-034, DB-MOD-035)
 
@@ -599,7 +638,7 @@ window keeps the view of each space while the drawing is open.
 | Layouts | `draftbuilder.layout.edit` (`LAYOUT`, `LO`) | `operation`: `new` makes an empty sheet in millimeters on A4 to A0 across or upright with 10 mm margins, `rename` and `delete` take a layout by name, and `set` makes one the current space (`Model` for the model space); a deleted layout takes its viewports and what is drawn on it along. Names are unique without regard to case, and `Model` is refused. The strip below the drawing has a tab for the model space and each layout, in the order of the opened file and then as they were made; a DXF file is saved with its own layouts first and the new ones by name | A menu on the tabs; a coordinate system, grid and snap of its own for each space; working in the model space through a viewport; copying, reordering and layouts of a template |
 | Page setups | `draftbuilder.layout.page_setup` (`PAGESETUP`) | Changes the paper (A4 to A0), the orientation, one margin for every edge in millimeters, the plotted part of the sheet (inside the margins, everything drawn, or between two corners) the scale and the plot style table of one layout; what is not given stays as it is. DXF keeps the settings | Setups with a name of their own, for more than one layout or from another drawing; other paper sizes; a margin for each edge |
 | Color-dependent plot styles | `draftbuilder.plot.style` (`PLOTSTYLE`) | A table of the drawing that gives the objects of an index color their color, lineweight, ink in percent, line ends and corners on paper. One run sets one style for any number of index colors, or for all of them; what it leaves out is the object's own. `PAGESETUP` gives a layout a table, and `PLOT` takes one for the model space. The package of the drawing keeps the tables. A DXF file carries them as [records of its own](interoperability.md#plot-style-tables-in-dxf), and the plot of a layout whose table is missing says so in its report | CTB and STB files; named styles for layers and objects; a linetype of the style; a table editor; colors on paper for true colors |
-| Annotative objects, current annotation scale, object scales | `draftbuilder.annotation.scale` (`OBJECTSCALE`) | Texts, paragraph texts and dimensions can be annotative: their sizes are then sizes on paper, in drawing units, and they are shown only at the scales they have. The command adds and removes scales, each as the N of 1:N, and makes objects annotative or not; a text keeps the size it has at the current scale, and the last scale of an object cannot be removed. The setting `annotation.scale.current` is the scale of the model space, for the window, selections and plots; with `annotation.new_objects`, new texts and dimensions are annotative at the current scale. A viewport shows the scale it is made with; a fitted one shows the current scale. A DXF file carries the scales as [a record of its own](interoperability.md#annotation-scales-in-dxf) | Leaders, hatches, blocks and tables; a place of its own for each scale by a command; showing every scale at once; adding the current scale to every object when it changes; object snap finds points of scales that are not shown; `annotation.new_objects` in a DXF file |
+| Annotative objects, current annotation scale, object scales | `draftbuilder.annotation.scale` (`OBJECTSCALE`) | Texts, paragraph texts, dimensions and multi-leaders can be annotative: their sizes are then sizes on paper, in drawing units, and they are shown only at the scales they have. The command adds and removes scales, each as the N of 1:N, and makes objects annotative or not; a text keeps the size it has at the current scale, and the last scale of an object cannot be removed. The setting `annotation.scale.current` is the scale of the model space, for the window, selections and plots; with `annotation.new_objects`, new texts and dimensions are annotative at the current scale. A viewport shows the scale it is made with; a fitted one shows the current scale. A DXF file carries the scales as [a record of its own](interoperability.md#annotation-scales-in-dxf) | Hatches, blocks and tables; a place of its own for each scale by a command; showing every scale at once; adding the current scale to every object when it changes; object snap finds points of scales that are not shown; `annotation.new_objects` in a DXF file |
 | Create viewports, viewport scale | `draftbuilder.viewport.create` (`MVIEW`, `MV`) | A rectangle on the sheet (`sheet`; the area inside the margins when absent) that shows a window of the model space, or everything drawn, at 1:N or fitted. The prompt form fills the sheet, or places the viewport between two corners when a layout is current | Polygonal viewports and arrangements; locking, clipping and changing a viewport by typed commands |
 | Plot, PDF output, SVG and raster output | `draftbuilder.plot.file` (`PLOT`, `PRINT`) | One page of a `.pdf` or `.svg` file, or a `.png` or `.tif` image of it at `dpi` pixels per inch (300 when absent, up to 150 million pixels). A layout, by name, with its own paper, margins, plotted area and scale; several layouts (`layouts`), each on a page of its own with a bookmark, in one `.pdf` file; or the model space, everything drawn or the part between two corners, on A4 to A0 across or upright, at 1:N or fitted to the page, centered inside 10 mm margins. Lineweights and plottable layers hold, and white objects plot black. `cropped` tells that the area of the model space at the scale does not fit the page. The prompt form asks for every setting, and offers every layout in the order they were made | Other paper sizes and margins; JPEG output, and the resolution in a PNG file; asking for `dpi` in the prompt form; preview; plotting in the background; text that can be searched |
 

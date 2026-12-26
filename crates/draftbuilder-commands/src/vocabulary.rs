@@ -27,6 +27,10 @@ pub enum Area {
     Text,
     /// Dimensions and dimension styles.
     Dimension,
+    /// Multi-leaders and leader styles.
+    Leader,
+    /// Tables and table styles.
+    Table,
     /// Block definitions and references.
     Block,
     /// Hatches and hatch patterns.
@@ -389,6 +393,54 @@ pub const NAMES: &[Name] = &[
         area: Area::Dimension,
         typed: Some("DIMANGULAR"),
         aliases: &["DAN"],
+    },
+    Name {
+        id: "draftbuilder.dimension.arc_length",
+        area: Area::Dimension,
+        typed: Some("DIMARC"),
+        aliases: &["DAR"],
+    },
+    Name {
+        id: "draftbuilder.leader.create",
+        area: Area::Leader,
+        typed: Some("MLEADER"),
+        aliases: &["MLD"],
+    },
+    Name {
+        id: "draftbuilder.leader.edit",
+        area: Area::Leader,
+        typed: Some("MLEADEREDIT"),
+        aliases: &["MLE"],
+    },
+    Name {
+        id: "draftbuilder.leader.style",
+        area: Area::Leader,
+        typed: Some("MLEADERSTYLE"),
+        aliases: &["MLS"],
+    },
+    Name {
+        id: "draftbuilder.table.create",
+        area: Area::Table,
+        typed: Some("TABLE"),
+        aliases: &["TB"],
+    },
+    Name {
+        id: "draftbuilder.table.edit",
+        area: Area::Table,
+        typed: Some("TABLEDIT"),
+        aliases: &[],
+    },
+    Name {
+        id: "draftbuilder.table.modify",
+        area: Area::Table,
+        typed: Some("TABLEMODIFY"),
+        aliases: &["TM"],
+    },
+    Name {
+        id: "draftbuilder.table.style",
+        area: Area::Table,
+        typed: Some("TABLESTYLE"),
+        aliases: &["TS"],
     },
     Name {
         id: "draftbuilder.dimension.radius",

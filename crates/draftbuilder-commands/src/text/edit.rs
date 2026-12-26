@@ -1,10 +1,11 @@
 //! TEXTEDIT (`draftbuilder.text.edit`, typed `TEXTEDIT`): replaces the characters of a single-line
-//! or a paragraph text. A paragraph whose text does not change keeps its runs; a changed one keeps
+//! or a paragraph text, or the text of a multi-leader. A paragraph whose text does not change keeps its runs; a changed one keeps
 //! the paragraph format and takes the character format of its first run.
 
 use arc_base::Result;
 use arc_command::{Accept, CommandSpec, Context, IdParam, Prompt, PromptInput, PromptState, Step};
 use arc_doc::{FieldPath, Value};
+use arc_draft::leader::MULTILEADER;
 use arc_draft::text::{
     Paragraph, RICH_TEXT, Run, Stack, TEXT, field, paragraphs_of, paragraphs_value, validate,
 };
@@ -15,6 +16,7 @@ use serde::Deserialize;
 use super::{MAX_LINES, Told, invalid, text};
 use crate::draw::create::{accept_all, done, machine};
 use crate::error::Message;
+use crate::leader::text_of;
 use crate::modify::transform::Changed;
 use crate::modify::{entity_key, refuse_locked};
 
@@ -22,7 +24,7 @@ use crate::modify::{entity_key, refuse_locked};
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct TextEditParams {
-    /// The single-line or paragraph text.
+    /// The single-line or paragraph text, or the multi-leader.
     pub object: IdParam,
     /// The new text: one line for a single-line text, one line per paragraph for a paragraph text.
     #[schemars(length(min = 1, max = 1000))]
@@ -108,6 +110,13 @@ fn run(ctx: &mut Context<'_>, p: TextEditParams) -> Result<Changed> {
                     .modify(id, FieldPath::new("paragraphs"), Some(value))?;
             }
         }
+        MULTILEADER => {
+            let text = text_of(&p.lines)?;
+            let txn = ctx.txn()?;
+            // A leader that showed a block shows the text from now on.
+            txn.modify(id, FieldPath::new("content"), Some(Value::Enum(0)))?;
+            txn.modify(id, FieldPath::new("text"), Some(Value::String(text)))?;
+        }
         _ => {
             return Err(
                 arc_base::Error::new(arc_draft::error::codes::OBJECT_WRONG_TYPE)
@@ -127,7 +136,7 @@ fn next(state: &PromptState<'_>) -> Result<Step> {
             "object",
             OBJECT.message_id,
             Accept::Pick {
-                types: vec![TEXT.to_owned(), RICH_TEXT.to_owned()],
+                types: [TEXT, RICH_TEXT, MULTILEADER].map(str::to_owned).to_vec(),
             },
         )));
     };

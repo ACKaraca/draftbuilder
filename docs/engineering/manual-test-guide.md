@@ -54,9 +54,11 @@ nothing is selected and no command waits: a command that asks for objects takes 
 | 21 | Open a DXF file of your own | It is drawn; save it under a new name and compare the two in another application |
 | 22 | Open a new drawing, `XATTACH`, Enter, choose `plan.dxf`, click a place; then change and save `plan.dxf` in its own tab, and here `XREF`, `reload`, Enter | The other drawing is shown as one object, and after the reload with the change |
 | 23 | `IMAGEATTACH`, Enter, choose a photo, click a place; then `IMAGECLIP`, click its edge, click two corners, Enter; save the drawing, close it and open it again | The photo is shown under the lines, then only the part between the corners, also after opening again |
+| 24 | `TABLE`, `3`, `2`, click a place; then `TABLEDIT`, click the edge of the table, click the title cell, `Doors`, click a cell of the first data row, `2`, click the one below it, `3`, Enter | A table with a title across its three columns and the two numbers |
+| 25 | `MLEADER`, click the photo, click beside it, `Photo of the site`, Enter; then `MLEADEREDIT`, click the new line, `a`, click another place | An arrow from the text to the photo, then a second one from the same text |
 
 More to try: `TRIM`, `EXTEND`, `MIRROR`, `ROTATE`, `ARRAY`, `POLYGON`, `ELLIPSE`, `SPLINE`, `MTEXT`, `REVCLOUD`,
-`DIMALIGNED`, `DIMRADIUS`, `DIMORDINATE`, `FIND`, `LIST`, `DIST`, `AREA`, and `SCRIPT` with a text file that holds such lines.
+`DIMALIGNED`, `DIMRADIUS`, `DIMARC`, `DIMORDINATE`, `TABLEMODIFY`, `FIND`, `LIST`, `DIST`, `AREA`, and `SCRIPT` with a text file that holds such lines.
 
 ## An assistant on the drawing
 
@@ -79,7 +81,7 @@ The first line of the script of a new drawing is `NEW`. `draftbuilder-cli comman
 
 - The window opens and saves DXF. DWG is not read or written yet.
 - A DXF drawing has no recovery after a crash; the yellow line above the drawing says so. Save often.
-- There are no dynamic blocks, tables made by a command or constraints.
+- There are no dynamic blocks or constraints.
 - A plot goes to PDF, SVG, PNG or TIFF, not to a printer. There is no preview.
 - A dimension style holds the values that the prompts of `DIMSTYLE` ask for and no more after a DXF round trip.
 - Sizes of text, dimensions and hatches follow the drawing, not the sheet: without step 1 and the scale in

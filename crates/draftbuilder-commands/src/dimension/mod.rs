@@ -1,5 +1,5 @@
 //! Dimension commands (area `dimension`): linear and aligned dimensions ([`linear`]: DIMLINEAR,
-//! DIMALIGNED), angles ([`angular`]: DIMANGULAR), radii and diameters ([`radial`]: DIMRADIUS,
+//! DIMALIGNED), angles ([`angular`]: DIMANGULAR), arc lengths ([`arc_length`]: DIMARC), radii and diameters ([`radial`]: DIMRADIUS,
 //! DIMDIAMETER), ordinates ([`ordinate`]: DIMORDINATE), dimensions that go on from another one ([`chain`]: DIMBASELINE, DIMCONTINUE) and
 //! dimension styles ([`style`]: DIMSTYLE), each as a product command
 //! `draftbuilder.dimension.<name>`.
@@ -10,6 +10,7 @@
 //! supports, are in `docs/architecture/overview.md`.
 
 mod angular;
+mod arc_length;
 mod chain;
 mod linear;
 mod ordinate;
@@ -340,6 +341,7 @@ pub fn register(registry: &mut Registry) -> Result<()> {
     let specs = linear::specs()
         .into_iter()
         .chain(angular::specs())
+        .chain(arc_length::specs())
         .chain(radial::specs())
         .chain(ordinate::specs())
         .chain(chain::specs())

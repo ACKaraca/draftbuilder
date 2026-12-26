@@ -589,3 +589,44 @@ fn an_ordinate_is_typed_from_the_current_origin_and_survives_dxf() {
     read.run("draftbuilder.drawing.open_dxf", json!({"path": path}));
     assert_eq!(all_measured(&read), [40.0, 10.0]);
 }
+
+#[test]
+fn an_arc_length_follows_its_arc_and_survives_dxf() {
+    let mut env = drawing();
+    let arc = draw(
+        &mut env,
+        "arc",
+        json!({"shape": {"method": "start_center_end", "center": [0.0, 0.0], "start": [10.0, 0.0], "end": [0.0, 10.0]}}),
+    );
+    let bulge = json!({"vertices": [
+        {"point": [100.0, 0.0]}, {"point": [120.0, 0.0], "bulge": 1.0}, {"point": [120.0, 20.0]}
+    ]});
+    let polyline = draw(&mut env, "polyline", bulge);
+    let name = "draftbuilder.dimension.arc_length";
+    run_and_replay(&mut env, name, json!({"object": arc, "line": [10.0, 10.0]}));
+    run_and_replay(
+        &mut env,
+        name,
+        json!({"object": polyline, "line": [135.0, 10.0]}),
+    );
+    let quarter = (FRAC_PI_2 * 10.0 * 1e6).round() / 1e6;
+    let half = (PI * 10.0 * 1e6).round() / 1e6;
+    assert_eq!(all_measured(&env), [quarter, half]);
+    let path = env.path("arc.dxf");
+    env.run("draftbuilder.drawing.save_dxf", json!({"path": path}));
+    let bytes = std::fs::read(&path).unwrap();
+    let mut read = Env::new();
+    let path = read.write("arc.dxf", &bytes);
+    read.run("draftbuilder.drawing.open_dxf", json!({"path": path}));
+    assert_eq!(all_measured(&read), [quarter, half]);
+    // The dimension refers to the arc, not to where the arc was.
+    env.run(
+        "draftbuilder.modify.scale",
+        json!({"objects": [arc], "base": [0.0, 0.0], "factor": 2.0}),
+    );
+    close(all_measured(&env)[0], (PI * 10.0 * 1e6).round() / 1e6);
+    // A line has no arc length.
+    let straight = line(&mut env, [0.0, 0.0], [5.0, 0.0]);
+    let params = json!({"object": straight, "line": [1.0, 1.0]});
+    assert!(env.invoke(name, params).is_err());
+}

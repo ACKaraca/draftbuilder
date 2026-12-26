@@ -43,7 +43,7 @@ const NAME_PROMPT: Message = Message {
 };
 
 /// The definition with the name, compared without regard to case.
-fn block_named(snapshot: &Snapshot, name: &str) -> Result<ObjectId> {
+pub(crate) fn block_named(snapshot: &Snapshot, name: &str) -> Result<ObjectId> {
     style_named(snapshot, BLOCK, name)
         .ok_or_else(|| Error::new(codes::BLOCK_UNKNOWN).with_detail("name", name))
 }

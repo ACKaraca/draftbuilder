@@ -614,6 +614,14 @@ fn annotate() -> CommandTab {
                     ),
                     button(
                         Label {
+                            message_id: "draftbuilder-tool-dim-arc",
+                        },
+                        "DIMARC",
+                        "dim-arc",
+                        ButtonSize::Small,
+                    ),
+                    button(
+                        Label {
                             message_id: "draftbuilder-tool-dim-baseline",
                         },
                         "DIMBASELINE",
@@ -634,6 +642,76 @@ fn annotate() -> CommandTab {
                         },
                         "DIMSTYLE",
                         "dim-style",
+                        ButtonSize::Small,
+                    ),
+                ],
+            ),
+            group(
+                Label {
+                    message_id: "draftbuilder-group-leaders",
+                },
+                vec![
+                    button(
+                        Label {
+                            message_id: "draftbuilder-tool-mleader",
+                        },
+                        "MLEADER",
+                        "mleader",
+                        ButtonSize::Large,
+                    ),
+                    button(
+                        Label {
+                            message_id: "draftbuilder-tool-mleader-edit",
+                        },
+                        "MLEADEREDIT",
+                        "mleader-edit",
+                        ButtonSize::Small,
+                    ),
+                    button(
+                        Label {
+                            message_id: "draftbuilder-tool-mleader-style",
+                        },
+                        "MLEADERSTYLE",
+                        "mleader-style",
+                        ButtonSize::Small,
+                    ),
+                ],
+            ),
+            group(
+                Label {
+                    message_id: "draftbuilder-group-tables",
+                },
+                vec![
+                    button(
+                        Label {
+                            message_id: "draftbuilder-tool-table",
+                        },
+                        "TABLE",
+                        "table",
+                        ButtonSize::Large,
+                    ),
+                    button(
+                        Label {
+                            message_id: "draftbuilder-tool-table-edit",
+                        },
+                        "TABLEDIT",
+                        "table-edit",
+                        ButtonSize::Small,
+                    ),
+                    button(
+                        Label {
+                            message_id: "draftbuilder-tool-table-modify",
+                        },
+                        "TABLEMODIFY",
+                        "table-modify",
+                        ButtonSize::Small,
+                    ),
+                    button(
+                        Label {
+                            message_id: "draftbuilder-tool-table-style",
+                        },
+                        "TABLESTYLE",
+                        "table-style",
                         ButtonSize::Small,
                     ),
                 ],
@@ -917,6 +995,14 @@ pub fn icons() -> Vec<(String, String)> {
         "dim-radius",
         "dim-diameter",
         "dim-ordinate",
+        "dim-arc",
+        "mleader",
+        "mleader-edit",
+        "mleader-style",
+        "table",
+        "table-edit",
+        "table-modify",
+        "table-style",
         "dim-baseline",
         "dim-continue",
         "dim-style",

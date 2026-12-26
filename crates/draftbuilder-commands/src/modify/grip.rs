@@ -6,7 +6,8 @@
 //! - an end or the middle of an arc moves, and the arc goes through its three points;
 //! - a quadrant of a circle sets the radius, an axis end of an ellipse the length of that axis;
 //! - the middle of a line, a center, and the position of a point, a text or a block move the entity;
-//! - a free definition point, the dimension line and the placed text of a dimension move alone.
+//! - a free definition point, the dimension line and the placed text of a dimension move alone;
+//! - an arrow tip, a corner of a line and the content of a multi-leader move alone.
 
 use arc_base::math::{Point2, Vector2};
 use arc_base::{Error, ObjectId, Result};
@@ -14,6 +15,7 @@ use arc_command::{CommandSpec, Context, IdParam, Prompt, PromptState, Step};
 use arc_doc::{FieldPath, Snapshot, Value};
 use arc_draft::dimension::{DIMENSION, DefinitionPoint, points_of, resolve_definition_point};
 use arc_draft::image::{IMAGE, Placed};
+use arc_draft::leader::MULTILEADER;
 use arc_draft_dxf::fields::Reader;
 use arc_geom::{Arc2, Circle2, Curve2, Ellipse2, Nurbs2, Polyline2, Segment2};
 use schemars::JsonSchema;
@@ -23,6 +25,7 @@ use super::transform::{Changed, transform_entities, translation};
 use super::{curve_of, entity_key, refuse_locked, replace_geometry};
 use crate::draw::geometry::arc_through;
 use crate::error::{Message, codes};
+use crate::leader::{leaders_of, leaders_value};
 use crate::tolerance::drafting;
 
 /// The command that moves a grip.
@@ -57,7 +60,9 @@ enum Part {
     Minor,
     /// A definition point of a dimension.
     Definition(usize),
-    /// A point field of a dimension.
+    /// A point of a line of a multi-leader: the line and the point.
+    Leader(usize, usize),
+    /// A point field of a dimension or of a multi-leader.
     Field(&'static str),
 }
 
@@ -141,6 +146,15 @@ fn parts(snapshot: &Snapshot, id: ObjectId) -> Result<Vec<(Point2, Part)>> {
         for name in ["line_position", "text_position"] {
             grips.extend(point(name).map(|p| (p, Part::Field(name))));
         }
+        return Ok(grips);
+    }
+    if key == MULTILEADER {
+        let mut grips = Vec::new();
+        for (line, points) in leaders_of(&object.values).iter().enumerate() {
+            let points = points.iter().enumerate();
+            grips.extend(points.map(|(i, p)| (*p, Part::Leader(line, i))));
+        }
+        grips.extend(point("position").map(|p| (p, Part::Field("position"))));
         return Ok(grips);
     }
     Ok(point("position")
@@ -354,18 +368,25 @@ const TO: Message = Message {
     message_id: "db-cmd-modify-grip-to",
 };
 
-/// Moves the points of the dimension `id`.
-fn edit_dimension(ctx: &mut Context<'_>, id: ObjectId, parts: &[Part], to: Point2) -> Result<()> {
+/// Moves the points of the dimension or the multi-leader `id`.
+fn edit_points(ctx: &mut Context<'_>, id: ObjectId, parts: &[Part], to: Point2) -> Result<()> {
     let txn = ctx.txn()?;
     let snapshot = txn.snapshot();
     let mut points = points_of(&snapshot.get(snapshot.resolve(id)?)?.values);
-    let mut defined = false;
+    let mut leaders = leaders_of(&snapshot.get(snapshot.resolve(id)?)?.values);
+    let (mut defined, mut led) = (false, false);
     for part in parts {
         match part {
             Part::Definition(i) => {
                 if let Some(p) = points.get_mut(*i) {
                     p.position = to;
                     defined = true;
+                }
+            }
+            Part::Leader(line, i) => {
+                if let Some(p) = leaders.get_mut(*line).and_then(|l| l.get_mut(*i)) {
+                    *p = to;
+                    led = true;
                 }
             }
             Part::Field(name) => {
@@ -377,6 +398,9 @@ fn edit_dimension(ctx: &mut Context<'_>, id: ObjectId, parts: &[Part], to: Point
     if defined {
         let points = points.iter().map(DefinitionPoint::to_value).collect();
         txn.modify(id, FieldPath::new("points"), Some(Value::List(points)))?;
+    }
+    if led {
+        txn.modify(id, FieldPath::new("leaders"), Some(leaders_value(&leaders)))?;
     }
     Ok(())
 }
@@ -413,7 +437,7 @@ fn run(ctx: &mut Context<'_>, p: GripParams) -> Result<Changed> {
                 }
                 replace_geometry(ctx, *id, &curve)?;
             }
-            None => edit_dimension(ctx, *id, &parts, to)?,
+            None => edit_points(ctx, *id, &parts, to)?,
         }
     }
     if changed.is_empty() {

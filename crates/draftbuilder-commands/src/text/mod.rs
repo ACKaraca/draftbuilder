@@ -28,7 +28,7 @@ use crate::settings::remember::{TEXT_HEIGHT, offered};
 use crate::vocabulary::{Area, register_names};
 
 /// The most lines of one text command.
-const MAX_LINES: usize = 1000;
+pub(crate) const MAX_LINES: usize = 1000;
 
 const HEIGHT: Message = Message {
     message_id: "db-cmd-text-height",
@@ -42,7 +42,7 @@ const STYLE: Message = Message {
 const FIRST_LINE: Message = Message {
     message_id: "db-cmd-text-first-line",
 };
-const NEXT_LINE: Message = Message {
+pub(crate) const NEXT_LINE: Message = Message {
     message_id: "db-cmd-text-next-line",
 };
 const OPTION_HEIGHT: Message = Message {
