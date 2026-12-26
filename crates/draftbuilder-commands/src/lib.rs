@@ -50,6 +50,7 @@ pub mod plot_style;
 pub mod precision;
 pub mod property;
 pub mod purge;
+pub mod routine;
 pub mod save;
 mod scratch;
 pub mod script;

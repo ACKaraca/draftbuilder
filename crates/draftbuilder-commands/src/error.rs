@@ -348,6 +348,20 @@ pub mod codes {
         category: Category::InvalidInput,
         message_id: "db-cmd-script-pending",
     };
+    /// A Lisp routine stopped with an error. The argument `text` is the error as the routine sees it, the
+    /// detail `reason` its code. The changes of the routine are taken back.
+    pub const ROUTINE_FAILED: ErrorCode = ErrorCode {
+        code: "db.cmd.routine_failed",
+        category: Category::InvalidInput,
+        message_id: "db-cmd-routine-failed",
+    };
+    /// The process of a Lisp routine ended before the routine did. The changes of the routine are taken
+    /// back.
+    pub const ROUTINE_STOPPED: ErrorCode = ErrorCode {
+        code: "db.cmd.routine_stopped",
+        category: Category::Internal,
+        message_id: "db-cmd-routine-stopped",
+    };
     /// A script line that is a history directive has a count that is not a positive whole number.
     pub const SCRIPT_DIRECTIVE: ErrorCode = ErrorCode {
         code: "db.cmd.script_directive",
@@ -416,6 +430,8 @@ pub mod codes {
         SETTING_NOT_TRANSPARENT,
         SCRIPT_LIMIT,
         SCRIPT_PENDING,
+        ROUTINE_FAILED,
+        ROUTINE_STOPPED,
         SCRIPT_DIRECTIVE,
         PICK_NONE,
         DRAWING_NOT_EMPTY,

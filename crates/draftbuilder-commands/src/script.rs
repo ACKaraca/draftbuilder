@@ -222,7 +222,7 @@ pub fn read(roots: &Roots, path: &Path) -> Result<String> {
 }
 
 /// The error of a script limit: the name of the limit and its value.
-fn limit(name: &str, max: usize) -> Error {
+pub(crate) fn limit(name: &str, max: usize) -> Error {
     Error::new(codes::SCRIPT_LIMIT)
         .with_arg("limit", name)
         .with_arg("max", max.to_string())
@@ -558,14 +558,14 @@ struct Ran {
 }
 
 /// The state of one script run: the command line, the pick cache and the pick tolerance.
-struct Engine<'a> {
-    document: &'a Document,
-    registry: &'a Registry,
-    line: CommandLine,
+pub(crate) struct Engine<'a> {
+    pub(crate) document: &'a Document,
+    pub(crate) registry: &'a Registry,
+    pub(crate) line: CommandLine,
     cache: PickCache,
     tolerance: f64,
-    skipped: u64,
-    seed: u64,
+    pub(crate) skipped: u64,
+    pub(crate) seed: u64,
     /// The groups the script opened and has not closed.
     open_groups: usize,
 }
@@ -580,7 +580,74 @@ impl Drop for Engine<'_> {
     }
 }
 
-impl Engine<'_> {
+impl<'a> Engine<'a> {
+    /// An engine with no command waiting.
+    pub(crate) fn new(document: &'a Document, registry: &'a Registry, seed: u64) -> Self {
+        Self {
+            document,
+            registry,
+            line: CommandLine::new(),
+            cache: PickCache::default(),
+            tolerance: PICK_TOLERANCE,
+            skipped: 0,
+            seed,
+            open_groups: 0,
+        }
+    }
+
+    /// The error of ending while a command waits at a prompt; `None` when none does.
+    pub(crate) fn pending(&self) -> Option<Error> {
+        let active = self.line.active()?;
+        let mut error =
+            Error::new(codes::SCRIPT_PENDING).with_arg("command", active.command().id());
+        if let Some(prompt) = active.prompt() {
+            error = error.with_arg("prompt", prompt.key.clone());
+        }
+        Some(error)
+    }
+
+    /// Submits the typed text of line `number` in the units of the drawing, and adds a command that
+    /// completed to `report`.
+    pub(crate) fn step(
+        &mut self,
+        session: &mut Session,
+        typed: &str,
+        number: usize,
+        report: &mut Report,
+    ) -> Result<()> {
+        let before = self.document.snapshot();
+        session.units = session_units(&before);
+        let Some(ran) = self.submit(session, typed)? else {
+            return Ok(());
+        };
+        let (created, changed, deleted) = match ran.txn {
+            Some(txn) => self.document.with_journal(|journal| {
+                journal
+                    .get(txn)
+                    .map_or((0, 0, 0), |entry| counts_of(&entry.record().ops))
+            }),
+            None if ran.command.starts_with("history.") => diff(&before, &self.document.snapshot()),
+            None => (0, 0, 0),
+        };
+        if REPORTED.contains(&ran.command.as_str())
+            && let Some(found) = ran.value.get("report").filter(|r| !r.is_null())
+        {
+            report.reports.push(Preservation {
+                line: number,
+                command: ran.command.clone(),
+                report: found.clone(),
+            });
+        }
+        report.commands.push(CommandRun {
+            line: number,
+            command: ran.command,
+            created,
+            changed,
+            deleted,
+        });
+        Ok(())
+    }
+
     /// Submits one typed line: a directive, or a line to the command line. `Some` when a command
     /// ran on it.
     fn submit(&mut self, session: &Session, text: &str) -> Result<Option<Ran>> {
@@ -695,16 +762,7 @@ pub fn run(
         return report;
     }
     let text = text.strip_prefix('\u{feff}').unwrap_or(text);
-    let mut engine = Engine {
-        document,
-        registry,
-        line: CommandLine::new(),
-        cache: PickCache::default(),
-        tolerance: PICK_TOLERANCE,
-        skipped: 0,
-        seed,
-        open_groups: 0,
-    };
+    let mut engine = Engine::new(document, registry, seed);
     let mut last = ScriptLine {
         number: 0,
         text: String::new(),
@@ -736,60 +794,19 @@ pub fn run(
         }
         report.lines += 1;
         last = here.clone();
-        let before = document.snapshot();
         if echo_on(session) {
             let record = json!({"level": "info", "event": "script.echo", "line": number,
                                 "detail": typed});
             let _ = writeln!(echo, "{record}");
         }
-        session.units = session_units(&before);
-        let outcome = engine.submit(session, typed);
-        match outcome {
-            Ok(Some(ran)) => {
-                let (created, changed, deleted) = match ran.txn {
-                    Some(txn) => document.with_journal(|journal| {
-                        journal
-                            .get(txn)
-                            .map_or((0, 0, 0), |entry| counts_of(&entry.record().ops))
-                    }),
-                    None if ran.command.starts_with("history.") => {
-                        diff(&before, &document.snapshot())
-                    }
-                    None => (0, 0, 0),
-                };
-                let command = ran.command.clone();
-                if REPORTED.contains(&command.as_str())
-                    && let Some(found) = ran.value.get("report").filter(|r| !r.is_null())
-                {
-                    report.reports.push(Preservation {
-                        line: number,
-                        command: command.clone(),
-                        report: found.clone(),
-                    });
-                }
-                report.commands.push(CommandRun {
-                    line: number,
-                    command,
-                    created,
-                    changed,
-                    deleted,
-                });
-            }
-            Ok(None) => {}
-            Err(error) => {
-                report.failure = Some(failure(&here, waiting_command(&engine.line), error));
-                report.skipped = engine.skipped;
-                return report;
-            }
+        if let Err(error) = engine.step(session, typed, number, &mut report) {
+            report.failure = Some(failure(&here, waiting_command(&engine.line), error));
+            report.skipped = engine.skipped;
+            return report;
         }
     }
     report.skipped = engine.skipped;
-    if let Some(active) = engine.line.active() {
-        let mut error =
-            Error::new(codes::SCRIPT_PENDING).with_arg("command", active.command().id());
-        if let Some(prompt) = active.prompt() {
-            error = error.with_arg("prompt", prompt.key.clone());
-        }
+    if let Some(error) = engine.pending() {
         report.failure = Some(failure(&last, waiting_command(&engine.line), error));
     }
     report
@@ -813,6 +830,6 @@ fn failure_at(number: usize, text: &str, command: Option<String>, error: Error) 
 }
 
 /// The identifier of the command waiting at a prompt, when one waits.
-fn waiting_command(line: &CommandLine) -> Option<String> {
+pub(crate) fn waiting_command(line: &CommandLine) -> Option<String> {
     line.active().map(|active| active.command().id().to_owned())
 }

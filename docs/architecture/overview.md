@@ -17,13 +17,12 @@ enabled modules that share one framework.
 | `crates/draftbuilder-model` | library, headless | The drawing database: DWG-aligned object types over `arc-draft`, owner tree, handles and stable IDs, symbol tables, dictionaries, extended data, preserved foreign objects, associativity rules (dimensions, hatches, arrays, fields, dynamic blocks, constraints), regeneration nodes, settings and the setting-name compatibility table |
 | `crates/draftbuilder-commands` | library, headless | Every user-level command: parameter schema, non-interactive `run`, interactive prompt machine, option keywords, aliases, transparent-command eligibility |
 | `crates/draftbuilder-io` | library, headless | Mapping between the drawing database and the neutral models of `arc-io-dwg` and `arc-io-dxf`, and between drawings and other formats (PDF, SVG, raster, IFC, STEP, mesh formats, point clouds, KML); loss reports |
-| `crates/draftbuilder-lisp` | library, headless | Reader, evaluator and standard library of the Lisp dialect used by existing drawing routines; drawing access through the automation protocol; dialog definitions (DCL) as a declarative description |
+| `crates/draftbuilder-lisp` | library, headless | Reader, evaluator and standard library of the Lisp dialect used by existing drawing routines; the loop of the process that runs a routine and asks the application for commands and settings; dialog definitions (DCL) as a declarative description (planned) |
 | `crates/draftbuilder-toolset` | library, headless | Toolset framework: typed domain objects with property sets, styles and display representations, schedules, catalogs, projects, degradation to plain entities (phase 4; see [20-toolset-framework.md](../product/capabilities/20-toolset-framework.md)) |
 | `crates/draftbuilder-ui` | library | Tools, panels (layers, properties, references, blocks, sheet sets, compare), cursor input, grips, command line integration, DCL dialog rendering |
 | `toolsets/<name>` | libraries, headless | One crate per toolset on `draftbuilder-toolset`; created when the toolset starts |
 | `apps/draftbuilder` | binary | Desktop application: wiring only |
 | `apps/draftbuilder-cli` | binary | Headless CLI: open, convert, validate, audit, plot, publish, compare, run scripts and Lisp files, serve the automation protocol |
-| `apps/draftbuilder-lisp` | binary | Out-of-process host for the Lisp interpreter ([ADR-0005](../adr/0005-lisp-interpreter-out-of-process.md)) |
 | `apps/draftbuilder-web`, `apps/draftbuilder-mobile` | binaries | Browser (WebAssembly) and tablet and phone entry points: wiring only, on the same crates ([ADR-0007](../adr/0007-web-and-mobile-targets.md)) |
 | `apps/draftbuilder-com` | binary, Windows only | Out-of-process automation bridge, a protocol client ([ADR-0008](../adr/0008-windows-integration-crate.md)) |
 | `crates/draftbuilder-windows` | library, Windows only | The FFI crate for object linking and the automation server ([ADR-0008](../adr/0008-windows-integration-crate.md)) |
@@ -33,7 +32,7 @@ graph TD
   subgraph draftbuilder
     APP[apps/draftbuilder] --> UI[draftbuilder-ui]
     CLI[apps/draftbuilder-cli] --> CMDS
-    LISPH[apps/draftbuilder-lisp] --> LISP[draftbuilder-lisp]
+    CLI --> LISP[draftbuilder-lisp]
     UI --> CMDS[draftbuilder-commands]
     CMDS --> MODEL[draftbuilder-model]
     CMDS --> IO[draftbuilder-io]
@@ -56,11 +55,12 @@ graph TD
   MODEL --> L3
   MODEL --> L2
   IO --> L4
-  LISP --> L3
 ```
 
-`draftbuilder-lisp` depends on the automation protocol types in `arc-command` only; it never links
-the model, which keeps the interpreter replaceable and the process boundary honest.
+`draftbuilder-lisp` depends on no other crate of the suite; it never links the model, which keeps the
+interpreter replaceable and the process boundary honest. An application runs a routine by starting its own
+program again with a hidden argument, so no separate program has to be installed or found
+([Lisp routines](#lisp-routines)).
 
 ## Use of `arc-core`
 
@@ -956,6 +956,33 @@ Not covered by a script, with the reason:
 - cancelling a command: no typed line cancels one at the pinned revision, so the cancel error is not
   reachable from a script;
 - DWG save (M3) and a save to an older version (DB-DBASE-029).
+
+
+### Lisp routines
+
+A script file named `.lsp` is a Lisp routine ([DB-AUTO-015](../product/capabilities/18-customization-automation.md)
+to DB-AUTO-021). `script` runs it with the same flags, on a package or on every drawing of a folder:
+
+- the interpreter (`crates/draftbuilder-lisp`) runs in a process of its own. It writes one request in a line
+  and reads one answer in a line, in the message form of the automation protocol; the table of the requests
+  is in `draftbuilder_lisp::host`. The application answers them in `draftbuilder_commands::routine`;
+- `command`, `command-s` and `vl-cmdf` give their arguments to the engine that runs scripts, so a point picks
+  an object, a window selects and the units follow the drawing as they do there. A command that refuses an
+  answer is an error of the routine. An Enter with no command waiting does nothing;
+- `getvar` and `setvar` read and set the settings by either name. A setting that DraftBuilder does not have is
+  named once in the output; the routine gets back what it set, and the drawing does not change;
+- the changes of a routine are one undo step. `UNDO` with `BEGIN` or `END` therefore does nothing in a routine,
+  and its other forms are refused. When the routine fails, or its process ends early, all its changes are
+  taken back and the package is not saved (`db.cmd.routine_failed`, `db.cmd.routine_stopped`). `exit` and
+  `quit` end a routine without a failure;
+- the `*error*` function is called with the text of the error while the local variables still have their
+  values. `vl-catch-all-apply` catches every error but the end of the memory;
+- `load` reads a file through the read roots; the process of the routine opens no file itself;
+- limits: 10,000 nested calls, 512 MiB of values, 16 MiB per string, 64 MiB per request and 10,000,000 answers.
+  A routine that never ends runs until the program is stopped.
+
+Not built yet: objects as group-code lists, selection sets, user input functions, reading and writing files,
+fractional length formats in `rtos` and degrees with minutes in `angtos`, and running a routine in the window.
 
 ## Interaction
 

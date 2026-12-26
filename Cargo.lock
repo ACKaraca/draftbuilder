@@ -841,6 +841,7 @@ dependencies = [
  "arc-io-dwg",
  "arc-io-dxf",
  "draftbuilder-commands",
+ "draftbuilder-lisp",
  "draftbuilder-model",
  "image",
  "serde_json",
@@ -877,6 +878,13 @@ dependencies = [
  "arc-draft-dxf",
  "arc-io-dxf",
  "draftbuilder-model",
+ "serde_json",
+]
+
+[[package]]
+name = "draftbuilder-lisp"
+version = "0.1.0"
+dependencies = [
  "serde_json",
 ]
 

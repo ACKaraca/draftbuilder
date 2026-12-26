@@ -188,8 +188,8 @@ The interpreter runs existing user routines written in the Lisp dialect common t
 
 | Aspect | Design |
 |---|---|
-| Process | Separate host process (`apps/draftbuilder-lisp`), one namespace per open drawing plus an optional shared namespace ([ADR-0005](../adr/0005-lisp-interpreter-out-of-process.md)) |
-| Connection | Automation protocol over a local channel; the host never links the model |
+| Process | Separate host process: the application's own program, started with a hidden argument; one namespace per open drawing plus an optional shared namespace ([ADR-0005](../adr/0005-lisp-interpreter-out-of-process.md)) |
+| Connection | Requests in the message form of the automation protocol over the standard streams of the host; the host never links the model ([what is built](overview.md#lisp-routines)) |
 | Defined commands | A function named with the command prefix registers a command in the registry; it appears in autocomplete and can carry an alias |
 | `command` calls | Send tokens to the target command's prompt machine within the routine's transaction group |
 | Input functions | Request a prompt of the given kind from the active prompt machine, with keyword lists and input restrictions; the user answers in the normal interface |

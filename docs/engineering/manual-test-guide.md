@@ -76,7 +76,10 @@ draftbuilder-cli script /work/a.draftb --script /work/a.scr --create --save --al
 draftbuilder-cli run /work/a.draftb --write-root /work --command PLOT --params '{"path":"/work/a.pdf"}'
 ```
 
-The first line of the script of a new drawing is `NEW`. `draftbuilder-cli commands` lists every command with its parameters.
+The first line of the script of a new drawing is `NEW`. A script file named `.lsp` is a Lisp routine: save
+`(command "NEW") (repeat 5 (command "CIRCLE" (list (setq x (+ 10 (if x x 0))) 0) 3))` as `/work/a.lsp` and
+name it in place of `a.scr`; the drawing has five circles in a row.
+ `draftbuilder-cli commands` lists every command with its parameters.
 
 ## Known limits
 

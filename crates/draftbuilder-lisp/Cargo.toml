@@ -1,0 +1,15 @@
+[package]
+name = "draftbuilder-lisp"
+description = "The interpreter of the Lisp dialect of drawing routines: reader, evaluator, function library and the host loop that reaches the drawing through messages (headless)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde_json = { workspace = true }
+
+[lints]
+workspace = true
