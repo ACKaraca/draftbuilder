@@ -263,6 +263,30 @@ fn path_dialogs(builder: &mut ProductBuilder) {
             default_name: None,
         },
     );
+    builder.path_dialog(
+        draftbuilder_commands::block::INSERT_FILE,
+        PathDialog {
+            mode: PathMode::Open,
+            title: "db-cmd-block-insert-file-label".into(),
+            filters: vec![PathFilter {
+                message_id: "draftbuilder-file-drawing".into(),
+                extensions: vec!["dxf".into(), "dwg".into()],
+            }],
+            default_name: None,
+        },
+    );
+    builder.path_dialog(
+        draftbuilder_commands::block::WRITE,
+        PathDialog {
+            mode: PathMode::Save,
+            title: "db-cmd-block-write-label".into(),
+            filters: vec![PathFilter {
+                message_id: "draftbuilder-file-dxf-write".into(),
+                extensions: vec!["dxf".into()],
+            }],
+            default_name: Some("block.dxf".into()),
+        },
+    );
 }
 
 /// The message catalogs the application formats with, for the requested languages: the shell's

@@ -8,12 +8,10 @@
 
 use std::path::Path;
 
-use arc_base::{Error, ObjectId, Result};
+use arc_base::{Error, Result};
 use arc_command::{CommandSpec, Context, IdParam, Permission, Registry, UndoBehavior};
-use arc_doc::{Header, Value};
-use arc_draft::types::{SPACE, SpaceKind, SpaceUnit};
+use arc_draft::types::SpaceUnit;
 use arc_draft_dxf::apply::{Applied, apply};
-use arc_draft_dxf::fields::Builder;
 use arc_draft_dxf::plan::{ImportOptions, plan_with_report};
 use std::collections::BTreeSet;
 
@@ -24,7 +22,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::error::{Message, codes};
-use crate::open::{detect, fresh_fingerprint, is_empty, read_drawing};
+use crate::open::{create_model_space, detect, fresh_fingerprint, is_empty, read_drawing};
 
 /// The identifier of the command.
 pub const ID: &str = "draftbuilder.drawing.new";
@@ -123,14 +121,7 @@ fn new_drawing(ctx: &mut Context<'_>, p: NewParams) -> Result<NewResult> {
         .filter(|u| *u != SpaceUnit::Unitless);
     let unit = p.unit.or(declared).unwrap_or_else(|| p.system.unit());
 
-    let space: ObjectId = ctx.new_id();
-    let mut values = Builder::new(ctx.snapshot().registry(), SPACE);
-    values
-        .set("name", Value::String("Model".to_owned()))?
-        .set("kind", Value::Enum(SpaceKind::Model as u32))?
-        .set("unit", Value::Enum(unit.code()))?;
-    ctx.txn()?
-        .create(SPACE, space, Header::default(), values.values)?;
+    let space = create_model_space(ctx, unit)?;
 
     let layers = match template {
         Some(output) => {

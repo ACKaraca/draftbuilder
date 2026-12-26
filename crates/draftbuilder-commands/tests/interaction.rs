@@ -2063,3 +2063,44 @@ fn the_history_tells_what_an_inquiry_found() {
     let out = submit(&env, &mut c, "");
     assert_eq!(out.history.last().unwrap().text, "db-report-found");
 }
+
+#[test]
+fn a_block_is_written_and_a_file_inserted_by_typing() {
+    let (mut env, mut c) = setup();
+    c.set_permissions(&env.session.permissions);
+    c.set_folder(Some(&env.dir));
+    add_segment(&mut env, [0.0, 0.0], [10.0, 0.0]);
+    let all = |env: &Env| {
+        env.document
+            .snapshot()
+            .iter_type(arc_draft::types::BLOCK_REF)
+            .unwrap()
+            .count()
+    };
+    for text in ["WBLOCK", "drawing"] {
+        submit(&env, &mut c, text);
+    }
+    assert_eq!(c.file_prompt(), Some(draftbuilder_commands::block::WRITE));
+    let out = submit(&env, &mut c, "part.dxf");
+    assert_eq!(errors_of(&out), [""; 0]);
+    assert_eq!(out.history.last().unwrap().text, "db-report-block-written");
+
+    for text in ["INSERTFILE", "part.dxf"] {
+        submit(&env, &mut c, text);
+    }
+    let out = submit(&env, &mut c, "20,0");
+    assert_eq!(errors_of(&out), [""; 0]);
+    let last = out.history.last().unwrap();
+    assert_eq!(last.text, "db-report-block-inserted");
+    assert!(last.args.contains(&("name", "part".to_owned())));
+
+    // The second time the drawing has the block and asks; another name reads the file again.
+    submit(&env, &mut c, "INSERTFILE");
+    let out = submit(&env, &mut c, "part.dxf");
+    assert_eq!(out.prompt.map(|p| p.key).as_deref(), Some("redefine"));
+    for text in ["", "Name", "other", "30,0"] {
+        let out = submit(&env, &mut c, text);
+        assert_eq!(errors_of(&out), [""; 0], "{text}");
+    }
+    assert_eq!(all(&env), 2);
+}

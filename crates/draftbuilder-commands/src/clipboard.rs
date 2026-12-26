@@ -36,13 +36,13 @@ use crate::vocabulary::{Area, register_names};
 
 /// What was copied: the drawing as it was, and the entities of it.
 #[derive(Clone)]
-struct Clip {
-    source: Snapshot,
+pub(crate) struct Clip {
+    pub(crate) source: Snapshot,
     /// The entities, in draw order.
-    ids: Vec<ObjectId>,
+    pub(crate) ids: Vec<ObjectId>,
     /// The point that a paste places, in units of the source space.
-    base: [f64; 2],
-    unit: SpaceUnit,
+    pub(crate) base: [f64; 2],
+    pub(crate) unit: SpaceUnit,
 }
 
 /// The clipboard of the application; every window and tab has its own command registry.
@@ -177,7 +177,11 @@ fn corner(snapshot: &Snapshot, ids: &[ObjectId]) -> [f64; 2] {
 }
 
 /// The content that `objects` make.
-fn clip_of(ctx: &Context<'_>, objects: &[IdParam], base: Option<[f64; 2]>) -> Result<Clip> {
+pub(crate) fn clip_of(
+    ctx: &Context<'_>,
+    objects: &[IdParam],
+    base: Option<[f64; 2]>,
+) -> Result<Clip> {
     let source = ctx.snapshot().clone();
     let space = space_of(&source)?;
     let mut ids = Vec::new();

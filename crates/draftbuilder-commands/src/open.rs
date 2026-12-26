@@ -217,12 +217,20 @@ pub(crate) fn read_drawing(
     Ok(output)
 }
 
-/// Opens the drawing at `path` into the empty document: reads it, plans the import, creates the
-/// model space and the objects, and binds the handles.
-#[allow(
-    clippy::too_many_lines,
-    reason = "one import: the plan, the transaction and the report in one order"
-)]
+/// Creates the model space of a drawing that has none.
+pub(crate) fn create_model_space(ctx: &mut Context<'_>, unit: SpaceUnit) -> Result<ObjectId> {
+    let space: ObjectId = ctx.new_id();
+    let mut values = Builder::new(ctx.snapshot().registry(), SPACE);
+    values
+        .set("name", Value::String("Model".to_owned()))?
+        .set("kind", Value::Enum(SpaceKind::Model as u32))?
+        .set("unit", Value::Enum(unit.code()))?;
+    ctx.txn()?
+        .create(SPACE, space, Header::default(), values.values)?;
+    Ok(space)
+}
+
+/// Opens the drawing at `path` into the empty document.
 pub(crate) fn open_drawing(
     ctx: &mut Context<'_>,
     path: &Path,
@@ -232,7 +240,22 @@ pub(crate) fn open_drawing(
     if !is_empty(ctx) {
         return Err(Error::new(codes::DRAWING_NOT_EMPTY));
     }
-    let mut output = read_drawing(ctx, path, format)?;
+    let output = read_drawing(ctx, path, format)?;
+    open_output(ctx, output, format, unit)
+}
+
+/// Makes the empty document the drawing that was read: plans the import, creates the model space and the
+/// objects, and binds the handles.
+#[allow(
+    clippy::too_many_lines,
+    reason = "one import: the plan, the transaction and the report in one order"
+)]
+pub(crate) fn open_output(
+    ctx: &mut Context<'_>,
+    mut output: ReadOutput,
+    format: Format,
+    unit: Option<SpaceUnit>,
+) -> Result<OpenResult> {
     let tables = draftbuilder_io::plot_style::take(&mut output.drawing);
     let scales = draftbuilder_io::annotation::take(&mut output.drawing);
     ctx.progress(0.5, OPEN_PROGRESS.message_id);
@@ -258,14 +281,7 @@ pub(crate) fn open_drawing(
         &output.report,
     );
 
-    let space: ObjectId = ctx.new_id();
-    let mut values = Builder::new(ctx.snapshot().registry(), SPACE);
-    values
-        .set("name", Value::String("Model".to_owned()))?
-        .set("kind", Value::Enum(SpaceKind::Model as u32))?
-        .set("unit", Value::Enum(target.code()))?;
-    ctx.txn()?
-        .create(SPACE, space, Header::default(), values.values)?;
+    let space = create_model_space(ctx, target)?;
     let Applied {
         layers,
         entities,

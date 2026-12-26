@@ -47,6 +47,7 @@ pub mod precision;
 pub mod property;
 pub mod purge;
 pub mod save;
+mod scratch;
 pub mod script;
 pub mod select;
 pub mod settings;

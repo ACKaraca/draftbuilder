@@ -495,11 +495,13 @@ under `block/`. Definitions, references, inherited properties and the refusal of
 | Capability ([rows of 11-blocks-attributes](../product/capabilities/11-blocks-attributes.md)) | Command (typed name) | Built | Not built |
 |---|---|---|---|
 | Define block | `draftbuilder.block.define` (`BLOCK`, `B`) | A definition of entities of the model space, which become a reference, stay or are deleted; a base point and a description. With `redefine` a block with the name gets the new content and base point, and every reference follows in the same undo step; without it the name is refused (`db.cmd.block_exists`) | Annotative, uniform scale and explode flags; units; hyperlinks |
-| Insert block | `draftbuilder.block.insert` (`INSERT`, `I`) | References of a block at any number of points, with a scale per axis (negative mirrors) and a rotation; attribute values of a block that has them, by tag. The prompt form takes one scale for both axes, offers the block used last, and asks for each attribute value that is neither constant nor preset | Drawing files as blocks; a grid as one object; a panel with previews; exploding on insertion |
+| Insert block | `draftbuilder.block.insert` (`INSERT`, `I`) | References of a block at any number of points, with a scale per axis (negative mirrors) and a rotation; attribute values of a block that has them, by tag. The prompt form takes one scale for both axes, offers the block used last, and asks for each attribute value that is neither constant nor preset | A grid as one object; a panel with previews; exploding on insertion |
 | Attribute definition | `draftbuilder.block.attribute_define` (`ATTDEF`, `ATT`) | An attribute of a block, given where a reference shows it: tag, question, default, justification point, height, rotation, alignment, text style, and the modes constant, invisible and preset. A tag that the block has is replaced; every reference gets the default for a new tag in the same undo step | Fields in the default; the verify and locked modes; a value of several lines; the modes and the alignment in the prompt form; removing and reordering |
 | Edit attribute values | `draftbuilder.block.attribute_edit` (`ATTEDIT`, `ATE`) | New values by tag for any number of references; the prompt form takes one reference and offers its values | A panel; editing in place; filters by block, tag and value; the format of a single reference |
 | Synchronize references | `draftbuilder.block.attribute_sync` (`ATTSYNC`) | Every reference of a block gets the attributes of the definition; values of tags that remain are kept | |
-| Write, edit in place, count, replace | Not built | None | |
+| Insert a drawing file | `draftbuilder.block.insert_file` (`INSERTFILE`) | The model space of a DXF or DWG file as a block with the name of the file or a given one, and references of it as with `INSERT`. The base point is `$INSBASE`, lengths follow the units of the file and the drawing, and attribute definitions in the model space become attributes of the block. Layers, styles and nested blocks come along; the drawing's own definition holds for a name it has, and `kept` lists the names that differ. A block with the name is used without reading the file, or gets the content of the file with `redefine`; the prompt form asks. A name that a block of the file has is refused (`db.cmd.block_in_file`) | Paper space of the file; asking for attribute values in the prompt form |
+| Write a block | `draftbuilder.block.write` (`WBLOCK`, `W`) | A block, objects of the current space with a base point, or the whole drawing in a DXF file with a fingerprint of its own. A part takes only the definitions it uses. The base point is written as `$INSBASE` and the content keeps its coordinates; attribute definitions are written to the model space | DWG; other units; leaving out unused definitions of a whole drawing. `OPEN` does not read attribute definitions of a model space |
+| Edit in place, count, replace | Not built | None | |
 
 A dimension or a hatch goes into the block with the entities it refers to and follows them there. When only
 one side goes in, the dimension or hatch is freed and keeps its shape. A path array is refused.
@@ -507,7 +509,7 @@ one side goes in, the dimension or hatch is freed and keeps its shape. A path ar
 A redefined block keeps its attributes at their place from the base point. `EXPLODE` turns the attribute
 values that a reference shows into single-line texts.
 
-Tests: `crates/draftbuilder-commands/tests/block.rs`.
+Tests: `crates/draftbuilder-commands/tests/block.rs` and `block_file.rs`.
 
 ### Hatch commands (Phase-1 rows of DB-HATCH)
 
@@ -1027,7 +1029,7 @@ belong to the window. The lookups are tested in `tests/command_lookup.rs`.
 - PAN moves the view of the window by the displacement between two points and is no undo step.
 - Files. `NEW`, `OPEN`, `SAVE`, `QSAVE`, `SAVEAS`, `CLOSE`, `QUIT` and `EXIT`, typed with no command waiting,
   run the file commands of the shell; `OPEN` and `SAVEAS` take a file after the name. A prompt for a file (`PLOT`,
-  `HATCHLOAD`) opens the file window when Enter is pressed, and takes a name without a folder as a file in the
+  `HATCHLOAD`, `INSERTFILE`, `WBLOCK`) opens the file window when Enter is pressed, and takes a name without a folder as a file in the
   folder of the drawing.
 
 The headless tests (`tests/interaction.rs`) drive the controller with event sequences on a metric drawing

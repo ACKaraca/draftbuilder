@@ -349,6 +349,33 @@ fn home() -> CommandTab {
     )
 }
 
+/// The commands that bring a file into the drawing or write one.
+fn files() -> CommandGroup {
+    group(
+        Label {
+            message_id: "draftbuilder-group-files",
+        },
+        vec![
+            button(
+                Label {
+                    message_id: "draftbuilder-tool-insert-file",
+                },
+                "INSERTFILE",
+                "insert-file",
+                ButtonSize::Large,
+            ),
+            button(
+                Label {
+                    message_id: "draftbuilder-tool-write-block",
+                },
+                "WBLOCK",
+                "write-block",
+                ButtonSize::Small,
+            ),
+        ],
+    )
+}
+
 fn insert() -> CommandTab {
     tab(
         Label {
@@ -394,6 +421,7 @@ fn insert() -> CommandTab {
                     ),
                 ],
             ),
+            files(),
             group(
                 Label {
                     message_id: "draftbuilder-group-clipboard",
@@ -824,6 +852,8 @@ pub fn icons() -> Vec<(String, String)> {
         "layer-match",
         "block-insert",
         "block-create",
+        "insert-file",
+        "write-block",
         "attribute-define",
         "attribute-edit",
         "paste",

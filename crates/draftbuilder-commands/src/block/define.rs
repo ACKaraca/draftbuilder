@@ -11,7 +11,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::attribute::{Placement, attributes_of};
-use super::{block_named, name_prompt, point_accept, remember};
+use super::{block_named, name_prompt, point_accept, redefine_prompt, remember};
 use crate::draw::create::{Creator, done, keyword_of, machine, option, point_of};
 use crate::draw::spec;
 use crate::error::{Message, codes};
@@ -75,9 +75,6 @@ const LABEL: Message = Message {
 const DESCRIPTION: Message = Message {
     message_id: "db-cmd-block-define-description",
 };
-const REDEFINE: Message = Message {
-    message_id: "db-cmd-block-redefine",
-};
 const BASE: Message = Message {
     message_id: "db-cmd-block-base",
 };
@@ -89,12 +86,6 @@ const OPTION_KEEP: Message = Message {
 };
 const OPTION_DELETE: Message = Message {
     message_id: "db-cmd-block-option-delete",
-};
-const OPTION_YES: Message = Message {
-    message_id: "db-cmd-modify-option-yes",
-};
-const OPTION_NO: Message = Message {
-    message_id: "db-cmd-modify-option-no",
 };
 
 /// The index of `description` in the values of a block.
@@ -239,14 +230,7 @@ fn next(state: &PromptState<'_>) -> Result<Step> {
         return Ok(Step::Ask(name_prompt()));
     };
     if !redefine && block_named(state.snapshot, &name).is_ok() {
-        let accept = Accept::keywords([
-            option("yes", OPTION_YES, Some('y')),
-            option("no", OPTION_NO, Some('n')),
-        ]);
-        return Ok(Step::Ask(
-            Prompt::new("redefine", REDEFINE.message_id, accept)
-                .with_default(PromptInput::Keyword("no".to_owned())),
-        ));
+        return Ok(Step::Ask(redefine_prompt()));
     }
     let Some(base) = base else {
         let words = Accept::keywords([

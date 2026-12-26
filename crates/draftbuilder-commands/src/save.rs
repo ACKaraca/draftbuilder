@@ -19,9 +19,10 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use arc_base::{Error, Result};
 use arc_command::{CommandSpec, Context, Permission, Registry, Session, UndoBehavior};
 use arc_draft_dxf::commands::DxfVersion;
-use arc_io_dxf::{Progress, WriteOptions};
+use arc_io_dxf::model::HeaderVariable;
+use arc_io_dxf::{Drawing, Progress, WriteOptions, WriteOutput};
 use draftbuilder_io::report::merge;
-use draftbuilder_io::save::{Request, export};
+use draftbuilder_io::save::{Exported, Request, export};
 use draftbuilder_model::database::{self, Database, Origin};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -122,7 +123,7 @@ fn check_writable_target(path: &Path) -> Result<()> {
 
 /// Refuses a target the write is refused for: outside the write roots, not a regular file, or
 /// read-only.
-fn check_target_writable(session: &Session, path: &Path) -> Result<()> {
+pub(crate) fn check_target_writable(session: &Session, path: &Path) -> Result<()> {
     check_regular_target(path)?;
     check_writable_target(path)?;
     session.roots.check_write(path)
@@ -263,7 +264,7 @@ fn refuse_dropped(report: &serde_json::Value) -> Result<()> {
 /// Refuses a DWG target: DWG writing is not available yet. A name ending in `.dwg` counts, even
 /// a file named exactly `.dwg`. Any other name is written as DXF; the application's atomic save
 /// writes through a temporary name, so the extension is not required to be `dxf`.
-fn check_target(path: &str) -> Result<()> {
+pub(crate) fn check_target(path: &str) -> Result<()> {
     if matches!(Format::of_path(Path::new(path)), Ok(Format::Dwg)) {
         return Err(Error::new(codes::FORMAT_UNSUPPORTED));
     }
@@ -280,6 +281,46 @@ fn save_dxf(ctx: &mut Context<'_>, p: SaveParams) -> Result<SaveResult> {
 fn save(ctx: &mut Context<'_>, p: SaveParams) -> Result<SaveResult> {
     check_target(&p.path)?;
     save_drawing(ctx, p)
+}
+
+/// Puts `variable` into the header in place of the one with its name.
+pub(crate) fn set_header(drawing: &mut Drawing, variable: HeaderVariable) {
+    drawing
+        .header
+        .retain(|h| !h.name.eq_ignore_ascii_case(&variable.name));
+    drawing.header.push(variable);
+}
+
+/// The bytes of the exported drawing as a DXF file.
+///
+/// # Errors
+/// The errors of the writer, and `db.cmd.export_drops_objects` when the export lost objects.
+pub(crate) fn encode(
+    ctx: &mut Context<'_>,
+    exported: &Exported,
+    version: DxfVersion,
+    binary: bool,
+) -> Result<WriteOutput> {
+    ctx.progress(0.5, SAVE_PROGRESS.message_id);
+    let mut options = WriteOptions::for_version(version.version());
+    options.binary = binary;
+    let cancel = options.cancel.clone();
+    let output = {
+        let probe: &Context<'_> = ctx;
+        let mut tick = |_: Progress| {
+            if probe.checkpoint().is_err() {
+                cancel.cancel();
+            }
+        };
+        options.progress = Some(&mut tick);
+        arc_io_dxf::write(&exported.drawing, &mut options)?
+    };
+    ctx.checkpoint()?;
+    refuse_dropped(
+        &serde_json::to_value(&exported.report)
+            .map_err(|_| Error::new(arc_command::error::codes::RESULT_INVALID))?,
+    )?;
+    Ok(output)
 }
 
 fn save_drawing(ctx: &mut Context<'_>, p: SaveParams) -> Result<SaveResult> {
@@ -303,31 +344,9 @@ fn save_drawing(ctx: &mut Context<'_>, p: SaveParams) -> Result<SaveResult> {
     let mut exported = export(&snapshot, space, &request)?;
     // The drawing's settings replace the header values the export wrote under the same names.
     for variable in crate::settings::header::header_values(&snapshot) {
-        exported
-            .drawing
-            .header
-            .retain(|h| !h.name.eq_ignore_ascii_case(&variable.name));
-        exported.drawing.header.push(variable);
+        set_header(&mut exported.drawing, variable);
     }
-    ctx.progress(0.5, SAVE_PROGRESS.message_id);
-    let mut options = WriteOptions::for_version(p.version.version());
-    options.binary = p.binary;
-    let cancel = options.cancel.clone();
-    let output = {
-        let probe: &Context<'_> = ctx;
-        let mut tick = |_: Progress| {
-            if probe.checkpoint().is_err() {
-                cancel.cancel();
-            }
-        };
-        options.progress = Some(&mut tick);
-        arc_io_dxf::write(&exported.drawing, &mut options)?
-    };
-    ctx.checkpoint()?;
-    refuse_dropped(
-        &serde_json::to_value(&exported.report)
-            .map_err(|_| Error::new(arc_command::error::codes::RESULT_INVALID))?,
-    )?;
+    let output = encode(ctx, &exported, p.version, p.binary)?;
     // The handles are recorded in the document before the file is written: the invoker commits the
     // record and only then runs the write, so a file never carries a handle the document does not
     // know. A write that fails afterwards only burns handles, which are never issued again.
@@ -344,8 +363,8 @@ fn save_drawing(ctx: &mut Context<'_>, p: SaveParams) -> Result<SaveResult> {
     } else {
         0
     };
+    let written = u64::try_from(output.bytes.len()).unwrap_or(u64::MAX);
     let (target, bytes) = (path.to_owned(), output.bytes);
-    let written = u64::try_from(bytes.len()).unwrap_or(u64::MAX);
     ctx.after_commit(move |session, value| {
         let warnings = write_atomic(session, &target, &bytes)?;
         if let Some(object) = value.as_object_mut() {
