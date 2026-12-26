@@ -18,6 +18,7 @@
 
 pub mod bench;
 pub mod folder;
+pub mod lisp;
 pub mod render;
 pub mod script;
 

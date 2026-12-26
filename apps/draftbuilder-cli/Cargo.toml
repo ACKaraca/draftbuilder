@@ -16,6 +16,7 @@ arc-doc = { workspace = true, features = ["package"] }
 arc-draft = { workspace = true }
 arc-gpu = { workspace = true, features = ["draft"] }
 draftbuilder-commands = { path = "../../crates/draftbuilder-commands" }
+draftbuilder-lisp = { path = "../../crates/draftbuilder-lisp" }
 serde_json = { workspace = true }
 
 [dev-dependencies]

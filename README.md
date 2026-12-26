@@ -70,7 +70,7 @@ graph TD
   subgraph draftbuilder
     APP[apps/draftbuilder] --> UI[draftbuilder-ui]
     CLI[apps/draftbuilder-cli] --> CMDS[draftbuilder-commands]
-    LISPH[apps/draftbuilder-lisp] --> LISP[draftbuilder-lisp]
+    CLI --> LISP[draftbuilder-lisp]
     UI --> CMDS
     CMDS --> MODEL[draftbuilder-model]
     CMDS --> IO[draftbuilder-io]

@@ -14,7 +14,7 @@ use arc_command::error::codes;
 use arc_command::headless::{self, Exit, Product};
 use arc_command::{Invocation, Invoker, Permission, Session, Surface};
 use arc_doc::Document;
-use draftbuilder_commands::{open, save, script};
+use draftbuilder_commands::{open, save};
 use serde_json::{Value, json};
 
 /// The text of a script that stands for the name of the drawing.
@@ -89,6 +89,7 @@ fn file_command(
 #[allow(clippy::too_many_arguments, reason = "the parts of one run")]
 fn drawing<E: Write>(
     path: &Path,
+    file: &Path,
     text: &str,
     keep: bool,
     product: &Product,
@@ -108,7 +109,8 @@ fn drawing<E: Write>(
     files.roots = session.roots.clone();
     files.clock = Arc::clone(&session.clock);
     row["opened"] = file_command(open::OPEN_ID, path, true, &document, product, &files, seed)?;
-    let report = script::run(
+    let report = crate::lisp::run_file(
+        file,
         &document,
         &product.registry,
         &mut session,
@@ -131,8 +133,10 @@ fn drawing<E: Write>(
 ///
 /// # Errors
 /// `cmd.path.io` for a folder that cannot be read and `cmd.cli.usage` for one without a drawing.
+#[expect(clippy::too_many_arguments, reason = "the parts of one run")]
 pub fn run<E: Write>(
     folder: &Path,
+    script: &Path,
     text: &str,
     keep: bool,
     product: &Product,
@@ -154,6 +158,7 @@ pub fn run<E: Write>(
         });
         let result = drawing(
             &path,
+            script,
             text,
             keep,
             product,

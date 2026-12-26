@@ -3,6 +3,9 @@
 //! them; this module opens or creates the package, applies the roots and permissions of the flags,
 //! saves the package when the script succeeds and writes the report.
 //!
+//! A script file with the extension `.lsp` is a Lisp routine and runs in a process of its own (module
+//! [`crate::lisp`]).
+//!
 //! With `--folder <dir>` in place of the package, the script runs on every drawing of a folder instead
 //! (module [`crate::folder`]).
 //!
@@ -164,8 +167,9 @@ fn execute<E: Write>(
     if let Some(folder) = &o.folder {
         let session = || new_session(o, product);
         let seed = || o.seed.unwrap_or_else(crate::os_seed);
-        let (report, exit) =
-            crate::folder::run(folder, &text, o.save, product, session, seed, stderr)?;
+        let (report, exit) = crate::folder::run(
+            folder, script, &text, o.save, product, session, seed, stderr,
+        )?;
         let json = report.to_string();
         write_report(&roots, o, &json)?;
         return Ok((json, exit));
@@ -208,6 +212,7 @@ fn execute<E: Write>(
         product,
         &limits,
         &mut new_session(o, product)?,
+        script,
         &text,
         seed,
         stderr,
@@ -253,6 +258,7 @@ fn package_run<E: Write>(
     product: &Product,
     limits: &Limits,
     session: &mut Session,
+    script: &Path,
     text: &str,
     seed: u64,
     stderr: &mut E,
@@ -274,7 +280,8 @@ fn package_run<E: Write>(
         DocumentConfig::default(),
     )?;
     draftbuilder_commands::install(&document);
-    let report = draftbuilder_commands::script::run(
+    let report = crate::lisp::run_file(
+        script,
         &document,
         &product.registry,
         session,

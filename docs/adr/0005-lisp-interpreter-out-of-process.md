@@ -17,8 +17,8 @@ sometimes misbehave (infinite loops, unbounded allocation).
 ## Decision
 
 - `draftbuilder-lisp` implements the reader, evaluator and standard library in Rust;
-  `apps/draftbuilder-lisp` hosts it in a separate process per application session, with one
-  namespace per drawing.
+  the application's own program, started again with a hidden argument, hosts it in a separate process,
+  with one namespace per drawing.
 - The interpreter is an automation-protocol client. Commands it defines are registered in the command
   registry; input functions request prompts from the active prompt machine; `command` calls send
   tokens; entity and selection functions use batched protocol calls.

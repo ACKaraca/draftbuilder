@@ -11,7 +11,10 @@
 //! - `-NAME`: the prompt form; the flag `no_dialogs` is set, since the product's commands never
 //!   open a dialog and the prompt machine is the interactive form;
 //! - `.NAME`: the built-in command, a row of the vocabulary or an identifier, never a user alias
-//!   a script or an alias file added at run time; the flag `builtin_only` is set.
+//!   a script or an alias file added at run time; the flag `builtin_only` is set;
+//! - several prefixes in any order, each once (`_.NAME`, `_-NAME`), as menus and routines write
+//!   them: their flags add up, and the form is the built-in, the prompt or the English one, in this
+//!   order.
 //!
 //! The commands read these flags with `Context::name_flags`. No command opens a dialog today, so
 //! none reads `no_dialogs` yet.
@@ -38,19 +41,31 @@ pub enum Form {
     Builtin,
 }
 
+/// The prefixes of a typed name, each at most once, and the rest.
+fn split_prefixes(text: &str) -> (&str, &str) {
+    let mut end = 0;
+    for (at, c) in text.char_indices() {
+        if prefix_flags(c).is_none() || text[..at].contains(c) {
+            break;
+        }
+        end = at + c.len_utf8();
+    }
+    text.split_at(end)
+}
+
 /// The form and the name of a typed text, with surrounding whitespace and the prefix removed.
 #[must_use]
 pub fn parse(text: &str) -> (Form, &str) {
     let text = text.trim();
-    let form = match text.chars().next() {
-        Some('_') => Form::English,
-        Some('-') => Form::Prompt,
-        Some('.') => Form::Builtin,
-        _ => Form::Typed,
-    };
-    let name = match form {
-        Form::Typed => text,
-        _ => text.get(1..).unwrap_or(""),
+    let (prefixes, name) = split_prefixes(text);
+    let form = if prefixes.contains('.') {
+        Form::Builtin
+    } else if prefixes.contains('-') {
+        Form::Prompt
+    } else if prefixes.contains('_') {
+        Form::English
+    } else {
+        Form::Typed
     };
     (form, name)
 }
@@ -175,10 +190,14 @@ pub fn resolver() -> NameResolver {
         }
     }
     NameResolver::new(move |name| {
-        let mut chars = name.chars();
-        let flags = prefix_flags(chars.next()?)?;
-        let rest = chars.as_str().to_ascii_lowercase();
-        if rest.is_empty() {
+        let (prefixes, rest) = split_prefixes(name);
+        let mut flags = NameFlags::default();
+        for prefix in prefixes.chars().filter_map(prefix_flags) {
+            flags.no_dialogs |= prefix.no_dialogs;
+            flags.builtin_only |= prefix.builtin_only;
+        }
+        let rest = rest.to_ascii_lowercase();
+        if prefixes.is_empty() || rest.is_empty() {
             return None;
         }
         let command = if rest.contains('.') {
@@ -201,7 +220,15 @@ pub fn install(registry: &mut Registry) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::prefix_flags;
+    use super::{Form, parse, prefix_flags};
+
+    #[test]
+    fn several_prefixes_add_up() {
+        assert_eq!(parse("_.LINE"), (Form::Builtin, "LINE"));
+        assert_eq!(parse("-_LAYER"), (Form::Prompt, "LAYER"));
+        assert_eq!(parse("--LAYER"), (Form::Prompt, "-LAYER"));
+        assert_eq!(parse("LINE"), (Form::Typed, "LINE"));
+    }
 
     #[test]
     fn each_prefix_sets_its_flags() {
