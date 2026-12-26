@@ -159,6 +159,12 @@ pub const NAMES: &[Name] = &[
         aliases: &["S"],
     },
     Name {
+        id: "draftbuilder.modify.grip",
+        area: Area::Modify,
+        typed: Some("GRIP"),
+        aliases: &[],
+    },
+    Name {
         id: "draftbuilder.modify.trim",
         area: Area::Modify,
         typed: Some("TRIM"),

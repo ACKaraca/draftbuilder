@@ -31,9 +31,9 @@ fn frame(
             ..Default::default()
         },
         time: 1.0,
+        images: &BTreeMap::new(),
         localize: &localize,
         language: "en",
-        textures: &BTreeMap::new(),
         menu_intents: Vec::new(),
         native_menu: true,
     };

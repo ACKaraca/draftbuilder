@@ -1,15 +1,16 @@
-//! The toolbar strip and the status bar of the DraftBuilder window: which commands the buttons
-//! start and which precision settings the toggles show and change. The shell draws both; this
-//! module only names their items and reads the drawing's settings.
+//! The layer list and the status bar of the DraftBuilder window: the layers of the drawing, and which
+//! precision settings the toggles show and change. The shell draws both; this module only names their
+//! items and reads the drawing's settings. The command tabs are in [`crate::tabs`].
 
 use std::sync::Arc;
 
 use arc_app::shell::{ChoiceState, StatusToggle, ToolItem};
 use arc_draft::types::{LAYER, layer};
+use arc_draft_dxf::fields::name_of;
 use arc_ui::{Intent, ViewportDisplay};
 use draftbuilder_commands::precision::snaps::suppressed;
-use draftbuilder_commands::settings::Value;
 use draftbuilder_commands::settings::store::{Values, row_value};
+use draftbuilder_commands::settings::{Value, current_layer};
 use draftbuilder_commands::view::TOGGLES;
 use serde_json::{Map, Value as Json};
 
@@ -23,144 +24,24 @@ const SNAP: &str = "draft.snap.on";
 const ORTHO: &str = "draft.ortho";
 const POLAR: &str = "draft.polar.on";
 const OBJECT_SNAP: &str = "snap.object.running";
-const LAYER_CURRENT: &str = "draft.layer.current";
 
 /// The most layers the list shows.
 const MAX_LAYERS: usize = 512;
 
 /// A message of the toolbar or the status bar, written literally so the catalog check finds it.
-struct Label {
-    message_id: &'static str,
+pub struct Label {
+    /// The message identifier.
+    pub message_id: &'static str,
 }
 
-const DRAWING: &[(Label, &str)] = &[
-    (
-        Label {
-            message_id: "draftbuilder-tool-line",
-        },
-        "LINE",
-    ),
-    (
-        Label {
-            message_id: "draftbuilder-tool-polyline",
-        },
-        "PLINE",
-    ),
-    (
-        Label {
-            message_id: "draftbuilder-tool-circle",
-        },
-        "CIRCLE",
-    ),
-    (
-        Label {
-            message_id: "draftbuilder-tool-arc",
-        },
-        "ARC",
-    ),
-    (
-        Label {
-            message_id: "draftbuilder-tool-rectangle",
-        },
-        "RECTANG",
-    ),
-];
-const MODIFYING: &[(Label, &str)] = &[
-    (
-        Label {
-            message_id: "draftbuilder-tool-move",
-        },
-        "MOVE",
-    ),
-    (
-        Label {
-            message_id: "draftbuilder-tool-copy",
-        },
-        "COPY",
-    ),
-    (
-        Label {
-            message_id: "draftbuilder-tool-rotate",
-        },
-        "ROTATE",
-    ),
-    (
-        Label {
-            message_id: "draftbuilder-tool-scale",
-        },
-        "SCALE",
-    ),
-    (
-        Label {
-            message_id: "draftbuilder-tool-trim",
-        },
-        "TRIM",
-    ),
-    (
-        Label {
-            message_id: "draftbuilder-tool-extend",
-        },
-        "EXTEND",
-    ),
-    (
-        Label {
-            message_id: "draftbuilder-tool-offset",
-        },
-        "OFFSET",
-    ),
-    (
-        Label {
-            message_id: "draftbuilder-tool-fillet",
-        },
-        "FILLET",
-    ),
-    (
-        Label {
-            message_id: "draftbuilder-tool-erase",
-        },
-        "ERASE",
-    ),
-];
-const HISTORY: &[(Label, &str)] = &[
-    (
-        Label {
-            message_id: "draftbuilder-tool-undo",
-        },
-        "UNDO",
-    ),
-    (
-        Label {
-            message_id: "draftbuilder-tool-redo",
-        },
-        "REDO",
-    ),
-];
 const LAYER_HINT: Label = Label {
     message_id: "draftbuilder-tool-layer-hint",
 };
-const ZOOM_EXTENTS: Label = Label {
-    message_id: "draftbuilder-tool-zoom-extents",
-};
 
-fn buttons<'a>(group: &'a [(Label, &'a str)]) -> impl Iterator<Item = ToolItem> + 'a {
-    group.iter().map(|(label, line)| ToolItem::Button {
-        label: label.message_id.to_owned(),
-        hint: None,
-        line: (*line).to_owned(),
-    })
-}
-
-/// The toolbar: drawing, modifying and history commands as text buttons that submit the same text
-/// a user types, the layer list with the current layer, and zoom to the extents.
+/// The layer list: the layers of the drawing by name, with the current one.
 #[must_use]
-pub fn toolbar() -> Vec<ToolItem> {
-    let mut items: Vec<ToolItem> = buttons(DRAWING).collect();
-    items.push(ToolItem::Separator);
-    items.extend(buttons(MODIFYING));
-    items.push(ToolItem::Separator);
-    items.extend(buttons(HISTORY));
-    items.push(ToolItem::Separator);
-    items.push(ToolItem::Choice {
+pub fn layers() -> ToolItem {
+    ToolItem::Choice {
         hint: Some(LAYER_HINT.message_id.into()),
         probe: Arc::new(|app, tab| {
             let Ok(tab) = app.tab(tab) else {
@@ -180,10 +61,9 @@ pub fn toolbar() -> Vec<ToolItem> {
                 })
                 .unwrap_or_default();
             options.sort_by_key(|n| n.to_lowercase());
-            let values = Values::of(&snapshot, &|_: &str| None);
             ChoiceState {
                 options,
-                current: Some(values.text(LAYER_CURRENT)),
+                current: name_of(&snapshot, current_layer(&snapshot)),
             }
         }),
         pick: Arc::new(|name| {
@@ -194,12 +74,7 @@ pub fn toolbar() -> Vec<ToolItem> {
                 params,
             }
         }),
-    });
-    items.push(ToolItem::Separator);
-    items.push(ToolItem::ZoomExtents {
-        label: ZOOM_EXTENTS.message_id.into(),
-    });
-    items
+    }
 }
 
 /// The drawing setting `name` as the effective values of the active drawing give it. The grid
@@ -333,26 +208,43 @@ pub fn status() -> Vec<StatusToggle> {
 }
 
 #[cfg(test)]
+#[allow(clippy::panic, reason = "tests")]
 mod tests {
     use super::*;
+    use arc_app::shell::check_icons;
     use draftbuilder_commands::vocabulary::{NAMES, history_words};
 
     #[test]
-    fn every_toolbar_button_starts_a_typed_command_and_every_label_is_in_both_catalogs() {
+    fn every_tab_button_starts_a_typed_command_with_an_icon_and_every_label_is_in_both_catalogs() {
+        let icons = crate::tabs::icons();
+        check_icons(&icons).unwrap();
+        let drawn = |icon: &str| icons.iter().any(|(name, _)| name == icon);
         let mut ids: Vec<String> = Vec::new();
-        for item in toolbar() {
+        let mut items = crate::tabs::quick_access();
+        for tab in crate::tabs::command_tabs() {
+            ids.push(tab.label);
+            for group in tab.groups {
+                ids.push(group.label);
+                items.extend(group.items);
+            }
+        }
+        for item in items {
             match item {
-                ToolItem::Button { label, line, .. } | ToolItem::IconButton { label, line, .. } => {
+                ToolItem::IconButton {
+                    label, line, icon, ..
+                } => {
                     let known = NAMES.iter().any(|n| n.typed == Some(line.as_str()))
                         || [history_words::UNDO, history_words::REDO].contains(&line.as_str());
                     assert!(known, "{line} is not a typed command");
+                    assert!(drawn(&icon), "{icon} is not drawn");
                     ids.push(label);
                 }
-                ToolItem::ZoomExtents { label } | ToolItem::ZoomExtentsIcon { label, .. } => {
+                ToolItem::ZoomExtentsIcon { label, icon, .. } => {
+                    assert!(drawn(&icon), "{icon} is not drawn");
                     ids.push(label);
                 }
                 ToolItem::Choice { hint, .. } => ids.extend(hint),
-                ToolItem::Separator => {}
+                _ => panic!("a tab holds icon buttons and the layer list"),
             }
         }
         for toggle in status() {
