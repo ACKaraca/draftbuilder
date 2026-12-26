@@ -14,7 +14,7 @@ use arc_base::{Error, ObjectId, Result};
 use arc_command::{
     Accept, CommandSpec, Context, IdParam, KeywordOption, Prompt, PromptInput, PromptState, Step,
 };
-use arc_geom::{ChamferSize, CornerMode, Curve2, Replacement, SkipReason};
+use arc_geom::{ChamferSize, CornerMode, Curve2, CurveProject, Replacement, SkipReason};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -256,6 +256,12 @@ fn fillet_run(ctx: &mut Context<'_>, p: FilletParams) -> Result<Corners> {
     })
 }
 
+/// The point of the curve closest to a pick: a click is near the object it picks, not exactly on it.
+fn foot(curve: &Curve2, pick: [f64; 2]) -> Result<Point2> {
+    let pick = Point2::new(pick[0], pick[1]);
+    Ok(curve.closest_point(pick, &drafting())?.point)
+}
+
 /// Fillets one corner: the two entities are trimmed to the joint, or only the joint is made when `trim` is off.
 /// The entities are read from the drawing as it is now, so a corner may use an entity an earlier one changed.
 fn fillet_pair(
@@ -276,9 +282,9 @@ fn fillet_pair(
     }
     let result = arc_geom::fillet(
         &a,
-        Point2::new(first.pick[0], first.pick[1]),
+        foot(&a, first.pick)?,
         &b,
-        Point2::new(second.pick[0], second.pick[1]),
+        foot(&b, second.pick)?,
         radius,
         mode(trim),
         &drafting(),
@@ -337,9 +343,9 @@ fn chamfer_run(ctx: &mut Context<'_>, p: ChamferParams) -> Result<Corners> {
             }
             let result = arc_geom::chamfer(
                 &a,
-                Point2::new(first.pick[0], first.pick[1]),
+                foot(&a, first.pick)?,
                 &b,
-                Point2::new(second.pick[0], second.pick[1]),
+                foot(&b, second.pick)?,
                 size,
                 mode(p.trim),
                 &drafting(),

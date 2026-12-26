@@ -5,9 +5,9 @@
 //! The values are the ones a drawing file keeps. The others of the foundation's style are reached
 //! with `core.draft.style.modify`.
 
-use arc_base::{Dimension, Quantity, Result};
+use arc_base::{Dimension, ObjectId, Quantity, Result};
 use arc_command::{Accept, CommandSpec, Context, IdParam, Prompt, PromptInput, PromptState, Step};
-use arc_doc::{FieldPath, Header, Value};
+use arc_doc::{FieldPath, Header, Snapshot, Value};
 use arc_draft::style::DIM_STYLE;
 use arc_draft::types;
 use arc_draft_dxf::fields::Reader;
@@ -17,8 +17,13 @@ use serde::{Deserialize, Serialize};
 use super::{CURRENT_STYLE, STYLE, spec};
 use crate::draw::create::{done, from_meters, machine, meters_per_unit};
 use crate::error::Message;
+use crate::fold::fold;
 use crate::text::style::check_name;
 use crate::text::{invalid, style_named, text};
+use arc_draft::dimension::DIMENSION;
+
+/// The style a drawing file gives a dimension that names none.
+const STANDARD: &str = "Standard";
 
 /// Parameters of `draftbuilder.dimension.style`. A value left out keeps the style's, or takes the
 /// default in a new style. Sizes are in drawing units before the overall scale.
@@ -111,8 +116,21 @@ fn run(ctx: &mut Context<'_>, p: DimensionStyleParams) -> Result<DimensionStyleR
                 *slot = Some(Value::String(p.name.clone()));
             }
             let id = ctx.new_id();
-            ctx.txn()?
-                .create(DIM_STYLE, id, Header::default(), values)?;
+            // A drawing file gives a dimension without a style this one, so it follows it from now on.
+            let plain = if fold(&p.name) == fold(STANDARD) {
+                without_style(ctx.snapshot())
+            } else {
+                Vec::new()
+            };
+            let txn = ctx.txn()?;
+            txn.create(DIM_STYLE, id, Header::default(), values)?;
+            for dimension in plain {
+                txn.modify(
+                    dimension,
+                    FieldPath::new("style"),
+                    Some(Value::Reference(id)),
+                )?;
+            }
             id
         }
     };
@@ -132,6 +150,21 @@ fn run(ctx: &mut Context<'_>, p: DimensionStyleParams) -> Result<DimensionStyleR
         id: IdParam(id),
         created: existing.is_none(),
     })
+}
+
+/// The dimensions that name no style.
+fn without_style(snapshot: &Snapshot) -> Vec<ObjectId> {
+    snapshot
+        .iter_type(DIMENSION)
+        .into_iter()
+        .flatten()
+        .filter(|(_, object)| {
+            Reader::new(snapshot.registry(), DIMENSION, &object.values)
+                .get("style")
+                .is_none()
+        })
+        .map(|(_, object)| object.id)
+        .collect()
 }
 
 fn number(value: f64, max: Option<f64>, integer: bool) -> (Accept, PromptInput) {

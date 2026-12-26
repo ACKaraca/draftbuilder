@@ -1,0 +1,82 @@
+# Manual test guide
+
+A tour of the application for a person with a mouse and a keyboard, with the result to expect at each
+step. What exists is listed in the [architecture overview](../architecture/overview.md#implemented-in-m0).
+
+## Start
+
+- **A packed build (Windows).** Unpack the zip and start `draftbuilder.exe`. The applications are not
+  signed, so Windows warns at the first start.
+- **From source.** `cargo run --release -p draftbuilder`. The pinned toolchain is installed by `rustup`
+  on the first build. A DXF file named on the command line is opened.
+
+Settings, recent files and logs are in `%APPDATA%\draftbuilder` on Windows,
+`~/Library/Application Support/draftbuilder` on macOS and `~/.local/share/draftbuilder` on Linux.
+
+## How the command line works
+
+A command starts from its button or from its name on the command line; both ask the same questions.
+Enter ends each answer, Enter on an empty line takes the value between `<` and `>` or ends the command,
+and Escape cancels it. With no command waiting, Enter starts the last command again. Points are typed
+as `100,50`, relative points as `@100,50` and polar points as `@100<45`, or clicked. The words in
+`[ ]` are options; type their letter or press the button above the drawing.
+
+In the steps below, `RECTANG`, `0,0`, `5000,4000` means: type each part and press Enter after it, and
+"Enter" means Enter on an empty line. A new drawing is in millimeters.
+
+## Tour
+
+The middle mouse button moves the view and the wheel zooms. Press Escape twice before each step, so that
+nothing is selected and no command waits: a command that asks for objects takes the selected ones.
+
+| # | Do | Expect |
+|---|---|---|
+| 1 | `DIMSTYLE`, `Standard`, `50`, then Enter three times | Dimensions are now sized for a sheet at 1:50 |
+| 2 | `RECTANG`, `0,0`, `5000,4000` | A rectangle |
+| 3 | `OFFSET`, `200`, click the rectangle, click inside it, Enter | A second rectangle 200 inside the first |
+| 4 | `LINE`, `6000,0`, `9000,0`, `9000,3000`, Enter | Two lines |
+| 5 | `FILLET`, click the one line, click the other, `500` | The corner is round |
+| 6 | `CIRCLE`, `6500,2500`, `400` | A circle |
+| 7 | Click the circle, click the small square on its right side, click somewhere else | The circle follows the pointer and keeps the new radius |
+| 8 | With the circle selected, choose another color and type a radius in the Properties panel | The circle changes at once |
+| 9 | `LAYER`, `Walls`, then choose `Walls` in the layer list of the Home tab, and draw a line | The Properties panel shows the layer `Walls` for the new line |
+| 10 | `HATCH`, `s`, `50`, click inside the rectangle, Enter | Diagonal lines fill the area around the click |
+| 11 | `TEXT`, `500,3000`, `250`, `0`, `Living room`, Enter | The text at that place |
+| 12 | `DIMLINEAR`, `0,0`, `5000,0`, `2500,-600` | A dimension that reads 5000 |
+| 13 | `BLOCK`, `TABLE`, `6500,2500`, click the circle, Enter; then `INSERT`, `TABLE`, `7500,2500` | A second circle; both are references of one block |
+| 14 | Undo with Ctrl+Z until nothing changes, then redo with Ctrl+Y | Every step goes back and returns exactly |
+| 15 | `LAYOUT`, `n`, `Plan`, `a3`, `l` | A tab `Plan` appears under the drawing |
+| 16 | Press the tab `Plan`, then `MVIEW`, Enter, `50` | The drawing at 1:50 in the middle of an A3 sheet |
+| 17 | `PLOT`, Enter, Enter, Enter, and choose a place for `plan.pdf` | A PDF of one A3 page; 5000 mm measure 100 mm on it |
+| 18 | `SAVEAS` and choose `plan.dxf`; close the application and open the file again | The drawing, the block, the dimension and the layout are as they were |
+| 19 | Open a DXF file of your own | It is drawn; save it under a new name and compare the two in another application |
+
+More to try: `TRIM`, `EXTEND`, `MIRROR`, `ROTATE`, `ARRAY`, `POLYGON`, `ELLIPSE`, `SPLINE`, `MTEXT`, `MLEADER`,
+`DIMALIGNED`, `DIMRADIUS`, `LIST`, `DIST`, `AREA`, and `SCRIPT` with a text file that holds such lines.
+
+## Without the window
+
+Folders and files are given as absolute paths:
+
+```sh
+draftbuilder-cli script /work/a.draftb --script /work/a.scr --create --save --allow-edit --read-root /work --write-root /work
+draftbuilder-cli run /work/a.draftb --write-root /work --command PLOT --params '{"path":"/work/a.pdf"}'
+```
+
+The first line of the script of a new drawing is `NEW`. `draftbuilder-cli commands` lists every command with its parameters.
+
+## Known limits
+
+- The window opens and saves DXF. DWG is not read or written yet.
+- A DXF drawing has no recovery after a crash; the yellow line above the drawing says so. Save often.
+- Blocks have no attributes yet, and there are no dynamic blocks, external references, tables made by a
+  command or constraints.
+- A plot goes to PDF, SVG, PNG or TIFF, not to a printer. There is no preview.
+- A dimension style holds the values that the prompts of `DIMSTYLE` ask for and no more after a DXF round trip.
+- Sizes of text, dimensions and hatches follow the drawing, not the sheet: without step 1 and the scale in
+  step 10, they are too small to see in a drawing of a building.
+
+## Reporting
+
+Search the [issues](https://github.com/ACKaraca/draftbuilder/issues) first. A report holds the steps, what
+you saw, what you expected, the version (`draftbuilder --version`) and, when it is not confidential, the file.

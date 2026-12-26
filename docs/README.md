@@ -14,6 +14,7 @@ Map of the DraftBuilder documents; start with the vision, then the capabilities 
 | [architecture/interoperability.md](architecture/interoperability.md) | Formats by direction and fidelity, mapping, validation, loss reporting |
 | [architecture/dwg-compatibility.md](architecture/dwg-compatibility.md) | DWG/DXF model alignment, preservation, version targets, implementation, validation |
 | [architecture/command-line.md](architecture/command-line.md) | Prompt machines, options, transparent commands, aliases, scripts, Lisp interpreter, non-interactive forms |
+| [engineering/manual-test-guide.md](engineering/manual-test-guide.md) | A tour of the application for testing by hand |
 | [roadmap.md](roadmap.md) | Milestones mapped to suite phases with exit criteria |
 | [adr/README.md](adr/README.md) | Index of DraftBuilder decision records and the template |
 | [glossary.md](glossary.md) | DraftBuilder vocabulary |

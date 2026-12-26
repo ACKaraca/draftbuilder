@@ -6,7 +6,10 @@
 
 use std::sync::Arc;
 
-use arc_app::product::{Entry, Extractor, FileType, NativeFormat, Product, ProductBuilder};
+use arc_app::product::{
+    Entry, Extractor, FileType, NativeFormat, PathDialog, PathFilter, PathMode, Product,
+    ProductBuilder,
+};
 use arc_app::shell::{self, CommandLinePanel, OutlinerPanel, ShellConfig};
 use arc_base::{Error, Result};
 use arc_command::Clock;
@@ -82,6 +85,7 @@ pub fn product(clock: Arc<dyn Clock>, owner: LockOwner) -> Result<Product> {
             draftbuilder_commands::save_document,
         ),
     )?;
+    path_dialogs(&mut builder);
     let panels = [
         entry(
             VIEWPORT,
@@ -203,6 +207,48 @@ pub fn os_locales() -> Vec<String> {
         .iter()
         .filter_map(|n| std::env::var(n).ok())
         .collect()
+}
+
+/// The file windows of the commands that ask for a file.
+fn path_dialogs(builder: &mut ProductBuilder) {
+    builder.path_dialog(
+        draftbuilder_commands::plot::PLOT,
+        PathDialog {
+            mode: PathMode::Save,
+            title: "db-cmd-plot-label".into(),
+            filters: vec![
+                PathFilter {
+                    message_id: "draftbuilder-file-pdf".into(),
+                    extensions: vec!["pdf".into()],
+                },
+                PathFilter {
+                    message_id: "draftbuilder-file-svg".into(),
+                    extensions: vec!["svg".into()],
+                },
+                PathFilter {
+                    message_id: "draftbuilder-file-png".into(),
+                    extensions: vec!["png".into()],
+                },
+                PathFilter {
+                    message_id: "draftbuilder-file-tiff".into(),
+                    extensions: vec!["tiff".into()],
+                },
+            ],
+            default_name: Some("{document}.pdf".into()),
+        },
+    );
+    builder.path_dialog(
+        draftbuilder_commands::hatch::LOAD_PATTERNS,
+        PathDialog {
+            mode: PathMode::Open,
+            title: "db-cmd-hatch-load-label".into(),
+            filters: vec![PathFilter {
+                message_id: "draftbuilder-file-pat".into(),
+                extensions: vec!["pat".into()],
+            }],
+            default_name: None,
+        },
+    );
 }
 
 /// The message catalogs the application formats with, for the requested languages: the shell's

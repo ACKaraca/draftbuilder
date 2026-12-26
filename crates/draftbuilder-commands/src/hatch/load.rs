@@ -47,6 +47,8 @@ const LABEL: Message = Message {
 const DESCRIPTION: Message = Message {
     message_id: "db-cmd-hatch-load-description",
 };
+/// The identifier of the command HATCHLOAD runs.
+pub const LOAD_PATTERNS: &str = "draftbuilder.hatch.load_patterns";
 const PATH: Message = Message {
     message_id: "db-cmd-hatch-load-path",
 };
@@ -142,7 +144,7 @@ fn next(state: &PromptState<'_>) -> Result<Step> {
 /// The commands of the family.
 pub(super) fn specs() -> Vec<CommandSpec> {
     vec![
-        spec("draftbuilder.hatch.load_patterns", LABEL, DESCRIPTION, run)
+        spec(LOAD_PATTERNS, LABEL, DESCRIPTION, run)
             .with_permissions([Permission::Edit, Permission::FileRead])
             .with_prompt(machine(next, accept_all)),
     ]

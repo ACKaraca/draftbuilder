@@ -529,3 +529,27 @@ fn refused_values_change_nothing() {
     }
     assert_eq!(state(&env.document.snapshot()), before);
 }
+
+#[test]
+fn the_standard_style_takes_the_dimensions_that_name_none() {
+    let mut env = drawing();
+    run_and_replay(
+        &mut env,
+        "draftbuilder.dimension.linear",
+        json!({"measured": {"mode": "points", "first": [0.0, 0.0], "second": [30.0, 0.0]}, "line": [15.0, 10.0]}),
+    );
+    let styled = |env: &Env| dimensions(env)[0][field::STYLE].is_some();
+    assert!(!styled(&env));
+    run_and_replay(
+        &mut env,
+        "draftbuilder.dimension.style",
+        json!({"name": "Plan"}),
+    );
+    assert!(!styled(&env), "another style takes none");
+    run_and_replay(
+        &mut env,
+        "draftbuilder.dimension.style",
+        json!({"name": "standard", "overall_scale": 50.0}),
+    );
+    assert!(styled(&env));
+}

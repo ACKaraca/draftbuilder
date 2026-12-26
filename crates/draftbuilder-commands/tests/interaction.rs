@@ -1995,3 +1995,45 @@ fn a_typed_script_runs_and_stops_at_its_failing_line() {
     let out = submit(&env, &mut controller, &format!("SCRIPT {nested}"));
     assert_eq!(last(&out), Some((LineRole::ScriptStopped, "1".to_owned())));
 }
+
+#[test]
+fn a_file_name_without_a_folder_is_in_the_folder_of_the_drawing() {
+    let (env, mut controller) = setup();
+    let all = [
+        Permission::Read,
+        Permission::Edit,
+        Permission::FileRead,
+        Permission::FileWrite,
+    ];
+    controller.set_permissions(&BTreeSet::from(all));
+    controller.set_folder(Some(&env.dir));
+    std::fs::write(env.dir.join("wall.scr"), "LINE\n0,0\n5,3\n\n").unwrap();
+    let out = submit(&env, &mut controller, "SCRIPT wall.scr");
+    assert_eq!(errors_of(&out), [""; 0]);
+
+    for text in ["PLOT", "", "", "", "", ""] {
+        submit(&env, &mut controller, text);
+    }
+    assert_eq!(controller.file_prompt(), Some("draftbuilder.plot.file"));
+    let out = submit(&env, &mut controller, "\"my plan.pdf\"");
+    assert_eq!(errors_of(&out), [""; 0]);
+    assert!(env.dir.join("my plan.pdf").is_file());
+    assert_eq!(controller.file_prompt(), None);
+}
+
+#[test]
+fn one_click_picks_an_object_and_the_part_of_it_that_a_corner_keeps() {
+    let (mut env, mut c) = setup();
+    add_segment(&mut env, [0.0, 0.0], [10.0, 0.0]);
+    add_segment(&mut env, [10.0, 0.0], [10.0, 10.0]);
+    submit(&env, &mut c, "FILLET");
+    // Beside the lines, as a hand clicks.
+    click(&env, &mut c, 4.0, 0.05);
+    let out = click(&env, &mut c, 10.05, 6.0);
+    assert_eq!(out.prompt.map(|p| p.key).as_deref(), Some("radius"));
+    let out = submit(&env, &mut c, "2");
+    assert_eq!(errors_of(&out), [""; 0]);
+    let cut = segments(&env);
+    assert!(near(cut[0].0, [0.0, 0.0]) && near(cut[0].1, [8.0, 0.0]));
+    assert!(near(cut[1].0, [10.0, 2.0]) && near(cut[1].1, [10.0, 10.0]));
+}

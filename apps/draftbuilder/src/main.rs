@@ -1,7 +1,10 @@
 //! `draftbuilder`: the desktop application. Gathers the clock, the edit-lock owner, the data
 //! directory with the user settings, recent files, window states and logs, and the files named
 //! on the command line, builds the product and runs the event loop. A start-up failure is
-//! reported on standard error with a non-zero exit code.
+//! reported on standard error with a non-zero exit code, on Windows in a message box too.
+
+// Without this a release build opens a console window behind the application.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use std::io::Write;
 use std::path::PathBuf;
@@ -173,10 +176,24 @@ fn start() -> Result<(), String> {
 }
 
 fn main() -> ExitCode {
+    // A release build has no console of its own: the line shows when the output is piped.
+    if std::env::args_os().nth(1).is_some_and(|a| a == "--version") {
+        let version = env!("CARGO_PKG_VERSION");
+        return match writeln!(std::io::stdout(), "draftbuilder {version}") {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(_) => ExitCode::FAILURE,
+        };
+    }
     match start() {
         Ok(()) => ExitCode::SUCCESS,
         Err(line) => {
             let _ = writeln!(std::io::stderr(), "{line}");
+            #[cfg(windows)]
+            rfd::MessageDialog::new()
+                .set_level(rfd::MessageLevel::Error)
+                .set_title("DraftBuilder")
+                .set_description(line)
+                .show();
             ExitCode::FAILURE
         }
     }

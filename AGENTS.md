@@ -21,10 +21,11 @@ Present:
 crates/draftbuilder-model/     fingerprint, stable IDs, handle high-water mark, handle bindings (headless)
 crates/draftbuilder-io/        DXF and DWG mapping: header GUIDs, units, export, loss items (headless)
 crates/draftbuilder-commands/  type set, drawing commands, vocabulary, name forms, scripts, interaction (headless)
-crates/draftbuilder-ui/        layout tabs, drawing of the current space; later tools, panels, grips (egui)
+crates/draftbuilder-ui/        layout tabs, drawing of the current space, property panel (egui)
 apps/draftbuilder/             desktop application (wiring only, over the arc-app shell)
 apps/draftbuilder-cli/         headless CLI: the shared subcommands and `render`
 xtask/                         layers, catalogs, ci
+about.toml, about.hbs          input of `cargo about` for THIRD_PARTY_NOTICES.md
 locales/en-US/                 message catalogs, one per crate that has messages
 locales/tr-TR/                 Turkish catalogs of the same crates
 ```
@@ -58,6 +59,10 @@ The toolchain is pinned in `rust-toolchain.toml`; the gate also needs `cargo-nex
   --read-root <dir> --write-root <dir>` serves the automation protocol on a new package: send
   `command.run` with `draftbuilder.drawing.open_dxf`, `move` and `draftbuilder.drawing.save_dxf`,
   and `history.undo` ([overview](docs/architecture/overview.md#implemented-in-m0)).
+- The `release` workflow, started by hand on `main`, leaves a draft release with the Windows applications.
+  Before it, run the `cargo about` line at the top of `THIRD_PARTY_NOTICES.md`.
+- By hand, the application is tried with the
+  [manual test guide](docs/engineering/manual-test-guide.md).
 - `cargo run -p draftbuilder-cli -- render <file.draftb> --output <png> --write-root <dir>` draws the
   model space headless. Its test needs a graphics adapter (on Linux `mesa-vulkan-drivers`) and
   skips without one.

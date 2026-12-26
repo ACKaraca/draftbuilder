@@ -9,7 +9,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use arc_app::commands::{EDIT_REDO, EDIT_UNDO, SELECT_CLEAR};
+use arc_app::commands::{
+    APP_QUIT, EDIT_REDO, EDIT_UNDO, FILE_CLOSE, FILE_NEW, FILE_OPEN, FILE_SAVE, FILE_SAVE_AS,
+    SELECT_CLEAR,
+};
 use arc_app::locale::Localizer;
 use arc_app::shell::{
     DynamicOutput, Interaction, InteractionContext, InteractionOutput, ViewRequest,
@@ -438,6 +441,30 @@ impl DrawingInteraction {
 
     /// A line-action intent: undo, redo and clear-selection are the controller's; any other command
     /// is returned for the host to run.
+    /// The command of the shell that a line asks for: a file command typed with no command waiting, or
+    /// the file window at the prompt of a file when Enter is pressed. Any other action comes back, with
+    /// the file the window returned as the answer of its prompt.
+    fn for_shell(&self, action: LineAction) -> std::result::Result<Intent, LineAction> {
+        let Some(controller) = self.controller.as_ref() else {
+            return Err(action);
+        };
+        let waiting = controller.file_prompt();
+        match (action, waiting) {
+            (LineAction::Repeat, Some(id)) => Ok(Intent::new(id)),
+            (LineAction::Submit(text), Some(id)) if text.trim().is_empty() => Ok(Intent::new(id)),
+            (LineAction::Submit(text), None) if controller.active_prompt().is_none() => {
+                file_command(&text).ok_or(LineAction::Submit(text))
+            }
+            (LineAction::Invoke(intent), Some(id)) if intent.command == id => {
+                Err(match intent.params.get("path").and_then(Json::as_str) {
+                    Some(path) => LineAction::Submit(path.to_owned()),
+                    None => LineAction::Invoke(intent),
+                })
+            }
+            (action, _) => Err(action),
+        }
+    }
+
     fn intent(
         &mut self,
         document: &Document,
@@ -784,6 +811,16 @@ impl Interaction for DrawingInteraction {
 
     fn line(&mut self, cx: &InteractionContext<'_>, action: LineAction) -> Result<()> {
         self.use_toggles(cx);
+        if let Some(controller) = self.controller.as_mut() {
+            controller.set_folder(cx.document_path().and_then(std::path::Path::parent));
+        }
+        let action = match self.for_shell(action) {
+            Ok(intent) => {
+                cx.ask(intent);
+                return Ok(());
+            }
+            Err(action) => action,
+        };
         let document = cx.document()?;
         match self.line_on(document, &cx.session().permissions, action) {
             Err(error) => Err(error),
@@ -824,6 +861,27 @@ fn panned(camera: &ViewFrame, pan: [f64; 2]) -> Option<ViewFrame> {
         camera.far(),
     )
     .ok()
+}
+
+/// The shell command that the typed line `text` names, with the file after the name when there is one.
+fn file_command(text: &str) -> Option<Intent> {
+    let text = text.trim();
+    let (word, file) = text.split_once(char::is_whitespace).unwrap_or((text, ""));
+    let file = file.trim().trim_matches('"');
+    let id = match (word.to_ascii_uppercase().as_str(), file.is_empty()) {
+        ("NEW", true) => FILE_NEW,
+        ("OPEN", _) => FILE_OPEN,
+        ("SAVE" | "QSAVE", true) => FILE_SAVE,
+        ("SAVE" | "SAVEAS", _) => FILE_SAVE_AS,
+        ("CLOSE", true) => FILE_CLOSE,
+        ("QUIT" | "EXIT", true) => APP_QUIT,
+        _ => return None,
+    };
+    let intent = Intent::new(id);
+    Some(match file {
+        "" => intent,
+        file => intent.with("path", file),
+    })
 }
 
 /// The typed name of the command `id` (`LINE`), or the identifier when it has none.
@@ -1443,5 +1501,17 @@ mod tests {
             .unwrap();
         adapter.follow_selection(&document, &[line]);
         assert!(adapter.shown.selection.is_empty());
+    }
+
+    #[test]
+    fn typed_file_commands_go_to_the_shell() {
+        let id = |text: &str| super::file_command(text).map(|i| i.command);
+        assert_eq!(id("qsave").as_deref(), Some("app.file.save"));
+        assert_eq!(id("QUIT").as_deref(), Some("app.shell.quit"));
+        assert_eq!(id("LINE"), None);
+        assert_eq!(id("NEW wall"), None);
+        let open = super::file_command("Open \"/my plans/a.dxf\"").unwrap();
+        assert_eq!(open.command, "app.file.open");
+        assert_eq!(open.params["path"], "/my plans/a.dxf");
     }
 }

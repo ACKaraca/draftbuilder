@@ -243,7 +243,7 @@ fn object_measure(snapshot: &Snapshot, id: IdParam) -> Result<(f64, f64)> {
     let id = entity_of(snapshot, id)?;
     let curve = curve_of(snapshot, id)?.ok_or_else(|| Error::new(codes::NO_CURVE))?;
     if !curve.is_closed() {
-        return Err(Error::new(codes::NOT_CLOSED).with_detail("id", id.to_string()));
+        return Err(Error::new(codes::NOT_CLOSED).with_arg("id", id.to_string()));
     }
     measure(vec![curve])
 }
@@ -800,7 +800,7 @@ fn mass(ctx: &mut Context<'_>, p: MassParams) -> Result<MassProperties> {
     let id = entity_of(snapshot, p.object)?;
     let curve = curve_of(snapshot, id)?.ok_or_else(|| Error::new(codes::NO_CURVE))?;
     if !curve.is_closed() {
-        return Err(Error::new(codes::NOT_CLOSED).with_detail("id", id.to_string()));
+        return Err(Error::new(codes::NOT_CLOSED).with_arg("id", id.to_string()));
     }
     let tolerance = drafting();
     let measured = Loop2::new(vec![curve], &tolerance)?.measure(&tolerance)?;
