@@ -15,7 +15,8 @@ use arc_app::commands::{
 };
 use arc_app::locale::Localizer;
 use arc_app::shell::{
-    DynamicOutput, Interaction, InteractionContext, InteractionOutput, ViewRequest,
+    DynamicOutput, Interaction, InteractionContext, InteractionOutput, KeyInput, KeyReply,
+    ViewRequest,
 };
 use arc_base::error::Value;
 use arc_base::math::{Point3, Vector3};
@@ -24,12 +25,13 @@ use arc_command::{Invocation, Permission};
 use arc_doc::{Document, Snapshot};
 use arc_draft::snap::SnapKind;
 use arc_geom::view::ViewFrame;
-use arc_ui::egui::PointerButton;
+use arc_ui::egui::{Key, PointerButton};
 use arc_ui::{
     BandKind, DynamicEvent, DynamicField, Intent, LineAction, LineStatus, OptionControl,
     OverlayColor, PointerEvent, PointerKind, ProductOverlay, PromptControls,
     SnapKind as MarkerKind,
 };
+use draftbuilder_commands::clipboard;
 use draftbuilder_commands::interaction::{
     BandMode, BandOut, Controller, CrossingPicker, DynamicMode, DynamicOut, ErrorOut, Event,
     Expect, HistoryLine, LineRole, Outputs, ViewOut, meters_per_unit,
@@ -53,6 +55,9 @@ const DISTANCE: Message = Message {
 };
 const ANGLE: Message = Message {
     message_id: "draftbuilder-dynamic-angle",
+};
+const TITLE: Message = Message {
+    message_id: "draftbuilder-title",
 };
 const X: Message = Message {
     message_id: "draftbuilder-dynamic-x",
@@ -405,7 +410,7 @@ impl DrawingInteraction {
     }
 
     /// The default of `prompt` as the person reads it: a distance in drawing units, an angle in
-    /// degrees, a keyword by its label.
+    /// degrees, a keyword by its label, a text as it is.
     fn default_text(&self, prompt: &arc_command::prompt::Prompt) -> Option<String> {
         use arc_command::PromptInput;
         let number = |v: f64| {
@@ -423,6 +428,7 @@ impl DrawingInteraction {
                     None => option.label.clone(),
                 })
             }
+            PromptInput::Text(text) => Some(text.clone()).filter(|t| !t.is_empty()),
             _ => None,
         }
     }
@@ -802,6 +808,21 @@ impl Interaction for DrawingInteraction {
         self.follow_zoom(cx.camera());
     }
 
+    fn key(&mut self, cx: &InteractionContext<'_>, input: &KeyInput) -> KeyReply {
+        let idle = self
+            .controller
+            .as_ref()
+            .is_some_and(|c| c.active_prompt().is_none());
+        match clipboard_command(input).filter(|_| idle) {
+            Some(command) => {
+                // The history of the command line shows what went wrong.
+                let _ = self.line(cx, LineAction::Submit(command.to_owned()));
+                KeyReply::Consumed
+            }
+            None => KeyReply::Pass,
+        }
+    }
+
     fn dynamic(&mut self, cx: &InteractionContext<'_>, event: &DynamicEvent) {
         self.use_toggles(cx);
         if let Ok(document) = cx.document() {
@@ -822,7 +843,12 @@ impl Interaction for DrawingInteraction {
             Err(action) => action,
         };
         let document = cx.document()?;
-        match self.line_on(document, &cx.session().permissions, action) {
+        let ran = self.line_on(document, &cx.session().permissions, action);
+        if clipboard::take_fresh() {
+            // The platform reports the paste shortcut only when the system clipboard has something.
+            cx.ask_clipboard_text(&self.text(&TITLE, &[]));
+        }
+        match ran {
             Err(error) => Err(error),
             Ok(None) => Ok(()),
             Ok(Some(invocation)) => {
@@ -861,6 +887,19 @@ fn panned(camera: &ViewFrame, pan: [f64; 2]) -> Option<ViewFrame> {
         camera.far(),
     )
     .ok()
+}
+
+/// The clipboard command of a key with the command key: C, X or V.
+fn clipboard_command(input: &KeyInput) -> Option<&'static str> {
+    if !input.modifiers.command || input.modifiers.alt {
+        return None;
+    }
+    match input.key? {
+        Key::C => Some("COPYCLIP"),
+        Key::X => Some("CUTCLIP"),
+        Key::V => Some("PASTECLIP"),
+        _ => None,
+    }
 }
 
 /// The shell command that the typed line `text` names, with the file after the name when there is one.
@@ -1501,6 +1540,20 @@ mod tests {
             .unwrap();
         adapter.follow_selection(&document, &[line]);
         assert!(adapter.shown.selection.is_empty());
+    }
+
+    #[test]
+    fn the_clipboard_keys_run_the_clipboard_commands() {
+        let command = |key, alt| {
+            let mut input = KeyInput::key(key);
+            input.modifiers.command = true;
+            input.modifiers.alt = alt;
+            super::clipboard_command(&input)
+        };
+        assert_eq!(command(Key::C, false), Some("COPYCLIP"));
+        assert_eq!(command(Key::V, false), Some("PASTECLIP"));
+        assert_eq!(command(Key::V, true), None);
+        assert_eq!(super::clipboard_command(&KeyInput::key(Key::X)), None);
     }
 
     #[test]

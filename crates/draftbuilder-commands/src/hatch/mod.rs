@@ -16,7 +16,7 @@ use std::sync::Arc;
 
 use arc_base::{Error, ObjectId, Result};
 use arc_command::{Accept, Context, Prompt, PromptInput, PromptState, Registry};
-use arc_doc::{FieldPath, Header, Snapshot, Value};
+use arc_doc::{Header, Snapshot, Value};
 use arc_draft::hatch::{HATCH, HATCH_PATTERN, loops_of_region, object_value, resolve};
 use arc_draft::hatch_pattern::{HatchPattern, PatternLine, library};
 use arc_draft_dxf::fields::Reader;
@@ -222,21 +222,18 @@ pub(crate) fn boundary_objects(snapshot: &Snapshot, id: ObjectId) -> Result<Vec<
     Ok(objects.unwrap_or_default())
 }
 
-/// Stores in the hatch `target` the boundary of the hatch `source`, with `entity_for` giving the entity
-/// that takes the place of each boundary entity. When one has none the hatch keeps the shape it has
+/// The fields that make a hatch follow what the hatch `source` follows, with `entity_for` giving the
+/// entity that takes the place of each boundary entity. When one has none the hatch keeps the shape it has
 /// now and follows nothing.
 ///
 /// # Errors
 ///
-/// The errors of the object lookup and of the transaction.
-pub(crate) fn refer_boundary(
-    ctx: &mut Context<'_>,
+/// The errors of the object lookup.
+pub(crate) fn boundary_changes(
+    snapshot: &Snapshot,
     source: ObjectId,
-    target: ObjectId,
     entity_for: impl Fn(ObjectId) -> Option<ObjectId>,
-) -> Result<()> {
-    let txn = ctx.txn()?;
-    let snapshot = txn.snapshot();
+) -> Result<Vec<(&'static str, Option<Value>)>> {
     let old = boundary_objects(snapshot, source)?;
     let new: Option<Vec<ObjectId>> = old.iter().map(|id| entity_for(*id)).collect();
     let Some(new) = new else {
@@ -248,19 +245,18 @@ pub(crate) fn refer_boundary(
         )
         .and_then(|now| loops_of_region(&now.region, &drafting()))
         .ok();
-        if let Some(loops) = loops {
-            txn.modify(target, FieldPath::new("loops"), Some(Value::List(loops)))?;
-        }
-        let none = Value::List(Vec::new());
-        txn.modify(target, FieldPath::new("boundary_objects"), Some(none))?;
-        txn.modify(target, FieldPath::new("pick"), None)?;
-        return Ok(());
+        let mut changes = vec![
+            ("boundary_objects", Some(Value::List(Vec::new()))),
+            ("pick", None),
+        ];
+        changes.extend(loops.map(|loops| ("loops", Some(Value::List(loops)))));
+        return Ok(changes);
     };
-    if new != old {
-        let objects = Value::List(new.into_iter().map(object_value).collect());
-        txn.modify(target, FieldPath::new("boundary_objects"), Some(objects))?;
+    if new == old {
+        return Ok(Vec::new());
     }
-    Ok(())
+    let objects = Value::List(new.into_iter().map(object_value).collect());
+    Ok(vec![("boundary_objects", Some(objects))])
 }
 
 /// The options of a hatch told at the prompts so far, as parameters.

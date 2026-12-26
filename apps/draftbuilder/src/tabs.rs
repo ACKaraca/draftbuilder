@@ -328,6 +328,54 @@ fn home() -> CommandTab {
                         "block-create",
                         ButtonSize::Small,
                     ),
+                ],
+            ),
+            group(
+                Label {
+                    message_id: "draftbuilder-group-view",
+                },
+                vec![ToolItem::ZoomExtentsIcon {
+                    label: Label {
+                        message_id: "draftbuilder-tool-zoom-extents",
+                    }
+                    .message_id
+                    .into(),
+                    hint: None,
+                    icon: "zoom-extents".into(),
+                    size: ButtonSize::Large,
+                }],
+            ),
+        ],
+    )
+}
+
+fn insert() -> CommandTab {
+    tab(
+        Label {
+            message_id: "draftbuilder-tab-insert",
+        },
+        vec![
+            group(
+                Label {
+                    message_id: "draftbuilder-group-block",
+                },
+                vec![
+                    button(
+                        Label {
+                            message_id: "draftbuilder-tool-block-insert",
+                        },
+                        "INSERT",
+                        "block-insert",
+                        ButtonSize::Large,
+                    ),
+                    button(
+                        Label {
+                            message_id: "draftbuilder-tool-block-create",
+                        },
+                        "BLOCK",
+                        "block-create",
+                        ButtonSize::Large,
+                    ),
                     button(
                         Label {
                             message_id: "draftbuilder-tool-attribute-define",
@@ -348,18 +396,42 @@ fn home() -> CommandTab {
             ),
             group(
                 Label {
-                    message_id: "draftbuilder-group-view",
+                    message_id: "draftbuilder-group-clipboard",
                 },
-                vec![ToolItem::ZoomExtentsIcon {
-                    label: Label {
-                        message_id: "draftbuilder-tool-zoom-extents",
-                    }
-                    .message_id
-                    .into(),
-                    hint: None,
-                    icon: "zoom-extents".into(),
-                    size: ButtonSize::Large,
-                }],
+                vec![
+                    button(
+                        Label {
+                            message_id: "draftbuilder-tool-paste",
+                        },
+                        "PASTECLIP",
+                        "paste",
+                        ButtonSize::Large,
+                    ),
+                    button(
+                        Label {
+                            message_id: "draftbuilder-tool-clip-copy",
+                        },
+                        "COPYCLIP",
+                        "clip-copy",
+                        ButtonSize::Small,
+                    ),
+                    button(
+                        Label {
+                            message_id: "draftbuilder-tool-cut",
+                        },
+                        "CUTCLIP",
+                        "cut",
+                        ButtonSize::Small,
+                    ),
+                    button(
+                        Label {
+                            message_id: "draftbuilder-tool-paste-block",
+                        },
+                        "PASTEBLOCK",
+                        "paste-block",
+                        ButtonSize::Small,
+                    ),
+                ],
             ),
         ],
     )
@@ -654,7 +726,7 @@ fn tools() -> CommandTab {
 /// The command tabs, left to right.
 #[must_use]
 pub fn command_tabs() -> Vec<CommandTab> {
-    vec![home(), annotate(), output(), tools()]
+    vec![home(), insert(), annotate(), output(), tools()]
 }
 
 /// The buttons beside the menus.
@@ -724,6 +796,10 @@ pub fn icons() -> Vec<(String, String)> {
         "block-create",
         "attribute-define",
         "attribute-edit",
+        "paste",
+        "clip-copy",
+        "cut",
+        "paste-block",
         "zoom-extents",
         "mtext",
         "text",

@@ -32,6 +32,7 @@ draftbuilder-history-script-stopped = Betik { $line }. satırda durdu
 
 # The toolbar strip and the status bar of the window (apps/draftbuilder/src/chrome.rs).
 draftbuilder-tab-home = Giriş
+draftbuilder-tab-insert = Ekle
 draftbuilder-group-draw = Çiz
 draftbuilder-tool-line = Çizgi
 draftbuilder-tool-polyline = Polyline
@@ -71,6 +72,11 @@ draftbuilder-tool-block-insert = Ekle
 draftbuilder-tool-block-create = Blok oluştur
 draftbuilder-tool-attribute-define = Öznitelik
 draftbuilder-tool-attribute-edit = Değerleri düzenle
+draftbuilder-group-clipboard = Pano
+draftbuilder-tool-paste = Yapıştır
+draftbuilder-tool-clip-copy = Panoya kopyala
+draftbuilder-tool-cut = Kes
+draftbuilder-tool-paste-block = Blok olarak yapıştır
 draftbuilder-group-view = Görünüm
 draftbuilder-tab-annotate = Açıklama
 draftbuilder-group-text = Yazı

@@ -10,13 +10,12 @@ use schemars::JsonSchema;
 use serde::Deserialize;
 
 use super::{
-    Fill, Island, Told, check_numbers, check_option, fill_fields, option_prompt, options,
-    refer_boundary, spec,
+    Fill, Island, Told, check_numbers, check_option, fill_fields, option_prompt, options, spec,
 };
 use crate::draw::create::{OPTION_END, done, machine, option};
 use crate::error::Message;
 use crate::modify::transform::Changed;
-use crate::modify::{entities, entity_key, refuse_locked, selection_answer};
+use crate::modify::{entities, entity_key, refer, refuse_locked, selection_answer};
 use crate::text::{check_finite, invalid};
 
 /// Parameters of `draftbuilder.hatch.edit`. A value left out keeps the one the hatch has.
@@ -89,7 +88,7 @@ fn run(ctx: &mut Context<'_>, p: HatchEditParams) -> Result<Changed> {
                 .modify(*id, FieldPath::new(*name), value.clone())?;
         }
         if p.detach {
-            refer_boundary(ctx, *id, *id, |_| None)?;
+            refer(ctx, *id, *id, |_| None)?;
         }
     }
     ctx.set_selection(ids.clone())?;

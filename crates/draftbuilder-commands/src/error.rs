@@ -98,6 +98,12 @@ pub mod codes {
         category: Category::InvalidInput,
         message_id: "db-cmd-block-no-attributes",
     };
+    /// Nothing was copied or cut in this run of the application.
+    pub const CLIPBOARD_EMPTY: ErrorCode = ErrorCode {
+        code: "db.cmd.clipboard_empty",
+        category: Category::InvalidInput,
+        message_id: "db-cmd-clipboard-empty",
+    };
     /// No layout has the name given (detail `name`).
     pub const LAYOUT_UNKNOWN: ErrorCode = ErrorCode {
         code: "db.cmd.layout_unknown",
@@ -392,6 +398,7 @@ pub mod codes {
         BLOCK_EXISTS,
         BLOCK_UNKNOWN,
         BLOCK_NO_ATTRIBUTES,
+        CLIPBOARD_EMPTY,
         LAYOUT_UNKNOWN,
         PLOT_STYLE_TABLE_UNKNOWN,
         ANNOTATION_LAST_SCALE,

@@ -228,12 +228,21 @@ impl Creator {
         owner: Option<ObjectId>,
         values: Vec<Option<Value>>,
     ) -> Result<ObjectId> {
+        let order = self.take_order()?;
+        self.add_values_at(ctx, key, owner, values, order)
+    }
+
+    /// The draw order of the next entity, above the entities before it.
+    ///
+    /// # Errors
+    ///
+    /// `db.cmd.limit_exceeded` when the draw order is spent.
+    pub(crate) fn take_order(&mut self) -> Result<i64> {
         let order = self.next_order;
-        self.next_order = self
-            .next_order
+        self.next_order = order
             .checked_add(ORDER_STEP)
             .ok_or_else(|| Error::new(codes::LIMIT_EXCEEDED))?;
-        self.add_values_at(ctx, key, owner, values, order)
+        Ok(order)
     }
 
     /// Adds an entity of `key` created from `values` as they are (its layer, its draw order and its

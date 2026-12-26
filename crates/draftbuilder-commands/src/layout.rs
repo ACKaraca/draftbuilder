@@ -10,7 +10,7 @@ use arc_base::{Dimension, Error, ObjectId, Result};
 use arc_command::{Accept, CommandSpec, Context, IdParam, Prompt, PromptInput, PromptState, Step};
 
 use arc_doc::{FieldPath, Header, Snapshot, StoredForeign, Value};
-use arc_draft::display::{DisplayOptions, Lists, Shape, space_list};
+use arc_draft::display::{DisplayOptions, Lists, Primitive, Shape, space_list};
 use arc_draft::layout::{LAYOUT, VIEWPORT, settings, sheet_size, viewport};
 use arc_draft::types::{ENTITIES, SPACE, SpaceKind, SpaceUnit, defaults, table};
 use arc_draft_dxf::fields::name_of;
@@ -436,7 +436,12 @@ fn extents(snapshot: &Snapshot, space: ObjectId) -> Result<Option<Aabb2>> {
         ..DisplayOptions::default()
     };
     let list = space_list(snapshot, Lists::Direct, space, &options)?;
-    let boxes = list.primitives.iter().filter_map(|p| match &p.shape {
+    Ok(box_of(&list.primitives))
+}
+
+/// The box around `primitives`; `None` when none has an extent.
+pub(crate) fn box_of(primitives: &[Primitive]) -> Option<Aabb2> {
+    let boxes = primitives.iter().filter_map(|p| match &p.shape {
         Shape::Point(at) => Some(Aabb2::from_points([at])),
         Shape::Stroke { curve, .. } => curve.bounding_box(),
         Shape::Fill(outline) => Some(outline.bounding_box()),
@@ -453,7 +458,7 @@ fn extents(snapshot: &Snapshot, space: ObjectId) -> Result<Option<Aabb2>> {
             (!points.is_empty()).then(|| Aabb2::from_points(&points))
         }
     });
-    Ok(boxes.reduce(|a, b| a.union(&b)))
+    boxes.reduce(|a, b| a.union(&b))
 }
 
 /// The two corners of the paper of the layout `space`, in its unit.

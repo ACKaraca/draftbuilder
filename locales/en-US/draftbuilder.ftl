@@ -35,6 +35,7 @@ draftbuilder-history-script-stopped = Script stopped at line { $line }
 
 # The toolbar strip and the status bar of the window (apps/draftbuilder/src/chrome.rs).
 draftbuilder-tab-home = Home
+draftbuilder-tab-insert = Insert
 draftbuilder-group-draw = Draw
 draftbuilder-tool-line = Line
 draftbuilder-tool-polyline = Polyline
@@ -74,6 +75,11 @@ draftbuilder-tool-block-insert = Insert
 draftbuilder-tool-block-create = Create block
 draftbuilder-tool-attribute-define = Attribute
 draftbuilder-tool-attribute-edit = Edit values
+draftbuilder-group-clipboard = Clipboard
+draftbuilder-tool-paste = Paste
+draftbuilder-tool-clip-copy = Copy to clipboard
+draftbuilder-tool-cut = Cut
+draftbuilder-tool-paste-block = Paste as block
 draftbuilder-group-view = View
 draftbuilder-tab-annotate = Annotate
 draftbuilder-group-text = Text

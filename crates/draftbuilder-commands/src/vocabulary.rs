@@ -33,6 +33,8 @@ pub enum Area {
     Plot,
     /// Changing entities.
     Modify,
+    /// Taking entities to another place or drawing.
+    Clipboard,
     /// Selecting entities.
     Select,
     /// Layers, linetypes and layer states.
@@ -438,6 +440,42 @@ pub const NAMES: &[Name] = &[
         id: "draftbuilder.block.attribute_sync",
         area: Area::Block,
         typed: Some("ATTSYNC"),
+        aliases: &[],
+    },
+    Name {
+        id: "draftbuilder.clipboard.copy",
+        area: Area::Clipboard,
+        typed: Some("COPYCLIP"),
+        aliases: &[],
+    },
+    Name {
+        id: "draftbuilder.clipboard.copy_base",
+        area: Area::Clipboard,
+        typed: Some("COPYBASE"),
+        aliases: &[],
+    },
+    Name {
+        id: "draftbuilder.clipboard.cut",
+        area: Area::Clipboard,
+        typed: Some("CUTCLIP"),
+        aliases: &[],
+    },
+    Name {
+        id: "draftbuilder.clipboard.paste",
+        area: Area::Clipboard,
+        typed: Some("PASTECLIP"),
+        aliases: &[],
+    },
+    Name {
+        id: "draftbuilder.clipboard.paste_block",
+        area: Area::Clipboard,
+        typed: Some("PASTEBLOCK"),
+        aliases: &[],
+    },
+    Name {
+        id: "draftbuilder.clipboard.paste_original",
+        area: Area::Clipboard,
+        typed: Some("PASTEORIG"),
         aliases: &[],
     },
     Name {

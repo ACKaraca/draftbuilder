@@ -27,6 +27,7 @@
 pub mod annotation;
 pub mod audit;
 pub mod block;
+pub mod clipboard;
 pub mod dimension;
 pub mod draw;
 pub mod error;
@@ -51,6 +52,7 @@ pub mod select;
 pub mod settings;
 pub mod text;
 pub mod tolerance;
+mod transplant;
 pub mod undo;
 pub mod view;
 pub mod vocabulary;
@@ -104,6 +106,7 @@ pub fn registry() -> Result<Registry> {
     dimension::register(&mut registry)?;
     hatch::register(&mut registry)?;
     block::register(&mut registry)?;
+    clipboard::register(&mut registry)?;
     plot::register(&mut registry)?;
     precision::register(&mut registry)?;
     view::register(&mut registry)?;
