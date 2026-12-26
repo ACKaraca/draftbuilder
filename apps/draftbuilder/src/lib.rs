@@ -155,7 +155,7 @@ pub fn product(clock: Arc<dyn Clock>, owner: LockOwner) -> Result<Product> {
             Message {
                 message_id: "draftbuilder-panel-assistant",
             },
-            || shell::panel(AssistantPanel),
+            || shell::panel(AssistantPanel::default()),
         ),
         entry(
             PREVIEW,
