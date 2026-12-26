@@ -56,7 +56,7 @@ const DESCRIPTION: Message = Message {
 /// only when the pieces lie on one circle and turn the same way, closing into a circle when they make a
 /// full turn; otherwise the exact polyline of the chain, which keeps every fold and overlap. `None` when a
 /// piece has no polyline form (a spline).
-fn chain_curve(composite: &Composite2, tolerance: &Tolerance) -> Option<Curve2> {
+pub(crate) fn chain_curve(composite: &Composite2, tolerance: &Tolerance) -> Option<Curve2> {
     let pieces = composite.curves();
     if pieces.iter().all(|c| matches!(c, Curve2::Segment(_))) && !composite.is_closed() {
         let directions: Vec<Vector2> = pieces

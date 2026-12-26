@@ -21,7 +21,7 @@ Present:
 crates/draftbuilder-model/     fingerprint, stable IDs, handle high-water mark, handle bindings (headless)
 crates/draftbuilder-io/        DXF and DWG mapping: header GUIDs, units, export, loss items (headless)
 crates/draftbuilder-commands/  type set, drawing commands, vocabulary, name forms, scripts, interaction (headless)
-crates/draftbuilder-ui/        layout tabs, drawing of the current space, property panel (egui)
+crates/draftbuilder-ui/        layout tabs, drawing of the current space, property panel, plot preview (egui)
 apps/draftbuilder/             desktop application (wiring only, over the arc-app shell)
 apps/draftbuilder-cli/         headless CLI: the shared subcommands and `render`
 xtask/                         layers, catalogs, ci

@@ -16,7 +16,7 @@ use arc_command::Clock;
 use arc_doc::package::LockOwner;
 use arc_gpu::extract;
 use arc_ui::{Axis, Binding, Dock, DockLayout};
-use draftbuilder_ui::{properties::Properties, sheet, tabs::SheetViewport};
+use draftbuilder_ui::{preview::PlotPreview, properties::Properties, sheet, tabs::SheetViewport};
 
 pub mod chrome;
 mod display;
@@ -32,6 +32,8 @@ pub const PROPERTIES: &str = "draftbuilder.properties";
 pub const OUTLINER: &str = "draftbuilder.outliner";
 /// The command line.
 pub const COMMAND_LINE: &str = "draftbuilder.command_line";
+/// The preview of a plot.
+pub const PREVIEW: &str = "draftbuilder.preview";
 /// The panel that lets an assistant work on the open drawing.
 pub const ASSISTANT: &str = "draftbuilder.assistant";
 
@@ -125,6 +127,13 @@ pub fn product(clock: Arc<dyn Clock>, owner: LockOwner) -> Result<Product> {
             },
             || shell::panel(AssistantPanel),
         ),
+        entry(
+            PREVIEW,
+            Message {
+                message_id: "draftbuilder-panel-preview",
+            },
+            || shell::panel(PlotPreview::default()),
+        ),
     ];
     for panel in panels {
         builder.panel(panel)?;
@@ -168,7 +177,7 @@ pub fn config(seed: u64) -> Result<ShellConfig> {
     let top = Dock::Split {
         axis: Axis::Horizontal,
         fraction: 0.7,
-        first: Box::new(tabs(&[VIEWPORT])),
+        first: Box::new(tabs(&[VIEWPORT, PREVIEW])),
         second: Box::new(right),
     };
     let root = Dock::Split {

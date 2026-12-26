@@ -865,6 +865,13 @@ impl Interaction for DrawingInteraction {
         };
         let document = cx.document()?;
         let ran = self.line_on(document, &cx.session().permissions, action);
+        if self
+            .controller
+            .as_mut()
+            .is_some_and(Controller::take_previewed)
+        {
+            cx.ask_panel(crate::PREVIEW);
+        }
         if clipboard::take_fresh() {
             // The platform reports the paste shortcut only when the system clipboard has something.
             cx.ask_clipboard_text(&self.text(&TITLE, &[]));

@@ -108,6 +108,14 @@ fn home() -> CommandTab {
                     ),
                     button(
                         Label {
+                            message_id: "draftbuilder-tool-boundary",
+                        },
+                        "BOUNDARY",
+                        "boundary",
+                        ButtonSize::Small,
+                    ),
+                    button(
+                        Label {
                             message_id: "draftbuilder-tool-hatch",
                         },
                         "HATCH",
@@ -798,6 +806,14 @@ fn output() -> CommandTab {
                     ),
                     button(
                         Label {
+                            message_id: "draftbuilder-tool-preview",
+                        },
+                        "PREVIEW",
+                        "preview",
+                        ButtonSize::Large,
+                    ),
+                    button(
+                        Label {
                             message_id: "draftbuilder-tool-plot-style",
                         },
                         "PLOTSTYLE",
@@ -945,6 +961,8 @@ pub fn icons() -> Vec<(String, String)> {
         "ellipse",
         "spline",
         "hatch",
+        "boundary",
+        "preview",
         "point",
         "revcloud",
         "move",

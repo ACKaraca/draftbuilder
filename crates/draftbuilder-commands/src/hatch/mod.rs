@@ -6,7 +6,7 @@
 //! refers only to the entities that bound it, so it follows them and no other entity. The rows of the
 //! capability document, with what each command supports, are in `docs/architecture/overview.md`.
 
-mod create;
+pub(crate) mod create;
 mod edit;
 mod load;
 

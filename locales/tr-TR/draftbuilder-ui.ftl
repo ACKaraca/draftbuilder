@@ -82,3 +82,19 @@ draftbuilder-kind-multileader = Çoklu kılavuz
 draftbuilder-kind-hatch = Tarama
 draftbuilder-kind-table = Tablo
 draftbuilder-kind-array = Dizi
+
+# Çıktı önizlemenin iletileri.
+
+draftbuilder-preview-page = Sayfa
+draftbuilder-preview-model = Model alanı
+draftbuilder-preview-paper = Kâğıt
+draftbuilder-preview-orientation = Yön
+draftbuilder-preview-landscape = Yatay
+draftbuilder-preview-portrait = Dikey
+draftbuilder-preview-scale = Ölçek
+draftbuilder-preview-fit = Sayfaya sığdır
+draftbuilder-preview-plot = Dosyaya yazdır…
+draftbuilder-preview-working = Sayfa çiziliyor…
+draftbuilder-preview-cropped = Çizim bu ölçekte sayfadan büyük; kenarları kesiliyor.
+draftbuilder-preview-no-table = Bu paftanın çıktı stili tablosu çizimde yok.
+draftbuilder-preview-failed = Sayfa çizilemedi.

@@ -49,7 +49,7 @@ nothing is selected and no command waits: a command that asks for objects takes 
 | 16 | Undo with Ctrl+Z until nothing changes, then redo with Ctrl+Y | Every step goes back and returns exactly |
 | 17 | `LAYOUT`, `n`, `Plan`, `a3`, `l` | A tab `Plan` appears under the drawing |
 | 18 | Press the tab `Plan`, then `MVIEW`, Enter, `50` | The drawing at 1:50 in the middle of an A3 sheet |
-| 19 | `PLOT`, Enter, Enter, Enter, and choose a place for `plan.pdf` | A PDF of one A3 page; 5000 mm measure 100 mm on it |
+| 19 | `PREVIEW`, then choose `Model space` as the page and another scale; then `PLOT`, Enter, Enter, Enter, and choose a place for `plan.pdf` | The page as it will be plotted, first of the sheet, then of the model space; then a PDF of one A3 page; 5000 mm measure 100 mm on it |
 | 20 | `SAVEAS` and choose `plan.dxf`; close the application and open the file again | The drawing, the block, the dimension and the layout are as they were |
 | 21 | Open a DXF file of your own | It is drawn; save it under a new name and compare the two in another application |
 | 22 | Open a new drawing, `XATTACH`, Enter, choose `plan.dxf`, click a place; then change and save `plan.dxf` in its own tab, and here `XREF`, `reload`, Enter | The other drawing is shown as one object, and after the reload with the change |
@@ -57,7 +57,7 @@ nothing is selected and no command waits: a command that asks for objects takes 
 | 24 | `TABLE`, `3`, `2`, click a place; then `TABLEDIT`, click the edge of the table, click the title cell, `Doors`, click a cell of the first data row, `2`, click the one below it, `3`, Enter | A table with a title across its three columns and the two numbers |
 | 25 | `MLEADER`, click the photo, click beside it, `Photo of the site`, Enter; then `MLEADEREDIT`, click the new line, `a`, click another place | An arrow from the text to the photo, then a second one from the same text |
 
-More to try: `TRIM`, `EXTEND`, `MIRROR`, `ROTATE`, `ARRAY`, `POLYGON`, `ELLIPSE`, `SPLINE`, `MTEXT`, `REVCLOUD`,
+More to try: `TRIM`, `EXTEND`, `MIRROR`, `ROTATE`, `ARRAY`, `POLYGON`, `ELLIPSE`, `SPLINE`, `MTEXT`, `REVCLOUD`, `BOUNDARY`,
 `DIMALIGNED`, `DIMRADIUS`, `DIMARC`, `DIMORDINATE`, `TABLEMODIFY`, `FIND`, `LIST`, `DIST`, `AREA`, and `SCRIPT` with a text file that holds such lines.
 
 ## An assistant on the drawing
@@ -82,7 +82,7 @@ The first line of the script of a new drawing is `NEW`. `draftbuilder-cli comman
 - The window opens and saves DXF. DWG is not read or written yet.
 - A DXF drawing has no recovery after a crash; the yellow line above the drawing says so. Save often.
 - There are no dynamic blocks or constraints.
-- A plot goes to PDF, SVG, PNG or TIFF, not to a printer. There is no preview.
+- A plot goes to PDF, SVG, PNG or TIFF, not to a printer.
 - A dimension style holds the values that the prompts of `DIMSTYLE` ask for and no more after a DXF round trip.
 - Sizes of text, dimensions and hatches follow the drawing, not the sheet: without step 1 and the scale in
   step 10, they are too small to see in a drawing of a building.

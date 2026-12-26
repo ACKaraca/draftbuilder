@@ -4,7 +4,7 @@
 //! Each command has a typed form (its parameters, used by the protocol, scripts and the CLI) and a
 //! prompt machine for the interactive form. The prompt machine ends in the same invocation as the
 //! typed form, so one command is one undo step. Families: [`line`] (LINE), [`construction`]
-//! (XLINE, RAY), [`polyline`] (PLINE), [`rectangle`] (RECTANG), [`polygon`] (POLYGON), [`circle`]
+//! (XLINE, RAY), [`polyline`] (PLINE), [`boundary`] (BOUNDARY), [`rectangle`] (RECTANG), [`polygon`] (POLYGON), [`circle`]
 //! (CIRCLE), [`arc`] (ARC), [`ellipse`] (ELLIPSE), [`donut`] (DONUT), [`spline`] (SPLINE) and
 //! [`point`] (POINT), [`divide`] (DIVIDE, MEASURE) and [`wipeout`] (WIPEOUT). Shared support is in
 //! [`create`]; the pure constructions are in [`geometry`].
@@ -13,6 +13,7 @@
 //! `docs/architecture/overview.md`.
 
 mod arc;
+mod boundary;
 mod circle;
 mod construction;
 pub(crate) mod create;
@@ -65,6 +66,7 @@ pub fn register(registry: &mut Registry) -> Result<()> {
         .into_iter()
         .chain(construction::specs())
         .chain(polyline::specs())
+        .chain(boundary::specs())
         .chain(rectangle::specs())
         .chain(revcloud::specs())
         .chain(polygon::specs())

@@ -19,7 +19,7 @@ use arc_draft::plot::{
     Paper as Page, PlotArea, PlotOptions, PlotScale, PlotStream, layout_stream_with_links,
     model_stream_with_links,
 };
-use arc_draft::raster::{RasterOptions, render};
+use arc_draft::raster::{Raster, RasterOptions, render};
 use arc_io_dxf::loss::{Direction, LossHeader, LossReport, LossSummary};
 use arc_io_pdf::{MAX_LAYOUTS, OutlineEntry, WriteOptions, write_pdf, write_svg};
 use schemars::JsonSchema;
@@ -131,6 +131,39 @@ pub struct PlotParams {
     pub dpi: Option<f64>,
 }
 
+/// Parameters of `draftbuilder.plot.preview`: the page of `draftbuilder.plot.file`. Without any of them, the
+/// current space.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct PreviewParams {
+    /// The name of the layout to show; the settings below are for the model space.
+    #[serde(default)]
+    #[schemars(length(min = 1, max = 255))]
+    pub layout: Option<String>,
+    /// The paper size; A4 when absent.
+    #[serde(default)]
+    pub paper: Option<Paper>,
+    /// The orientation; landscape when absent.
+    #[serde(default)]
+    pub orientation: Option<Orientation>,
+    /// The drawing length one paper length stands for: 100 is 1:100. Fitted to the page when absent.
+    #[serde(default)]
+    pub scale: Option<f64>,
+}
+
+/// The result of `draftbuilder.plot.preview`: what a plot of the page is.
+#[derive(Debug, Clone, PartialEq, Serialize, JsonSchema)]
+pub struct PreviewResult {
+    /// The layout, absent for the model space.
+    pub layout: Option<String>,
+    /// The width and height of the page in millimeters.
+    pub page: [f64; 2],
+    /// Whether the area at the scale asked for is larger than the page, so its edges are missing.
+    pub cropped: bool,
+    /// Whether the page names a plot style table that the drawing does not have.
+    pub style_table_missing: bool,
+}
+
 /// The result of `draftbuilder.plot.file`.
 #[derive(Debug, Serialize, JsonSchema)]
 pub struct PlotResult {
@@ -174,6 +207,14 @@ const SCALE: Message = Message {
 };
 /// The identifier of the command PLOT runs.
 pub const PLOT: &str = "draftbuilder.plot.file";
+/// The identifier of the command PREVIEW runs. The window shows its preview panel after it.
+pub const PREVIEW: &str = "draftbuilder.plot.preview";
+const PREVIEW_LABEL: Message = Message {
+    message_id: "db-cmd-plot-preview-label",
+};
+const PREVIEW_DESCRIPTION: Message = Message {
+    message_id: "db-cmd-plot-preview-description",
+};
 const PATH: Message = Message {
     message_id: "db-cmd-plot-path",
 };
@@ -327,6 +368,63 @@ fn model_page(snapshot: &Snapshot, p: &PlotParams) -> Result<(PlotStream, bool)>
         && (high.x - low.x >= width - 2.0 * MARGIN_MM
             || high.y - low.y >= height - 2.0 * MARGIN_MM);
     Ok((stream, cropped))
+}
+
+/// The page a plot with these settings makes.
+fn preview_page(snapshot: &Snapshot, p: &PreviewParams) -> Result<(PlotStream, PreviewResult)> {
+    let model = p.paper.is_some() || p.orientation.is_some() || p.scale.is_some();
+    let layout = match &p.layout {
+        None if !model => crate::layout::current_name(snapshot),
+        named => named.clone(),
+    };
+    let params = PlotParams {
+        path: String::new(),
+        layout: None,
+        layouts: Vec::new(),
+        window: None,
+        paper: p.paper,
+        orientation: p.orientation,
+        scale: p.scale,
+        style_table: None,
+        dpi: None,
+    };
+    let (stream, cropped, style_table_missing) = match &layout {
+        Some(name) => {
+            let (stream, missing) = layout_page(snapshot, name, &params)?;
+            (stream, false, missing)
+        }
+        None => {
+            let (stream, cropped) = model_page(snapshot, &params)?;
+            (stream, cropped, false)
+        }
+    };
+    let result = PreviewResult {
+        layout,
+        page: [stream.width, stream.height],
+        cropped,
+        style_table_missing,
+    };
+    Ok((stream, result))
+}
+
+/// An image of the page a plot with these settings makes, at most `side` pixels wide and high.
+///
+/// # Errors
+///
+/// As `draftbuilder.plot.file`.
+pub fn preview(
+    snapshot: &Snapshot,
+    p: &PreviewParams,
+    side: u32,
+) -> Result<(Raster, PreviewResult)> {
+    let (stream, result) = preview_page(snapshot, p)?;
+    let inches = stream.width.max(stream.height) / 25.4;
+    let options = RasterOptions {
+        // The renderer takes 1 to 10000 pixels per inch.
+        dpi: (f64::from(side.saturating_sub(1)) / inches).clamp(1.0, 10_000.0),
+        max_pixels: MAX_PIXELS,
+    };
+    Ok((render(&stream, &options)?, result))
 }
 
 fn load_images(snapshot: &Snapshot, stream: &mut PlotStream) {
@@ -615,6 +713,18 @@ pub fn register(registry: &mut Registry) -> Result<()> {
             .with_undo(UndoBehavior::NotUndoable)
             .with_permissions([Permission::Read, Permission::FileWrite])
             .with_prompt(machine(next, check)),
+    )?;
+    registry.register(
+        CommandSpec::new(
+            PREVIEW,
+            PREVIEW_LABEL.message_id,
+            PREVIEW_DESCRIPTION.message_id,
+            |ctx: &mut Context<'_>, p: PreviewParams| {
+                preview_page(ctx.snapshot(), &p).map(|(_, result)| result)
+            },
+        )
+        .with_undo(UndoBehavior::NotUndoable)
+        .with_permissions([Permission::Read]),
     )?;
     for command in crate::layout::specs() {
         registry.register(command)?;

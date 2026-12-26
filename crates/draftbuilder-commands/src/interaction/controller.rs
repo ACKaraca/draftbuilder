@@ -110,6 +110,8 @@ pub struct Controller {
     repeat: Option<Repeat>,
     /// Where the last click picked an object (meters): the pick point of a trim or an extend.
     click_point: Option<[f64; 2]>,
+    /// Whether PREVIEW ran and the window has not shown its panel yet.
+    previewed: bool,
     /// The current space at the last outputs.
     space: Option<ObjectId>,
 }
@@ -183,6 +185,7 @@ impl Controller {
             open_groups: 0,
             repeat: None,
             click_point: None,
+            previewed: false,
             space: None,
         })
     }
@@ -387,6 +390,11 @@ impl Controller {
     /// drawing never saved.
     pub fn set_folder(&mut self, folder: Option<&std::path::Path>) {
         self.folder = folder.map(std::path::Path::to_path_buf);
+    }
+
+    /// Whether PREVIEW ran since the last call: the window then shows its preview panel.
+    pub fn take_previewed(&mut self) -> bool {
+        std::mem::take(&mut self.previewed)
     }
 
     /// The command that waits for the path of a file, when one does.
@@ -749,6 +757,7 @@ impl Controller {
                     args: Vec::new(),
                 });
                 self.history.extend(report::lines(&command, &outcome.value));
+                self.previewed |= command == crate::plot::PREVIEW;
                 // A transparent run ends beside the prompt it ran in, which the foundation leaves
                 // in place: the prompt keeps its answers, its gathered picks, a locked dynamic
                 // field, a waiting modifier and a repeat loop (DB-CMD-012, DB-CMD-037, DB-CMD-038).
