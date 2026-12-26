@@ -143,6 +143,7 @@ draftbuilder-group-drawing = Çizim
 draftbuilder-tool-units = Birimler
 draftbuilder-tool-audit = Denetle
 draftbuilder-tool-purge = Temizle
+draftbuilder-tool-compare = Karşılaştır
 draftbuilder-tool-overkill = Yinelenenleri kaldır
 draftbuilder-tool-undo = Geri Al
 draftbuilder-tool-redo = Yinele

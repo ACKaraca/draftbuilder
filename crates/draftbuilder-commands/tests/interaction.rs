@@ -12,6 +12,7 @@ mod common;
 
 use arc_command::Permission;
 use arc_draft::snap::{ConstraintSource, SnapKind};
+use draftbuilder_commands::compare::Class;
 use draftbuilder_commands::interaction::{
     BandMode, Controller, CrossingPicker, DynamicMode, Event, Expect, LineRole, ModifierStep,
     Outputs,
@@ -2103,4 +2104,41 @@ fn a_block_is_written_and_a_file_inserted_by_typing() {
         assert_eq!(errors_of(&out), [""; 0], "{text}");
     }
     assert_eq!(all(&env), 2);
+}
+
+#[test]
+fn the_differences_of_a_comparison_are_shown_until_escape_or_a_change() {
+    let (mut env, mut controller) = setup();
+    add_segment(&mut env, [0.0, 0.0], [10.0, 0.0]);
+    let path = env.path("old.dxf");
+    env.run("draftbuilder.drawing.save_dxf", json!({"path": path}));
+    add_segment(&mut env, [0.0, 5.0], [10.0, 5.0]);
+    let access = [Permission::Read, Permission::Edit, Permission::FileRead];
+    controller.set_permissions(&BTreeSet::from(access));
+
+    let compare = |env: &Env, controller: &mut Controller| {
+        submit(env, controller, "COMPARE");
+        let out = submit(env, controller, &path);
+        assert_eq!(errors_of(&out), [""; 0]);
+        let shown = out.differences.unwrap();
+        assert_eq!(shown.len(), 1);
+        assert_eq!(shown[0].class, Class::Added);
+        assert_eq!(shown[0].path, [[0.0, 5.0], [10.0, 5.0]]);
+        let reports: Vec<_> = out
+            .history
+            .iter()
+            .filter(|line| line.role == LineRole::Report)
+            .map(|line| line.text.as_str())
+            .collect();
+        assert!(reports.ends_with(&["db-report-compare-added", "db-report-compared"]));
+    };
+    compare(&env, &mut controller);
+    assert!(controller.busy());
+    let out = send(&env, &mut controller, Event::Escape);
+    assert_eq!(out.differences, None);
+    assert!(!controller.busy());
+
+    compare(&env, &mut controller);
+    add_segment(&mut env, [0.0, 7.0], [10.0, 7.0]);
+    assert_eq!(controller.refresh(&env.document).differences, None);
 }

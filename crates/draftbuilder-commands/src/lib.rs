@@ -28,6 +28,7 @@ pub mod annotation;
 pub mod audit;
 pub mod block;
 pub mod clipboard;
+pub mod compare;
 pub mod dimension;
 pub mod draw;
 pub mod error;
@@ -101,6 +102,7 @@ pub fn registry() -> Result<Registry> {
     save::register(&mut registry)?;
     new_drawing::register(&mut registry)?;
     audit::register(&mut registry)?;
+    compare::register(&mut registry)?;
     purge::register(&mut registry)?;
     draw::register(&mut registry)?;
     modify::register(&mut registry)?;

@@ -161,7 +161,7 @@ const VIEWPORT_SCALE: Message = Message {
 };
 
 /// The spaces of the layouts of the drawing.
-fn layouts(snapshot: &Snapshot) -> impl Iterator<Item = ObjectId> + '_ {
+pub(crate) fn layouts(snapshot: &Snapshot) -> impl Iterator<Item = ObjectId> + '_ {
     let spaces = snapshot.iter_type(SPACE).into_iter().flatten();
     spaces
         .filter(|(_, object)| {

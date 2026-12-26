@@ -172,7 +172,7 @@ pub(crate) fn default_layer(snapshot: &Snapshot) -> Option<ObjectId> {
 
 /// The geometry of one primitive: its parts, with the boundary of a fill or a region and the
 /// box of an outline text.
-fn parts_of(primitive: &Primitive, out: &mut Vec<Part>) -> Result<()> {
+pub(crate) fn parts_of(primitive: &Primitive, out: &mut Vec<Part>) -> Result<()> {
     match &primitive.shape {
         Shape::Point(point) => out.push(Part::Point(*point)),
         Shape::Stroke { curve, .. } => out.push(Part::Curve(curve.clone())),

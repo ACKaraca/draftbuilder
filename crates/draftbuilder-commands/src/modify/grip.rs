@@ -262,7 +262,7 @@ fn edited(curve: &Curve2, part: Part, to: Point2) -> Result<Option<Curve2>> {
 
 /// The points that draw `curve`.
 #[allow(clippy::cast_precision_loss, reason = "a small count")]
-fn drawn(curve: &Curve2) -> Vec<[f64; 2]> {
+pub(crate) fn drawn(curve: &Curve2) -> Vec<[f64; 2]> {
     let range = curve.parameter_range();
     let steps = match curve {
         Curve2::Segment(_) => 1,
