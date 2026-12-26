@@ -71,6 +71,7 @@ draftbuilder-kind-elliptical-arc = Eliptik yay
 draftbuilder-kind-polyline = Polyline
 draftbuilder-kind-spline = Eğri
 draftbuilder-kind-block-ref = Blok
+draftbuilder-kind-image = Resim
 draftbuilder-kind-wipeout = Örtü
 draftbuilder-kind-external-ref = Dış referans
 draftbuilder-kind-text = Yazı

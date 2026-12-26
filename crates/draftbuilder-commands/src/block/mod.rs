@@ -9,7 +9,7 @@
 pub(crate) mod attribute;
 mod define;
 mod file;
-mod insert;
+pub(crate) mod insert;
 mod xref;
 
 pub(crate) use file::prepare;

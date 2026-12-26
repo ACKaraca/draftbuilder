@@ -538,6 +538,29 @@ The layers of a referenced drawing are shown as they are there and cannot be swi
 
 Tests: `crates/draftbuilder-commands/tests/xref.rs`.
 
+### Images (Phase-1 rows of DB-XREF)
+
+| Capability ([rows of 12-references-underlays](../product/capabilities/12-references-underlays.md)) | Command (typed name) | Built | Not built |
+|---|---|---|---|
+| Attach an image | `draftbuilder.image.attach` (`IMAGEATTACH`, `IAT`) | A PNG, JPEG, TIFF or BMP file, shown at any number of points with a scale per axis and a rotation. With the scale 1 it has its size at 96 pixels per inch | The resolution that a file states; world files |
+| Clip an image | `draftbuilder.image.clip` (`IMAGECLIP`, `ICL`) | A rectangle, a polygon, or the whole image again. A corner outside the image moves to its edge | An inverted clip |
+| Adjust an image | `draftbuilder.image.adjust` (`IMAGEADJUST`, `IAD`) | Brightness, contrast, fade and transparent pixels | |
+| Frames | `draftbuilder.image.frame` (`IMAGEFRAME`) | Frames shown or hidden, one setting for the drawing | Frames on screen but not on paper |
+
+The drawing holds the path of the file, never its pixels. `image::of` finds and reads the files when a
+snapshot is drawn or plotted, and keeps the pixels while the file stays as it was. A path is tried like the
+path of an external reference, with the read roots of the session that opened the drawing, then in the folders
+of the drawings it references. A file that a command attached may be read again by that drawing. An image that
+is not found shows its frame. An image of more than 100 million pixels is refused. After a file changed,
+`XREF` with reload for all references draws the images again.
+
+A save writes the path by the rules of external references. A copy into another drawing carries the full path.
+
+An image is picked by its edge. Its corners move it as a whole, `STRETCH` moves it when its corner is in the
+window, and the commands that edit curves refuse it.
+
+Tests: `crates/draftbuilder-commands/tests/image.rs`.
+
 ### Hatch commands (Phase-1 rows of DB-HATCH)
 
 The hatch commands are the `draftbuilder.hatch.*` family in `draftbuilder-commands`, one module per command
@@ -1056,7 +1079,7 @@ belong to the window. The lookups are tested in `tests/command_lookup.rs`.
 - PAN moves the view of the window by the displacement between two points and is no undo step.
 - Files. `NEW`, `OPEN`, `SAVE`, `QSAVE`, `SAVEAS`, `CLOSE`, `QUIT` and `EXIT`, typed with no command waiting,
   run the file commands of the shell; `OPEN` and `SAVEAS` take a file after the name. A prompt for a file (`PLOT`,
-  `HATCHLOAD`, `INSERTFILE`, `WBLOCK`, `XATTACH`, `XREF`) opens the file window when Enter is pressed, and takes a name without a folder as a file in the
+  `HATCHLOAD`, `INSERTFILE`, `WBLOCK`, `XATTACH`, `XREF`, `IMAGEATTACH`) opens the file window when Enter is pressed, and takes a name without a folder as a file in the
   folder of the drawing.
 
 The headless tests (`tests/interaction.rs`) drive the controller with event sequences on a metric drawing

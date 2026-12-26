@@ -19,6 +19,8 @@ use arc_command::Registry;
 pub enum Area {
     /// Opening, creating, saving, auditing and purging drawings.
     Drawing,
+    /// Raster images.
+    Image,
     /// Drawing entities.
     Draw,
     /// Text and text styles.
@@ -459,6 +461,30 @@ pub const NAMES: &[Name] = &[
         area: Area::Block,
         typed: Some("XREF"),
         aliases: &["XR"],
+    },
+    Name {
+        id: "draftbuilder.image.attach",
+        area: Area::Image,
+        typed: Some("IMAGEATTACH"),
+        aliases: &["IAT"],
+    },
+    Name {
+        id: "draftbuilder.image.clip",
+        area: Area::Image,
+        typed: Some("IMAGECLIP"),
+        aliases: &["ICL"],
+    },
+    Name {
+        id: "draftbuilder.image.adjust",
+        area: Area::Image,
+        typed: Some("IMAGEADJUST"),
+        aliases: &["IAD"],
+    },
+    Name {
+        id: "draftbuilder.image.frame",
+        area: Area::Image,
+        typed: Some("IMAGEFRAME"),
+        aliases: &[],
     },
     Name {
         id: "draftbuilder.block.attribute_define",

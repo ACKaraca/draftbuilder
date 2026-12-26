@@ -13,6 +13,7 @@ use arc_base::{Error, ObjectId, Result};
 use arc_command::{CommandSpec, Context, IdParam, Prompt, PromptState, Step};
 use arc_doc::{FieldPath, Snapshot, Value};
 use arc_draft::dimension::{DIMENSION, DefinitionPoint, points_of, resolve_definition_point};
+use arc_draft::image::{IMAGE, Placed};
 use arc_draft_dxf::fields::Reader;
 use arc_geom::{Arc2, Circle2, Curve2, Ellipse2, Nurbs2, Polyline2, Segment2};
 use schemars::JsonSchema;
@@ -119,6 +120,11 @@ fn parts(snapshot: &Snapshot, id: ObjectId) -> Result<Vec<(Point2, Part)>> {
     }
     let key = entity_key(snapshot, id)?;
     let object = snapshot.get(snapshot.resolve(id)?)?;
+    if key == IMAGE {
+        let image = Placed::from_values(&object.values)?;
+        let corners = image.boundary.vertices().iter();
+        return Ok(corners.map(|v| (v.point, Part::Whole)).collect());
+    }
     let reader = Reader::new(snapshot.registry(), &key, &object.values);
     let point = |name: &str| match reader.get(name) {
         Some(Value::Point2(p)) => Some(*p),
@@ -274,6 +280,16 @@ fn drawn(curve: &Curve2) -> Vec<[f64; 2]> {
         .collect()
 }
 
+/// What the preview draws for the entity `id`: its curve, or the edge of an image.
+fn outline(snapshot: &Snapshot, id: ObjectId) -> Option<Curve2> {
+    if entity_key(snapshot, id).ok()? != IMAGE {
+        return curve_of(snapshot, id).ok()?;
+    }
+    let object = snapshot.get(snapshot.resolve(id).ok()?).ok()?;
+    let image = Placed::from_values(&object.values).ok()?;
+    Some(Curve2::Polyline(image.boundary))
+}
+
 /// The paths, in drawing units, that show the entities `ids` after their grip at `at` moved to `to`. An
 /// entity without a curve shows none.
 #[must_use]
@@ -286,8 +302,7 @@ pub fn preview(
     let (at, to) = (Point2::new(at[0], at[1]), Point2::new(to[0], to[1]));
     let mut paths = Vec::new();
     for id in ids.iter().take(MAX_ENTITIES) {
-        let (Ok(Some(mut curve)), Ok(parts)) = (curve_of(snapshot, *id), held(snapshot, *id, at))
-        else {
+        let (Some(mut curve), Ok(parts)) = (outline(snapshot, *id), held(snapshot, *id, at)) else {
             continue;
         };
         if parts == [Part::Whole] {

@@ -278,7 +278,7 @@ fn insert_file(ctx: &mut Context<'_>, p: InsertFileParams) -> Result<InsertFileR
         let (source, opened) = scratch(ctx.session(), move |ctx| {
             open_output(ctx, output, format, None)
         })?;
-        let links = crate::links::all(&source);
+        let links = crate::links::homed(&source);
         crate::links::home(&links, Some(path), ctx.session(), false);
         report = opened.report;
         if let Some(own) = own {

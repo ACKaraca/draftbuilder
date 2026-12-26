@@ -452,6 +452,7 @@ pub(crate) fn box_of(primitives: &[Primitive]) -> Option<Aabb2> {
             .map(|part| part.outer().bounding_box())
             .reduce(|a, b| a.union(&b)),
         Shape::Mask(_) => None,
+        Shape::Image(image) => Some(image.boundary.bounding_box()),
         Shape::Glyphs {
             glyphs, placement, ..
         } => {

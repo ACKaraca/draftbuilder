@@ -113,10 +113,22 @@ pub(super) fn place(
 }
 
 /// Where and how references are placed.
-pub(super) struct Placed<'a> {
-    pub(super) points: &'a [[f64; 2]],
-    pub(super) scale: Option<[f64; 2]>,
-    pub(super) rotation: Option<f64>,
+pub(crate) struct Placed<'a> {
+    pub(crate) points: &'a [[f64; 2]],
+    pub(crate) scale: Option<[f64; 2]>,
+    pub(crate) rotation: Option<f64>,
+}
+
+/// The scale and the rotation of `p`.
+pub(crate) fn check_placed(p: &Placed<'_>) -> Result<([f64; 2], f64)> {
+    let [x, y] = p.scale.unwrap_or([1.0, 1.0]);
+    check_finite("scale", &[x, y])?;
+    if x == 0.0 || y == 0.0 {
+        return Err(invalid("scale"));
+    }
+    let rotation = p.rotation.unwrap_or(0.0);
+    check_finite("rotation", &[rotation])?;
+    Ok(([x, y], rotation))
 }
 
 /// Places references of the type `key` to `object`, a block or the link of another drawing.
@@ -128,13 +140,7 @@ pub(super) fn references(
     p: &Placed<'_>,
     attributes: Option<&BTreeMap<String, Value>>,
 ) -> Result<Created> {
-    let [x, y] = p.scale.unwrap_or([1.0, 1.0]);
-    check_finite("scale", &[x, y])?;
-    if x == 0.0 || y == 0.0 {
-        return Err(invalid("scale"));
-    }
-    let rotation = p.rotation.unwrap_or(0.0);
-    check_finite("rotation", &[rotation])?;
+    let ([x, y], rotation) = check_placed(p)?;
     let mut creator = Creator::new(snapshot)?;
     for point in p.points {
         check_finite("points", point)?;
@@ -159,15 +165,15 @@ pub(super) fn references(
 }
 
 /// Where a command places references: what the prompts of [`placement`] gave.
-pub(super) struct Given {
-    pub(super) points: Vec<[f64; 2]>,
+pub(crate) struct Given {
+    pub(crate) points: Vec<[f64; 2]>,
     scale: Option<[f64; 2]>,
     rotation: Option<f64>,
 }
 
 impl Given {
     /// The parameters of the command, with the place.
-    pub(super) fn with(&self, mut params: serde_json::Value) -> Result<Step> {
+    pub(crate) fn with(&self, mut params: serde_json::Value) -> Result<Step> {
         params["points"] = serde_json::json!(self.points);
         params["scale"] = serde_json::json!(self.scale);
         params["rotation"] = serde_json::json!(self.rotation);
@@ -177,7 +183,7 @@ impl Given {
 
 /// The points, the scale and the rotation the answers give, or the prompt for the next of them. `words` are
 /// further options at the first point.
-pub(super) fn placement(
+pub(crate) fn placement(
     state: &PromptState<'_>,
     words: Vec<KeywordOption>,
 ) -> std::result::Result<Given, Box<Prompt>> {
@@ -261,7 +267,7 @@ fn next(state: &PromptState<'_>) -> Result<Step> {
     given.with(serde_json::json!({"name": name, "attributes": told_values(state)}))
 }
 
-pub(super) fn check(state: &PromptState<'_>, prompt: &Prompt, input: &PromptInput) -> Result<()> {
+pub(crate) fn check(state: &PromptState<'_>, prompt: &Prompt, input: &PromptInput) -> Result<()> {
     match (prompt.key.as_str(), input) {
         ("name", PromptInput::Text(name)) => block_named(state.snapshot, name).map(|_| ()),
         ("scale", PromptInput::Number(q)) if q.value() == 0.0 => Err(invalid("scale")),

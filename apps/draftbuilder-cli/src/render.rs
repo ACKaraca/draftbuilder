@@ -28,12 +28,14 @@ pub const DEFAULT_SIZE: (u32, u32) = (800, 600);
 pub fn drawing(snapshot: &Snapshot) -> Result<Vec<(ObjectId, Extraction)>> {
     let space = draftbuilder_commands::model_space(snapshot)
         .ok_or_else(|| Error::new(draftbuilder_commands::error::codes::NO_MODEL_SPACE))?;
-    Ok(
-        draft::space_extractions(snapshot, space, &DraftOptions::default())?
-            .into_iter()
-            .map(|(id, d)| (id, d.extraction))
-            .collect(),
-    )
+    let options = DraftOptions {
+        images: draftbuilder_commands::image::of(snapshot),
+        ..DraftOptions::default()
+    };
+    Ok(draft::space_extractions(snapshot, space, &options)?
+        .into_iter()
+        .map(|(id, d)| (id, d.extraction))
+        .collect())
 }
 
 /// Runs the subcommand.

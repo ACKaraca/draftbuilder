@@ -33,6 +33,7 @@ pub mod draw;
 pub mod error;
 pub mod fold;
 pub mod hatch;
+pub mod image;
 pub mod interaction;
 pub mod layer;
 pub mod layout;
@@ -109,6 +110,7 @@ pub fn registry() -> Result<Registry> {
     dimension::register(&mut registry)?;
     hatch::register(&mut registry)?;
     block::register(&mut registry)?;
+    image::register(&mut registry)?;
     clipboard::register(&mut registry)?;
     plot::register(&mut registry)?;
     precision::register(&mut registry)?;
@@ -207,7 +209,7 @@ pub fn open_document(path: &Path, config: DocumentConfig, session: &Session) -> 
     };
     Invoker::new(&commands).invoke(&document, session, invocation)?;
     // A person opened the drawing: the drawings it refers to may be in another folder.
-    let drawn = links::all(&document.snapshot());
+    let drawn = links::homed(&document.snapshot());
     links::home(&drawn, Some(&absolute), session, true);
     Ok(document)
 }
