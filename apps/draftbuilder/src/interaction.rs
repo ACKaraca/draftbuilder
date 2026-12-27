@@ -370,6 +370,14 @@ impl DrawingInteraction {
     /// What the shell shows now.
     #[must_use]
     pub fn output_now(&self) -> InteractionOutput {
+        InteractionOutput {
+            overlays: self.overlays(&self.shown),
+            ..self.state_now()
+        }
+    }
+
+    /// [`Self::output_now`] without the overlays, which are costly on a large selection.
+    fn state_now(&self) -> InteractionOutput {
         let prompt = self.prompt_now();
         let busy = self.controller.as_ref().is_some_and(Controller::busy);
         let shown = &self.shown;
@@ -416,7 +424,6 @@ impl DrawingInteraction {
             reports_results: true,
             cursor: shown.cursor.map(|c| self.to_drawing(c.point)),
             precision: Some(self.precision),
-            overlays: self.overlays(shown),
             dynamic: shown.dynamic.as_ref().map(|d| self.dynamic_output(d)),
             selection: Some(shown.selection.clone()),
             inline_arguments: false,
@@ -1024,6 +1031,10 @@ impl Interaction for DrawingInteraction {
 
     fn output(&self) -> InteractionOutput {
         self.output_now()
+    }
+
+    fn state(&self) -> InteractionOutput {
+        self.state_now()
     }
 
     fn take_view(&mut self) -> Option<ViewRequest> {
