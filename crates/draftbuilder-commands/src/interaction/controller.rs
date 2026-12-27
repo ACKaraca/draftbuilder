@@ -122,6 +122,8 @@ pub struct Controller {
     click_point: Option<[f64; 2]>,
     /// Whether PREVIEW ran and the window has not shown its panel yet.
     previewed: bool,
+    /// Whether a sheet set was made or opened and the window has not shown its panel yet.
+    sheet_set_opened: bool,
     /// The differences COMPARE found last, with the revision of the drawing they hold for.
     compared: Option<(u64, Arc<[Shown]>)>,
     /// The current space at the last outputs.
@@ -155,7 +157,10 @@ fn script_file(text: &str) -> Option<&str> {
 }
 
 /// The commands whose `path` prompt takes a file.
-const FILE_PROMPTS: [&str; 12] = [
+const FILE_PROMPTS: [&str; 15] = [
+    crate::sheet_set::CREATE,
+    crate::sheet_set::OPEN,
+    crate::sheet_set::LIST,
     LOAD,
     ROUTINE_FILE,
     ROUTINE_NEW_FILE,
@@ -208,6 +213,7 @@ impl Controller {
             repeat: None,
             click_point: None,
             previewed: false,
+            sheet_set_opened: false,
             compared: None,
             space: None,
             routines: routine::Routines::default(),
@@ -343,6 +349,7 @@ impl Controller {
             Event::Undo => self.undo(document, &mut errors),
             Event::Redo => self.redo(document, &mut errors),
             Event::History(request) => self.history(document, request, &mut errors),
+            Event::EditSheetSet(params) => self.edit_sheet_set(document, params, &mut errors),
             Event::RecallPrevious => self.recall_previous(),
             Event::RecallNext => self.recall_next(),
             Event::ClearHistory => {
@@ -363,6 +370,7 @@ impl Controller {
             | Event::ShiftClick { .. }
             | Event::Lasso { .. }
             | Event::Option(_)
+            | Event::EditSheetSet(_)
             | Event::Undo => self.routine_works(),
             Event::Redo | Event::History(_) => self.routine_running(),
             _ => false,
@@ -459,6 +467,30 @@ impl Controller {
         std::mem::take(&mut self.previewed)
     }
 
+    /// Whether a sheet set was made or opened since the last call: the window then shows its panel.
+    pub fn take_sheet_set_opened(&mut self) -> bool {
+        std::mem::take(&mut self.sheet_set_opened)
+    }
+
+    /// Changes a sheet set as its panel asks, beside whatever command waits. The user opened the set and
+    /// the drawing, so their folders may be used.
+    fn edit_sheet_set(
+        &mut self,
+        document: &Document,
+        params: serde_json::Value,
+        errors: &mut Vec<ErrorOut>,
+    ) {
+        self.grant_folder();
+        self.grant_typed_paths(params["path"].as_str().unwrap_or_default());
+        let invocation = arc_command::Invocation::new(crate::sheet_set::EDIT, params);
+        let invoker = arc_command::Invoker::new(&self.registry);
+        let result = invoker.invoke(document, &self.session, invocation);
+        if let Some(outcome) = push_result(errors, result) {
+            let lines = report::lines(crate::sheet_set::EDIT, &outcome.value);
+            self.history.extend(lines);
+        }
+    }
+
     /// The command that waits for the path of a file, when one does.
     #[must_use]
     pub fn file_prompt(&self) -> Option<&str> {
@@ -477,10 +509,11 @@ impl Controller {
         }
     }
 
-    /// The whole paths of the drawings that PUBLISH asks for; the folder of the drawing for an empty line.
+    /// The whole paths of the drawings that PUBLISH or NEWSHEETSET asks for; the folder of the drawing for an empty line.
     fn publish_drawings(&mut self, text: &str) -> Option<String> {
         let active = self.line.active()?;
-        let asked = active.command().id() == crate::publish::PUBLISH
+        let id = active.command().id();
+        let asked = [crate::publish::PUBLISH, crate::sheet_set::CREATE].contains(&id)
             && active.prompt()?.key == crate::publish::DRAWINGS_KEY;
         if !asked {
             return None;
@@ -867,6 +900,8 @@ impl Controller {
                 });
                 self.history.extend(report::lines(&command, &outcome.value));
                 self.previewed |= command == crate::plot::PREVIEW;
+                self.sheet_set_opened |=
+                    [crate::sheet_set::CREATE, crate::sheet_set::OPEN].contains(&command.as_str());
                 if command == crate::compare::COMPARE {
                     let snapshot = document.snapshot();
                     let layout = crate::layout::current_name(&snapshot);

@@ -12,6 +12,7 @@ Map of the DraftBuilder documents; start with the vision, then the capabilities 
 | [architecture/overview.md](architecture/overview.md) | Crates, use of `arc-core`, runtime flows, threading, performance targets, automation, testing |
 | [architecture/domain-model.md](architecture/domain-model.md) | Object types, relationships, identity, invariants, regeneration rules |
 | [architecture/interoperability.md](architecture/interoperability.md) | Formats by direction and fidelity, mapping, validation, loss reporting |
+| [architecture/sheet-set-format.md](architecture/sheet-set-format.md) | The `.arcsheets` file of a sheet set |
 | [architecture/dwg-compatibility.md](architecture/dwg-compatibility.md) | DWG/DXF model alignment, preservation, version targets, implementation, validation |
 | [architecture/command-line.md](architecture/command-line.md) | Prompt machines, options, transparent commands, aliases, scripts, Lisp interpreter, non-interactive forms |
 | [engineering/manual-test-guide.md](engineering/manual-test-guide.md) | A tour of the application for testing by hand |

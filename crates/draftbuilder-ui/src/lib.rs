@@ -5,4 +5,5 @@
 pub mod preview;
 pub mod properties;
 pub mod sheet;
+pub mod sheet_set;
 pub mod tabs;

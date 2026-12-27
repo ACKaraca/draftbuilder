@@ -154,6 +154,8 @@ pub enum Event {
     /// boundary, or restore of the last erased objects. A waiting command is cancelled first when
     /// the directive steps or restores.
     History(crate::undo::Request),
+    /// The panel of the sheet set changes it: the parameters of [`crate::sheet_set::EDIT`].
+    EditSheetSet(serde_json::Value),
     /// Up: recalls the input line before the one recalled last (the newest first); the text is in
     /// [`Outputs::recalled`].
     RecallPrevious,

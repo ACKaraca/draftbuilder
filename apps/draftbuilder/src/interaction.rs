@@ -39,6 +39,7 @@ use draftbuilder_commands::interaction::{
     Expect, HistoryLine, LOAD, LOAD_WORD, LineRole, Outputs, ViewOut, meters_per_unit,
 };
 use draftbuilder_commands::settings::{self, store::Values};
+use draftbuilder_commands::sheet_set;
 use serde_json::Value as Json;
 
 /// The pick aperture of a click or a hover, in pixels: the half side of the pick box.
@@ -508,6 +509,7 @@ impl DrawingInteraction {
             EDIT_UNDO => Event::Undo,
             EDIT_REDO => Event::Redo,
             SELECT_CLEAR => Event::Escape,
+            sheet_set::EDIT => Event::EditSheetSet(Json::Object(intent.params)),
             // The controller runs the file; the command by itself only names it.
             LOAD => {
                 let path = intent.params.get("path").and_then(Json::as_str);
@@ -996,6 +998,13 @@ impl Interaction for DrawingInteraction {
             .is_some_and(Controller::take_previewed)
         {
             cx.ask_panel(crate::PREVIEW);
+        }
+        if self
+            .controller
+            .as_mut()
+            .is_some_and(Controller::take_sheet_set_opened)
+        {
+            cx.ask_panel(crate::SHEET_SET);
         }
         if clipboard::take_fresh() {
             // The platform reports the paste shortcut only when the system clipboard has something.

@@ -57,6 +57,7 @@ mod scratch;
 pub mod script;
 pub mod select;
 pub mod settings;
+pub mod sheet_set;
 pub mod table;
 pub mod text;
 pub mod tolerance;
@@ -106,6 +107,7 @@ pub fn registry() -> Result<Registry> {
     audit::register(&mut registry)?;
     compare::register(&mut registry)?;
     publish::register(&mut registry)?;
+    sheet_set::register(&mut registry)?;
     purge::register(&mut registry)?;
     draw::register(&mut registry)?;
     modify::register(&mut registry)?;

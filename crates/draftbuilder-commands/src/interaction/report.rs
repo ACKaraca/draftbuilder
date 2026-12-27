@@ -92,6 +92,12 @@ const NOT_PUBLISHED: Message = Message {
 const PUBLISHED_WITHOUT: Message = Message {
     message_id: "db-report-published-without",
 };
+const SHEET_SET: Message = Message {
+    message_id: "db-report-sheet-set",
+};
+const SHEETS_MISSING: Message = Message {
+    message_id: "db-report-sheets-missing",
+};
 
 fn line(message: Message, args: Vec<(&'static str, String)>) -> HistoryLine {
     HistoryLine {
@@ -201,9 +207,10 @@ fn compared(value: &Value) -> Vec<HistoryLine> {
     out
 }
 
-fn published(value: &Value) -> Vec<HistoryLine> {
-    let list = |key: &str| value.get(key).and_then(Value::as_array);
-    let failed = list("failed").into_iter().flatten().map(|sheet| {
+/// The lines of the drawings and layouts that could not be read.
+fn failed(value: &Value) -> Vec<HistoryLine> {
+    let failed = value.get("failed").and_then(Value::as_array);
+    let failed = failed.into_iter().flatten().map(|sheet| {
         let names = ["/drawing", "/layout"].map(|path| at(sheet, path));
         let name = names.join(" ").trim_end().to_owned();
         line(
@@ -211,12 +218,28 @@ fn published(value: &Value) -> Vec<HistoryLine> {
             vec![("name", name), ("code", at(sheet, "/code"))],
         )
     });
-    let mut out: Vec<_> = failed.take(MAX_LISTED).collect();
+    failed.take(MAX_LISTED).collect()
+}
+
+fn sheet_set(value: &Value) -> Vec<HistoryLine> {
+    let mut out = failed(value);
+    let missing = count(value, "/missing");
+    if missing > 0 {
+        out.push(line(SHEETS_MISSING, vec![("count", missing.to_string())]));
+    }
+    let sheets = count(value, "/set/sheets").to_string();
+    let args = vec![("path", at(value, "/path")), ("sheets", sheets)];
+    out.push(line(SHEET_SET, args));
+    out
+}
+
+fn published(value: &Value) -> Vec<HistoryLine> {
+    let mut out = failed(value);
     if at(value, "/references_missing") != "0" {
         let count = at(value, "/references_missing");
         out.push(line(PUBLISHED_WITHOUT, vec![("count", count)]));
     }
-    let pages = list("sheets").map_or(0, Vec::len).to_string();
+    let pages = count(value, "/sheets").to_string();
     out.push(line(
         PUBLISHED,
         vec![("path", at(value, "/path")), ("pages", pages)],
@@ -312,6 +335,8 @@ pub(super) fn lines(command: &str, value: &Value) -> Vec<HistoryLine> {
         crate::block::MANAGE => references(value),
         crate::compare::COMPARE => compared(value),
         crate::publish::PUBLISH => published(value),
+        crate::sheet_set::CREATE | crate::sheet_set::OPEN => sheet_set(value),
+        crate::sheet_set::EDIT => failed(value),
         crate::block::WRITE => vec![line(
             WRITTEN,
             vec![

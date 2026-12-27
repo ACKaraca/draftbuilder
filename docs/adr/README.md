@@ -15,6 +15,7 @@ This folder records decisions specific to DraftBuilder. Suite-wide decisions liv
 | [0006](0006-toolset-objects-degrade-to-entities.md) | Toolset objects are typed objects that degrade to plain entities | accepted |
 | [0007](0007-web-and-mobile-targets.md) | Browser and mobile builds are targets of the same crates | accepted |
 | [0008](0008-windows-integration-crate.md) | Windows object linking and the automation bridge live in one Windows-only FFI crate | accepted |
+| [0009](0009-documented-text-format-for-sheet-sets.md) | Sheet sets are a documented text format of the suite | accepted |
 
 ## Template
 

@@ -325,7 +325,7 @@ fn positive(field: &str, size: Option<f64>) -> Result<Option<f64>> {
     }
 }
 
-fn create(ctx: &mut Context<'_>, p: TableParams) -> Result<Created> {
+pub(crate) fn create(ctx: &mut Context<'_>, p: TableParams) -> Result<Created> {
     let snapshot = ctx.snapshot().clone();
     check_finite("position", &p.position)?;
     check_finite("rotation", &[p.rotation])?;

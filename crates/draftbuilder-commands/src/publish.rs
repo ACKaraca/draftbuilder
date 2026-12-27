@@ -2,7 +2,8 @@
 //!
 //! The drawings are read from their files, as they were saved; the open drawing is not touched. A folder
 //! stands for its drawings in the order of their names, in which numbers count as numbers. Beside a DXF
-//! file, a DWG file with the same name is left out: the DXF file is what a DWG drawing is saved as.
+//! file, a DWG file with the same name is left out: the DXF file is what a DWG drawing is saved as. A sheet
+//! set stands for its sheets.
 //!
 //! A drawing gives its layouts that hold something, or its model space when none does. A drawing that
 //! cannot be read or drawn does not stop the others: the result names it.
@@ -31,7 +32,7 @@ use crate::save::{check_target_writable, write_atomic};
 use crate::scratch::scratch;
 use crate::select::candidates::entities_of;
 use crate::text::text;
-use crate::{layout, links, script};
+use crate::{layout, links, script, sheet_set};
 
 /// The identifier of the command PUBLISH runs.
 pub const PUBLISH: &str = "draftbuilder.plot.publish";
@@ -43,14 +44,47 @@ const MAX_DRAWINGS: usize = 1000;
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Sheets {
-    /// A DWG or DXF file, or a folder of them, inside the session's read roots.
+    /// A DWG or DXF file, a folder of them, or a sheet set (`.arcsheets`), inside the session's read roots.
     #[schemars(length(min = 1, max = 4095))]
     pub drawing: String,
-    /// The names of the layouts to print, in this order. Without any, every layout that holds something, or
-    /// the model space when none does.
+    /// The names of the layouts, in this order. Without any, every layout that holds something, or the model
+    /// space when none does. A sheet set names its own.
     #[serde(default)]
     #[schemars(length(max = 256), inner(length(min = 1, max = 255)))]
     pub layouts: Vec<String>,
+    /// The subset of a sheet set, with the ones in it; the whole set when absent.
+    #[serde(default)]
+    #[schemars(length(max = 1024))]
+    pub subset: Option<String>,
+}
+
+/// What is asked of a drawing.
+enum Spaces {
+    /// The layouts that hold something, or the model space.
+    Filled,
+    /// These layouts.
+    Named(Vec<String>),
+    /// The sheet of a set: its layout, or the model space, and its name.
+    Sheet(Option<String>, String),
+}
+
+impl Spaces {
+    fn of(layouts: Vec<String>) -> Self {
+        if layouts.is_empty() {
+            Self::Filled
+        } else {
+            Self::Named(layouts)
+        }
+    }
+
+    /// The layouts of the drawing `snapshot`; none for its model space.
+    fn names(&self, snapshot: &Snapshot) -> Vec<String> {
+        match self {
+            Self::Filled => filled(snapshot),
+            Self::Named(names) => names.clone(),
+            Self::Sheet(layout, _) => layout.iter().cloned().collect(),
+        }
+    }
 }
 
 /// Parameters of `draftbuilder.plot.publish`.
@@ -75,7 +109,7 @@ pub struct PublishedSheet {
 }
 
 /// A drawing or a layout that is not in the file.
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, Clone, Serialize, JsonSchema)]
 pub struct FailedSheet {
     /// The drawing file.
     pub drawing: String,
@@ -168,15 +202,20 @@ fn drawings_in(ctx: &Context<'_>, folder: &Path) -> Result<Vec<PathBuf>> {
 }
 
 /// The drawings of `sheets` with the layouts that are asked for.
-fn listed(ctx: &Context<'_>, sheets: Vec<Sheets>) -> Result<Vec<(PathBuf, Vec<String>)>> {
+fn listed(ctx: &Context<'_>, sheets: Vec<Sheets>) -> Result<Vec<(PathBuf, Spaces)>> {
     let mut out = Vec::new();
     for item in sheets {
         let path = PathBuf::from(&item.drawing);
         if path.is_dir() {
             let found = drawings_in(ctx, &path)?;
-            out.extend(found.into_iter().map(|p| (p, item.layouts.clone())));
+            let spaces = || Spaces::of(item.layouts.clone());
+            out.extend(found.into_iter().map(|p| (p, spaces())));
+        } else if sheet_set::is_set(&path) {
+            let pages = sheet_set::pages(&ctx.session().roots, &path, item.subset.as_deref())?;
+            let sheet = |(path, layout, name)| (path, Spaces::Sheet(layout, name));
+            out.extend(pages.into_iter().map(sheet));
         } else {
-            out.push((path, item.layouts));
+            out.push((path, Spaces::of(item.layouts)));
         }
         if out.len() > MAX_DRAWINGS {
             return Err(script::limit("publish_drawings", MAX_DRAWINGS));
@@ -207,6 +246,45 @@ fn filled(snapshot: &Snapshot) -> Vec<String> {
     names
 }
 
+/// Drawings with a layout of each, or none for the model space.
+pub(crate) type Layouts = Vec<(PathBuf, Option<String>)>;
+
+/// The layouts of the drawings `asked`, with none for a model space, and what cannot be read.
+pub(crate) fn layouts(
+    ctx: &Context<'_>,
+    asked: Vec<Sheets>,
+) -> Result<(Layouts, Vec<FailedSheet>)> {
+    let (mut found, mut failed) = (Vec::new(), Vec::new());
+    for (path, spaces) in listed(ctx, asked)? {
+        ctx.checkpoint()?;
+        match read(ctx, &path) {
+            Ok(snapshot) => {
+                let names = spaces.names(&snapshot);
+                if names.is_empty() {
+                    found.push((path, None));
+                    continue;
+                }
+                for name in names {
+                    match layout::named(&snapshot, &name) {
+                        Ok(_) => found.push((path.clone(), Some(name))),
+                        Err(error) => failed.push(failure(&path, Some(name), &error)),
+                    }
+                }
+            }
+            Err(error) => failed.push(failure(&path, None, &error)),
+        }
+    }
+    Ok((found, failed))
+}
+
+fn failure(drawing: &Path, layout: Option<String>, error: &Error) -> FailedSheet {
+    FailedSheet {
+        drawing: drawing.to_string_lossy().into_owned(),
+        layout,
+        code: error.code().to_owned(),
+    }
+}
+
 /// The number of references of the drawing that should be shown and are not.
 fn references_missing(snapshot: &Snapshot) -> usize {
     let all = links::all(snapshot).into_iter();
@@ -234,19 +312,16 @@ struct Pages {
 
 impl Pages {
     fn fail(&mut self, drawing: &Path, layout: Option<String>, error: Error) {
-        self.failed.push(FailedSheet {
-            drawing: drawing.to_string_lossy().into_owned(),
-            layout,
-            code: error.code().to_owned(),
-        });
+        self.failed.push(failure(drawing, layout, &error));
         self.error.get_or_insert(error);
     }
 
-    fn add(&mut self, drawing: &Path, layout: Option<String>, stream: PlotStream) {
+    fn add(&mut self, drawing: &Path, layout: Option<String>, spaces: &Spaces, stream: PlotStream) {
         let name = drawing.file_stem().unwrap_or_default().to_string_lossy();
-        self.titles.push(match &layout {
-            Some(layout) => format!("{name} - {layout}"),
-            None => name.into_owned(),
+        self.titles.push(match (spaces, &layout) {
+            (Spaces::Sheet(_, title), _) if !title.is_empty() => title.clone(),
+            (_, Some(layout)) => format!("{name} - {layout}"),
+            (_, None) => name.into_owned(),
         });
         self.sheets.push(PublishedSheet {
             drawing: drawing.to_string_lossy().into_owned(),
@@ -255,19 +330,15 @@ impl Pages {
         self.streams.push(stream);
     }
 
-    fn drawing(&mut self, path: &Path, snapshot: &Snapshot, asked: Vec<String>) -> Result<()> {
+    fn drawing(&mut self, path: &Path, snapshot: &Snapshot, spaces: &Spaces) -> Result<()> {
         let settings = PlotParams::default();
-        let names = if asked.is_empty() {
-            filled(snapshot)
-        } else {
-            asked
-        };
+        let names = spaces.names(snapshot);
         if self.streams.len() + names.len().max(1) > MAX_LAYOUTS {
             return Err(script::limit("publish_pages", MAX_LAYOUTS));
         }
         if names.is_empty() {
             match model_page(snapshot, &settings) {
-                Ok((stream, _)) => self.add(path, None, stream),
+                Ok((stream, _)) => self.add(path, None, spaces, stream),
                 Err(error) => self.fail(path, None, error),
             }
         }
@@ -275,12 +346,11 @@ impl Pages {
             match layout_page(snapshot, &name, &settings) {
                 Ok((stream, missing)) => {
                     self.tables_missing += u64::from(missing);
-                    self.add(path, Some(name), stream);
+                    self.add(path, Some(name), spaces, stream);
                 }
                 Err(error) => self.fail(path, Some(name), error),
             }
         }
-        self.references_missing += references_missing(snapshot);
         Ok(())
     }
 }
@@ -297,14 +367,28 @@ fn publish(ctx: &mut Context<'_>, p: PublishParams) -> Result<PublishResult> {
     let drawings = listed(ctx, p.sheets)?;
     let mut pages = Pages::default();
     let count = drawings.len();
-    for (index, (path, layouts)) in drawings.into_iter().enumerate() {
+    // The sheets of a set that are layouts of one drawing often follow each other.
+    let mut last: Option<(PathBuf, Snapshot)> = None;
+    for (index, (path, spaces)) in drawings.into_iter().enumerate() {
         ctx.checkpoint()?;
         #[expect(clippy::cast_precision_loss, reason = "at most 1000 drawings")]
         ctx.progress(index as f64 / count as f64, PROGRESS.message_id);
-        match read(ctx, &path) {
-            Ok(snapshot) => pages.drawing(&path, &snapshot, layouts)?,
-            Err(error) => pages.fail(&path, None, error),
-        }
+        let known = last.take().filter(|(of, _)| *of == path);
+        let snapshot = match known {
+            Some((_, snapshot)) => snapshot,
+            None => match read(ctx, &path) {
+                Ok(snapshot) => {
+                    pages.references_missing += references_missing(&snapshot);
+                    snapshot
+                }
+                Err(error) => {
+                    pages.fail(&path, None, error);
+                    continue;
+                }
+            },
+        };
+        pages.drawing(&path, &snapshot, &spaces)?;
+        last = Some((path, snapshot));
     }
     if pages.streams.is_empty() {
         let none = || Error::new(codes::PUBLISH_EMPTY);
