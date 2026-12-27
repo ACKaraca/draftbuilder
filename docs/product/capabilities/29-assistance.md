@@ -11,6 +11,20 @@ panel is [DB-AUTO-037](18-customization-automation.md) and the protocol endpoint
 [DB-AUTO-027 and DB-AUTO-028](18-customization-automation.md). Every capability here also has a
 manual and scripted path.
 
+## Assistance layers
+
+Assistance comes in the two layers of the suite ([assistance layers](https://github.com/ACKaraca/arc-suite/blob/main/docs/architecture/assistance.md#assistance-layers)).
+
+| Layer | In this product |
+|---|---|
+| Open layer | Part of this repository and of every release build. Every capability in this file is offered here, with a local model, the user's own API key, an organization endpoint or an external assistant program connected over the Model Context Protocol |
+| Member service | Optional, operated outside the repositories and used with a membership. It works through the open service client of `arc-app`; DraftBuilder has no code of its own for it. The service requests DraftBuilder's tools, and DraftBuilder runs them, checks the result and shows every change for approval |
+
+The service's longer agent runs are aimed at tasks with many dependent steps: bringing whole drawing
+sets to a standard, migrating routines and rebuilding drawings from PDF and raster content
+(DB-ASSIST-005 to DB-ASSIST-007, DB-ASSIST-016 to DB-ASSIST-018). The same rows stay available in
+the open layer, and the task suite below measures both.
+
 ## Domain objects
 
 | Object | Key properties | Relationships |
