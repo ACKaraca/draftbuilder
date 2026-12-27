@@ -18,7 +18,9 @@ draftbuilder-panel-properties = Özellikler
 draftbuilder-panel-outliner = Ağaç görünümü
 draftbuilder-panel-command-line = Komut satırı
 draftbuilder-panel-assistant = Asistan
+draftbuilder-panel-settings = Ayarlar
 draftbuilder-title = DraftBuilder
+draftbuilder-setting-start-routines = Her çizim açılırken yüklenecek Lisp dosyaları: aralarında noktalı virgül olan tam yollar. Bundan sonra açtığınız çizimlerde geçerli olur.
 
 draftbuilder-dynamic-distance = Uzaklık
 draftbuilder-dynamic-angle = Açı

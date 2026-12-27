@@ -109,6 +109,7 @@ fn write(symbols: &Symbols, value: &Value, quoted: bool, depth: usize, out: &mut
         Value::Set(objects) => {
             let _ = write!(out, "<selection of {}>", objects.borrow().items().len());
         }
+        Value::File(_) => out.push_str("#<file>"),
         Value::Caught(text) => {
             let _ = write!(out, "#<error {text}>");
         }

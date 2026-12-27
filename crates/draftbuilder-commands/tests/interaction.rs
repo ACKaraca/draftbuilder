@@ -2007,7 +2007,7 @@ fn a_file_name_without_a_folder_is_in_the_folder_of_the_drawing() {
         Permission::FileWrite,
     ];
     controller.set_permissions(&BTreeSet::from(all));
-    controller.set_folder(Some(&env.dir));
+    controller.set_file(Some(&env.dir.join("plan.dxf")));
     std::fs::write(env.dir.join("wall.scr"), "LINE\n0,0\n5,3\n\n").unwrap();
     let out = submit(&env, &mut controller, "SCRIPT wall.scr");
     assert_eq!(errors_of(&out), [""; 0]);
@@ -2069,7 +2069,7 @@ fn the_history_tells_what_an_inquiry_found() {
 fn a_block_is_written_and_a_file_inserted_by_typing() {
     let (mut env, mut c) = setup();
     c.set_permissions(&env.session.permissions);
-    c.set_folder(Some(&env.dir));
+    c.set_file(Some(&env.dir.join("plan.dxf")));
     add_segment(&mut env, [0.0, 0.0], [10.0, 0.0]);
     let all = |env: &Env| {
         env.document

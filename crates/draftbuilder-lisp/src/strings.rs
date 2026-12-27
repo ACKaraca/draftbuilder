@@ -3,6 +3,7 @@
 use crate::drawing::setting;
 use crate::error::{Error, LIMIT, Result, VALUE};
 use crate::eval::{Builtin, Interpreter, MANY, builtin};
+use crate::files::write;
 use crate::numbers::{real, whole};
 use crate::reader::parse_number;
 use crate::value::{Value, number};
@@ -389,13 +390,13 @@ fn prin1_text(i: &mut Interpreter<'_>, a: &[Value]) -> Result<Value> {
     Ok(Value::text(i.print(&a[0], true)))
 }
 
-/// Prints the first argument and returns it. Without an argument it returns the symbol that prints as
+/// Prints the first argument, to the file that the second one names, and returns it. Without an argument it returns the symbol that prints as
 /// nothing, so that a routine that ends with it shows no value.
-fn show(i: &mut Interpreter<'_>, a: &[Value], quoted: bool) -> Result<Value> {
+fn show(i: &mut Interpreter<'_>, function: &str, a: &[Value], quoted: bool) -> Result<Value> {
     match a.first() {
         Some(value) => {
             let text = i.print(value, quoted);
-            i.host.print(&text)?;
+            write(i, function, &text, a.get(1))?;
             Ok(value.clone())
         }
         None => i.symbols.intern("").map(Value::Symbol),
@@ -403,17 +404,17 @@ fn show(i: &mut Interpreter<'_>, a: &[Value], quoted: bool) -> Result<Value> {
 }
 
 fn princ(i: &mut Interpreter<'_>, a: &[Value]) -> Result<Value> {
-    show(i, a, false)
+    show(i, "PRINC", a, false)
 }
 
 fn prin1(i: &mut Interpreter<'_>, a: &[Value]) -> Result<Value> {
-    show(i, a, true)
+    show(i, "PRIN1", a, true)
 }
 
 fn print_line(i: &mut Interpreter<'_>, a: &[Value]) -> Result<Value> {
     if let Some(value) = a.first() {
         let text = format!("\n{} ", i.print(value, true));
-        i.host.print(&text)?;
+        write(i, "PRINT", &text, a.get(1))?;
         return Ok(value.clone());
     }
     Ok(Value::Nil)
@@ -451,9 +452,9 @@ pub(crate) static FUNCTIONS: &[Builtin] = &[
     builtin("VL-STRING-RIGHT-TRIM", 2, 2, trim_right),
     builtin("VL-PRINC-TO-STRING", 1, 1, princ_text),
     builtin("VL-PRIN1-TO-STRING", 1, 1, prin1_text),
-    builtin("PRINC", 0, 1, princ),
-    builtin("PRIN1", 0, 1, prin1),
-    builtin("PRINT", 0, 1, print_line),
+    builtin("PRINC", 0, 2, princ),
+    builtin("PRIN1", 0, 2, prin1),
+    builtin("PRINT", 0, 2, print_line),
     builtin("PROMPT", 1, 1, prompt),
     builtin("TERPRI", 0, 0, new_line),
 ];

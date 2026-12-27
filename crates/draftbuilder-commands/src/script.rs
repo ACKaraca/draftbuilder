@@ -207,6 +207,27 @@ impl Report {
 /// The errors of the root check and of the read, `cmd.path.io` with the reason `utf8` for a file that is
 /// not UTF-8, and `db.cmd.script_limit` for one larger than [`MAX_SCRIPT_BYTES`].
 pub fn read(roots: &Roots, path: &Path) -> Result<String> {
+    let bytes = read_bytes(roots, path)?;
+    if is_routine(path) {
+        return Ok(text_or_legacy(bytes));
+    }
+    String::from_utf8(bytes)
+        .map_err(|_| Error::new(arc_command::error::codes::PATH_IO).with_detail("reason", "utf8"))
+}
+
+/// The code page of a text that is not UTF-8. Old routines and their files do not name theirs; the Turkish
+/// one differs from the Western European one in six letters only.
+pub(crate) const LEGACY_CODE_PAGE: &str = "ANSI_1254";
+
+/// The text of `bytes`, in UTF-8 or in [`LEGACY_CODE_PAGE`].
+pub(crate) fn text_or_legacy(bytes: Vec<u8>) -> String {
+    String::from_utf8(bytes).unwrap_or_else(|error| {
+        arc_io_dxf::encoding::decode_legacy(error.as_bytes(), LEGACY_CODE_PAGE)
+    })
+}
+
+/// The bytes of the file `path`, at most [`MAX_SCRIPT_BYTES`], read through a read root.
+pub(crate) fn read_bytes(roots: &Roots, path: &Path) -> Result<Vec<u8>> {
     let io = || Error::new(arc_command::error::codes::PATH_IO);
     let mut bytes = Vec::new();
     let most = u64::try_from(MAX_SCRIPT_BYTES).unwrap_or(u64::MAX);
@@ -218,16 +239,7 @@ pub fn read(roots: &Roots, path: &Path) -> Result<String> {
     if bytes.len() > MAX_SCRIPT_BYTES {
         return Err(limit("script_bytes", MAX_SCRIPT_BYTES));
     }
-    match String::from_utf8(bytes) {
-        Ok(text) => Ok(text),
-        // Old routines are not in UTF-8 and do not name their code page. The Turkish one differs from the
-        // Western European one in six letters only.
-        Err(error) if is_routine(path) => Ok(arc_io_dxf::encoding::decode_legacy(
-            &error.into_bytes(),
-            "ANSI_1254",
-        )),
-        Err(_) => Err(io().with_detail("reason", "utf8")),
-    }
+    Ok(bytes)
 }
 
 /// Whether the file `path` is a Lisp routine, by its name.

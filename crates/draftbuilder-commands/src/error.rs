@@ -380,6 +380,12 @@ pub mod codes {
         category: Category::InvalidInput,
         message_id: "db-cmd-routine-answer",
     };
+    /// A Lisp routine wants to write a file of Lisp routines.
+    pub const ROUTINE_FILE: ErrorCode = ErrorCode {
+        code: "db.cmd.routine_file",
+        category: Category::InvalidInput,
+        message_id: "db-cmd-routine-file",
+    };
     /// A group that a Lisp routine gives for an object does not exist or has a value of the wrong kind. The
     /// argument `group` is its code.
     pub const ROUTINE_GROUP: ErrorCode = ErrorCode {

@@ -75,7 +75,7 @@ impl Host for Notes {
         Ok(name.eq_ignore_ascii_case("CMDECHO"))
     }
 
-    fn object(&mut self, method: &str, params: &Json) -> Result<Json> {
+    fn request(&mut self, method: &str, params: &Json) -> Result<Json> {
         self.asked.push(json!([method, params]));
         self.answers
             .pop_front()
@@ -544,4 +544,60 @@ fn a_selection_set_keeps_its_objects_once_and_in_order() {
         json!(["object.select", {"method": "everything",
             "filter": [[0, "LINE"], [-4, "<NOT"], [62, 1], [-4, "NOT>"]]}])
     );
+}
+
+#[test]
+fn files_are_read_and_written_by_lines_and_characters() {
+    let notes = Notes {
+        answers: [
+            json!("one\r\ntwo\n\nx"),
+            json!(4),
+            json!(null),
+            json!(null),
+            json!(null),
+            json!(null),
+            json!(null),
+        ]
+        .into(),
+        ..Notes::default()
+    };
+    let (result, notes) = run_with(
+        notes,
+        "(setq f (open \"in.txt\" \"r\") l nil)
+         (setq l (list (type f) (read-char f) (read-line f) (read-line f) (read-line f) (read-char f)
+                       (read-line f) (read-char f)))
+         (close f)
+         (setq f (open \"out.csv\" \"W\" \"utf8-BOM\"))
+         (write-line \"a;b\" f) (princ 1.5 f) (write-char 10 f)
+         (close f)
+         (list l (open \"none.txt\" \"r\"))",
+    );
+    assert_eq!(
+        result.unwrap(),
+        "((FILE 111 \"ne\" \"two\" \"\" 120 nil nil) nil)"
+    );
+    assert_eq!(
+        notes.asked,
+        [
+            json!(["file.read", {"path": "in.txt"}]),
+            json!(["file.open", {"path": "out.csv", "append": false, "mark": true}]),
+            json!(["file.write", {"file": 4, "text": "a;b\n"}]),
+            json!(["file.write", {"file": 4, "text": "1.5"}]),
+            json!(["file.write", {"file": 4, "text": "\n"}]),
+            json!(["file.close", {"file": 4}]),
+            json!(["file.read", {"path": "none.txt"}]),
+        ]
+    );
+}
+
+#[test]
+fn the_parts_of_a_file_name() {
+    check(&[
+        (r#"(vl-filename-directory "C:\\a\\b.c.dwg")"#, r#""C:\\a""#),
+        (r#"(vl-filename-base "C:\\a\\b.c.dwg")"#, r#""b.c""#),
+        (r#"(vl-filename-extension "/x.y/b.dwg")"#, r#"".dwg""#),
+        (r#"(vl-filename-extension "/x.y/b")"#, "nil"),
+        (r#"(vl-filename-directory "b.dwg")"#, r#""""#),
+    ]);
+    assert_eq!(error("(close 1)").code, "lisp.type");
 }

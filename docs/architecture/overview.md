@@ -994,6 +994,15 @@ to DB-AUTO-021). `script` runs it with the same flags, on a package or on every 
 - the `*error*` function is called with the text of the error while the local variables still have their
   values. `vl-catch-all-apply` catches every error but the end of the memory;
 - `load` reads a file through the read roots; the process of the routine opens no file itself;
+- `open`, `close`, `read-line`, `read-char`, `write-line`, `write-char` and `princ`, `prin1` and `print` with a file
+  read and write text files in the granted folders; `findfile` gives the whole path of a file there. A name
+  without a folder is in the folder of the routine while it loads, and in that of the drawing afterwards. What
+  a routine writes replaces the file in one step at `close`, or when the routine ends, also when it fails. Files are not part of
+  the undo step. New files are UTF-8, with a byte order mark when the third argument of `open` is `utf8-bom`; a
+  file in the older code page stays in it. A routine cannot write a `.lsp` file (`db.cmd.routine_file`), so that
+  one cannot spread itself;
+- `(getvar "DWGNAME")` and `(getvar "DWGPREFIX")` are the name and the folder of the drawing's file, and empty
+  for a drawing never saved or in a run without the window;
 - limits: 10,000 nested calls, 512 MiB of values, 16 MiB per string, 64 MiB per request and 10,000,000 answers.
   A routine that never ends runs until the program is stopped;
 - a file that is not UTF-8 is read in the Turkish code page, which differs from the Western European one in six
@@ -1004,6 +1013,10 @@ In the window ([DB-AUTO-017](../product/capabilities/18-customization-automation
 - `APPLOAD` loads a file, and `SCRIPT` does too when the file is named `.lsp`. A function named `c:name` is then a
   command that is typed by its name; a name or an alias of DraftBuilder comes first. Enter repeats it. A line
   in parentheses is evaluated and its value shown, and `!name` shows a variable;
+- the setting `routines.start` names Lisp files, with semicolons between them, that every drawing loads when it
+  opens. Only the user sets it; a file beside a drawing is never loaded by itself;
+- `getfiled` opens the file window, or takes a typed path, and grants the folder of the file. Escape gives `nil`.
+  The folder of the drawing's file is granted to its routines;
 - one process runs the routines of a drawing and keeps what they defined until the drawing is closed. The
   window answers its requests for a few milliseconds in each frame (`Controller::advance`), so it stays
   usable, and it takes no other command until the routine ends;
@@ -1020,8 +1033,8 @@ In the window ([DB-AUTO-017](../product/capabilities/18-customization-automation
 In a run without a user a question is an error of the routine (`db.cmd.routine_no_user`).
 
 Not built yet: block definitions made with `entmake`, changes of table records, `trans`, `nentsel` and `ssnamex`,
-the picking modes of `ssget` (`_:S`, `_:L`), dictionaries, reading and writing files, fractional length formats
-in `rtos` and degrees with minutes in `angtos`, loading at start, a Lisp expression as the answer of a prompt, and
+the picking modes of `ssget` (`_:S`, `_:L`), dictionaries, deleting, renaming and listing files, fractional length formats
+in `rtos` and degrees with minutes in `angtos`, a Lisp expression as the answer of a prompt, and
 the commands of routines in the suggestions and as buttons.
 
 ## Interaction

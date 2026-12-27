@@ -10,6 +10,7 @@
 //! What a routine changes is one undo step. It is taken back when the routine fails or is stopped, and it
 //! stays when the user ends the routine at one of its questions.
 
+use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -39,6 +40,12 @@ pub(super) const ASK: &str = "draftbuilder.routine.ask";
 
 /// The command that loads a routine file. Only a window has it.
 pub const LOAD: &str = "draftbuilder.routine.load";
+
+/// The questions of a routine for a file to read and for one to write. A window opens its file window for
+/// them.
+pub const ROUTINE_FILE: &str = "draftbuilder.routine.file";
+/// See [`ROUTINE_FILE`].
+pub const ROUTINE_NEW_FILE: &str = "draftbuilder.routine.new_file";
 
 /// The word that loads a routine file: `APPLOAD <file>`.
 pub const LOAD_WORD: &str = "APPLOAD";
@@ -73,6 +80,9 @@ const PRINTED: Message = Message {
 };
 const LOADED: Message = Message {
     message_id: "db-routine-loaded",
+};
+const NOT_LOADED: Message = Message {
+    message_id: "db-routine-not-loaded",
 };
 const DEFINED: Message = Message {
     message_id: "db-routine-defined",
@@ -165,6 +175,10 @@ pub(super) struct Routines {
     unfinished: String,
     /// The command of a routine that Enter runs again.
     last: Option<Source>,
+    /// The files to load when the drawing opens, the next one first.
+    startup: VecDeque<String>,
+    /// The question for a file that the window has not been told about.
+    asks_file: Option<&'static str>,
 }
 
 /// A question, whose values are given at the start, and its answer in meters and radians.
@@ -263,8 +277,8 @@ fn load(state: &PromptState<'_>) -> Result<Step> {
     }
 }
 
-/// Adds [`LOAD`] to `registry`, for a window that offers it as a command of its own. The controller has
-/// it already.
+/// Adds [`LOAD`] and the questions for a file to `registry`, for a window that opens its file window for
+/// them. The controller has them already.
 ///
 /// # Errors
 ///
@@ -283,7 +297,35 @@ pub fn register_load(registry: &mut Registry) -> Result<()> {
         load,
         same::<LoadParams>,
     );
-    registry.register(spec.with_exposure([Surface::CommandLine]))
+    registry.register(spec.with_exposure([Surface::CommandLine]))?;
+    for (id, label) in [
+        (
+            ROUTINE_FILE,
+            Message {
+                message_id: "db-routine-file-label",
+            },
+        ),
+        (
+            ROUTINE_NEW_FILE,
+            Message {
+                message_id: "db-routine-new-file-label",
+            },
+        ),
+    ] {
+        let spec = settings::spec(
+            id,
+            label,
+            Message {
+                message_id: "db-routine-ask-description",
+            },
+            Permission::Read,
+            UndoBehavior::NotUndoable,
+            ask,
+            same::<AskParams>,
+        );
+        registry.register(spec.with_exposure([Surface::CommandLine]))?;
+    }
+    Ok(())
 }
 
 /// Adds the two commands of this module to the registry of a controller.
@@ -339,6 +381,15 @@ fn keyword<'a>(list: &'a str, typed: &str) -> Option<&'a str> {
 }
 
 impl Question {
+    /// The command that asks for a file, when the question does.
+    fn file(&self) -> Option<&'static str> {
+        match self.kind.as_str() {
+            "file" => Some(ROUTINE_FILE),
+            "new_file" => Some(ROUTINE_NEW_FILE),
+            _ => None,
+        }
+    }
+
     /// Whether the answer is read by the prompt itself and not from the typed text here.
     fn drawn(&self) -> bool {
         matches!(
@@ -366,6 +417,9 @@ impl Question {
             } else {
                 Err(refused())
             };
+        }
+        if self.file().is_some() {
+            return Ok(Some(json!({"text": trimmed})));
         }
         if let Some(word) = keyword(&self.keywords, trimmed) {
             return Ok(Some(json!({"text": word})));
@@ -411,6 +465,23 @@ impl Controller {
     #[must_use]
     pub fn routine_running(&self) -> bool {
         self.routines.running.is_some()
+    }
+
+    /// Whether [`Controller::advance`] has something to do: a routine runs, or one is to be loaded.
+    #[must_use]
+    pub fn routine_due(&self) -> bool {
+        self.routine_running() || !self.routines.startup.is_empty()
+    }
+
+    /// Loads the routine files `files`, one after the other, before the user types a command.
+    pub fn load_at_start(&mut self, files: impl IntoIterator<Item = String>) {
+        self.routines.startup.extend(files);
+    }
+
+    /// The command of the question for a file that a routine asked since the last call: the window opens its
+    /// file window for it.
+    pub fn take_file_question(&mut self) -> Option<&'static str> {
+        self.routines.asks_file.take()
     }
 
     /// Whether the running routine works and does not wait for the user.
@@ -537,6 +608,7 @@ impl Controller {
         self.grant_typed_paths(file);
         let path = Path::new(file);
         let Some(text) = push_result(errors, script::read(&self.session.roots, path)) else {
+            self.report(&NOT_LOADED, vec![("name", file.to_owned())]);
             return;
         };
         let name = path.file_name().unwrap_or_default().to_string_lossy();
@@ -577,10 +649,11 @@ impl Controller {
         if push_result(errors, document.begin_group(source.name.clone()).wait()).is_none() {
             return;
         }
+        self.grant_folder();
         source.folder = source.folder.or_else(|| self.folder.clone());
         self.routines.unfinished.clear();
         self.routines.running = Some(Running {
-            run: Run::new(source.folder.clone()),
+            run: Run::new(source.folder.clone(), self.file.clone()),
             source,
             waiting: None,
             interrupted: false,
@@ -592,8 +665,15 @@ impl Controller {
     /// whether the routine has more to do now; `None` when no routine runs. A window calls it once for
     /// each frame.
     pub fn advance(&mut self, document: &Document, time: Duration) -> Option<(Outputs, bool)> {
-        self.routines.running.as_ref()?;
         let mut errors = Vec::new();
+        if !self.routine_running() {
+            // A command that the user has started comes first.
+            if self.line.active().is_some() {
+                return None;
+            }
+            let file = self.routines.startup.pop_front()?;
+            self.load_routine(document, &file, &mut errors);
+        }
         let end = Instant::now() + time;
         self.take_answer(document, &mut errors);
         while self.routine_works() {
@@ -617,7 +697,7 @@ impl Controller {
                 break;
             }
         }
-        let more = self.routine_works();
+        let more = self.routine_works() || (!self.routine_running() && self.routine_due());
         Some((self.outputs(document, errors), more))
     }
 
@@ -707,11 +787,16 @@ impl Controller {
         preset.insert("kind".to_owned(), json!(question.kind));
         preset.insert("prompt".to_owned(), json!(question.prompt.trim()));
         // Two questions in a row are two prompts, also when they ask the same.
-        preset.insert("key".to_owned(), json!(format!("answer{}", self.seed)));
+        let file = question.file();
+        let key = file.map_or_else(|| format!("answer{}", self.seed), |_| "path".to_owned());
+        preset.insert("key".to_owned(), json!(key));
+        self.routines.asks_file = file;
         if let Some(running) = self.routines.running.as_mut() {
             running.waiting = Some(Waiting::Question { id, question });
         }
-        let started = self.with_line(document, |line, target| line.start(target, ASK, preset));
+        let started = self.with_line(document, |line, target| {
+            line.start(target, file.unwrap_or(ASK), preset)
+        });
         self.settle(document, started, errors);
         if let Some(base) = self.question_base(document) {
             let _ = push_result(errors, self.line.set_last_point(Some(point_of(base))));
@@ -890,6 +975,8 @@ impl Controller {
         let cancelled =
             || json!({"code": -32000, "message": CANCELLED_TEXT, "data": {"code": CANCELLED}});
         let (id, error) = match running.waiting.take() {
+            // The file window without a file: the routine goes on without one.
+            Some(Waiting::Question { id, question }) if question.file().is_some() => (id, None),
             Some(Waiting::Question { id, .. }) => (id, Some(cancelled())),
             Some(Waiting::Pause { id, .. }) => {
                 std::mem::swap(&mut self.line, &mut running.run.engine.line);

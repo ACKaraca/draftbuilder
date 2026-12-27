@@ -40,7 +40,10 @@ use crate::settings::store::Values;
 use crate::tolerance::drafting;
 use crate::vocabulary::SCRIPT_WORD;
 
-pub use routine::{LOAD, LOAD_WORD, Received, RoutineProcess, StartRoutines, register_load};
+pub use routine::{
+    LOAD, LOAD_WORD, ROUTINE_FILE, ROUTINE_NEW_FILE, Received, RoutineProcess, StartRoutines,
+    register_load,
+};
 
 /// The command whose point prompt reads typed points for a waiting modifier: a single point, with
 /// no other effect.
@@ -106,6 +109,8 @@ pub struct Controller {
     granted: Vec<std::path::PathBuf>,
     /// The folder of the drawing's file.
     folder: Option<std::path::PathBuf>,
+    /// The drawing's file.
+    file: Option<std::path::PathBuf>,
     /// The identifier of the command the last step ran on, for the history line of one that failed.
     running: Option<String>,
     seed: u64,
@@ -150,8 +155,10 @@ fn script_file(text: &str) -> Option<&str> {
 }
 
 /// The commands whose `path` prompt takes a file.
-const FILE_PROMPTS: [&str; 9] = [
+const FILE_PROMPTS: [&str; 11] = [
     LOAD,
+    ROUTINE_FILE,
+    ROUTINE_NEW_FILE,
     crate::compare::COMPARE,
     crate::image::ATTACH,
     crate::block::ATTACH,
@@ -193,6 +200,7 @@ impl Controller {
             gather: Gather::default(),
             granted: Vec::new(),
             folder: None,
+            file: None,
             running: None,
             seed: 1,
             open_groups: 0,
@@ -415,17 +423,34 @@ impl Controller {
                 changed = true;
             }
         }
-        if changed
-            && let Ok(roots) = arc_command::Roots::new(self.granted.clone(), self.granted.clone())
+        if changed {
+            self.use_granted();
+        }
+    }
+
+    /// Lets the session read and write in the folder of the drawing, which the user opened.
+    fn grant_folder(&mut self) {
+        if let Some(folder) = self.folder.clone().filter(|f| f.is_dir())
+            && !self.granted.contains(&folder)
         {
+            self.granted.push(folder);
+            self.use_granted();
+        }
+    }
+
+    fn use_granted(&mut self) {
+        if let Ok(roots) = arc_command::Roots::new(self.granted.clone(), self.granted.clone()) {
             self.session.roots = roots;
         }
     }
 
-    /// The folder of the drawing's file, which a typed file name without a folder is in; `None` for a
-    /// drawing never saved.
-    pub fn set_folder(&mut self, folder: Option<&std::path::Path>) {
-        self.folder = folder.map(std::path::Path::to_path_buf);
+    /// The drawing's file, whose folder a typed file name without a folder is in; `None` for a drawing never
+    /// saved.
+    pub fn set_file(&mut self, file: Option<&std::path::Path>) {
+        self.file = file.map(std::path::Path::to_path_buf);
+        self.folder = file
+            .and_then(std::path::Path::parent)
+            .map(std::path::Path::to_path_buf);
     }
 
     /// Whether PREVIEW ran since the last call: the window then shows its preview panel.

@@ -22,7 +22,9 @@ draftbuilder-panel-properties = Properties
 draftbuilder-panel-outliner = Outliner
 draftbuilder-panel-command-line = Command line
 draftbuilder-panel-assistant = Assistant
+draftbuilder-panel-settings = Settings
 draftbuilder-title = DraftBuilder
+draftbuilder-setting-start-routines = Lisp files that every drawing loads when it opens: whole paths with a semicolon between them. It applies to the drawings you open afterwards.
 
 # Dynamic input field labels of the drawing interaction (apps/draftbuilder/src/interaction.rs).
 draftbuilder-dynamic-distance = Distance
