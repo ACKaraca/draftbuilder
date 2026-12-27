@@ -19,6 +19,7 @@ arc-geom = { workspace = true }
 arc-gpu = { workspace = true, features = ["draft"] }
 arc-ui = { workspace = true }
 draftbuilder-commands = { path = "../../crates/draftbuilder-commands" }
+draftbuilder-lisp = { path = "../../crates/draftbuilder-lisp" }
 draftbuilder-ui = { path = "../../crates/draftbuilder-ui" }
 serde_json = { workspace = true }
 

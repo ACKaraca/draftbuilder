@@ -979,10 +979,33 @@ to DB-AUTO-021). `script` runs it with the same flags, on a package or on every 
   values. `vl-catch-all-apply` catches every error but the end of the memory;
 - `load` reads a file through the read roots; the process of the routine opens no file itself;
 - limits: 10,000 nested calls, 512 MiB of values, 16 MiB per string, 64 MiB per request and 10,000,000 answers.
-  A routine that never ends runs until the program is stopped.
+  A routine that never ends runs until the program is stopped;
+- a file that is not UTF-8 is read in the Turkish code page, which differs from the Western European one in six
+  letters.
 
-Not built yet: objects as group-code lists, selection sets, user input functions, reading and writing files,
-fractional length formats in `rtos` and degrees with minutes in `angtos`, and running a routine in the window.
+In the window ([DB-AUTO-017](../product/capabilities/18-customization-automation.md) to DB-AUTO-019):
+
+- `APPLOAD` loads a file, and `SCRIPT` does too when the file is named `.lsp`. A function named `c:name` is then a
+  command that is typed by its name; a name or an alias of DraftBuilder comes first. Enter repeats it. A line
+  in parentheses is evaluated and its value shown, and `!name` shows a variable;
+- one process runs the routines of a drawing and keeps what they defined until the drawing is closed. The
+  window answers its requests for a few milliseconds in each frame (`Controller::advance`), so it stays
+  usable, and it takes no other command until the routine ends;
+- `getpoint`, `getcorner`, `getdist`, `getangle`, `getorient`, `getint`, `getreal`, `getstring`, `getkword` and
+  `entsel` ask with the prompt of the window: object snaps, the rubber line from the base point and typed
+  coordinates work. Points are in drawing units in the current user coordinate system. `initget` limits the
+  next answer (nothing, zero, negative, any text) and names its keywords; its other bits have no effect;
+- `pause` in a `command` call gives the command to the user for one answer. A command that the routine leaves at
+  a prompt is the user's afterwards, as an undo step of its own;
+- Escape at a question ends the routine with the error `Function cancelled`, and what it did stays as one undo
+  step. Escape while the routine works stops it and takes its changes back; the functions stay defined. When
+  the routine catches that too, a second Escape ends the process and what it had defined is gone.
+
+In a run without a user a question is an error of the routine (`db.cmd.routine_no_user`).
+
+Not built yet: objects as group-code lists, selection sets, reading and writing files, fractional length formats
+in `rtos` and degrees with minutes in `angtos`, loading at start, a Lisp expression as the answer of a prompt, and
+the commands of routines in the suggestions and as buttons.
 
 ## Interaction
 
@@ -1169,7 +1192,7 @@ belong to the window. The lookups are tested in `tests/command_lookup.rs`.
 - PAN moves the view of the window by the displacement between two points and is no undo step.
 - Files. `NEW`, `OPEN`, `SAVE`, `QSAVE`, `SAVEAS`, `CLOSE`, `QUIT` and `EXIT`, typed with no command waiting,
   run the file commands of the shell; `OPEN` and `SAVEAS` take a file after the name. A prompt for a file (`PLOT`,
-  `HATCHLOAD`, `INSERTFILE`, `COMPARE`, `WBLOCK`, `XATTACH`, `XREF`, `IMAGEATTACH`) opens the file window when Enter is pressed, and takes a name without a folder as a file in the
+  `HATCHLOAD`, `INSERTFILE`, `COMPARE`, `WBLOCK`, `XATTACH`, `XREF`, `IMAGEATTACH`, `APPLOAD`) opens the file window when Enter is pressed, and takes a name without a folder as a file in the
   folder of the drawing.
 
 The headless tests (`tests/interaction.rs`) drive the controller with event sequences on a metric drawing

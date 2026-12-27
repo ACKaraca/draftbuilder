@@ -44,10 +44,7 @@ pub fn run_file<E: Write>(
     seed: u64,
     stderr: &mut E,
 ) -> Report {
-    if !file
-        .extension()
-        .is_some_and(|e| e.eq_ignore_ascii_case("lsp"))
-    {
+    if !script::is_routine(file) {
         return script::run(document, registry, session, text, seed, stderr);
     }
     let child = std::env::current_exe().and_then(|program| {

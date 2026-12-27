@@ -826,6 +826,7 @@ fn output() -> CommandTab {
     )
 }
 
+#[expect(clippy::too_many_lines, reason = "one entry for each button")]
 fn tools() -> CommandTab {
     tab(
         Label {
@@ -884,6 +885,14 @@ fn tools() -> CommandTab {
                     message_id: "draftbuilder-group-drawing",
                 },
                 vec![
+                    button(
+                        Label {
+                            message_id: "draftbuilder-tool-routine-load",
+                        },
+                        draftbuilder_commands::interaction::LOAD_WORD,
+                        "routine-load",
+                        ButtonSize::Large,
+                    ),
                     button(
                         Label {
                             message_id: "draftbuilder-tool-units",
@@ -1043,6 +1052,7 @@ pub fn icons() -> Vec<(String, String)> {
         "locate",
         "list",
         "compare",
+        "routine-load",
         "units",
         "audit",
         "purge",

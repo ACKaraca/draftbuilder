@@ -40,6 +40,9 @@
 //! - The typed word `SCRIPT` with a file, read with no command waiting, runs the lines of the file
 //!   ([`crate::script`]).
 //!
+//! - A line in parentheses, `!` with a variable, `APPLOAD` with a file and the names of the commands that
+//!   loaded routines defined run a Lisp routine; [`Controller::advance`] carries it on.
+//!
 //! Every command runs through [`arc_command::Invoker`], so the rules of the registry hold for
 //! typed, pointer and repeated runs alike.
 
@@ -57,7 +60,9 @@ use arc_doc::Snapshot;
 use arc_draft::snap::{ConstraintSource, SnapKind};
 
 pub use acquire::ModifierStep;
-pub use controller::Controller;
+pub use controller::{
+    Controller, LOAD, LOAD_WORD, Received, RoutineProcess, StartRoutines, register_load,
+};
 pub use lookup::{CommandEntry, Help, Suggestion, SuggestionKind};
 
 use crate::precision::points::Modifier;

@@ -173,6 +173,13 @@ fn main() -> ExitCode {
             Err(_) => ExitCode::FAILURE,
         };
     }
+    if std::env::args_os()
+        .nth(1)
+        .is_some_and(|a| a == draftbuilder::routine::HOST)
+    {
+        draftbuilder_lisp::host::run(std::io::BufReader::new(std::io::stdin()), std::io::stdout());
+        return ExitCode::SUCCESS;
+    }
     match start() {
         Ok(()) => ExitCode::SUCCESS,
         Err(line) => {

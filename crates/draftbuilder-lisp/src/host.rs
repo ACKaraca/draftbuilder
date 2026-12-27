@@ -6,26 +6,31 @@
 //!
 //! | Method | Parameters | Answer |
 //! |---|---|---|
-//! | `routine.source` | `path`, absent for the routine itself | `name`, `text` |
+//! | `routine.source` | `path`, absent for the next text to run | `name`, `text`, `show`: whether to print the value |
 //! | `routine.print` | `text` | `null` |
-//! | `routine.finish` | `failure`: `null`, or `code` and `text` | `null` |
+//! | `routine.finish` | `failure`: `null`, or `code` and `text`; `commands`: the names defined as `C:NAME` | `null` |
 //! | `command.prompt` | `text`, one answer of the command line | `null` |
+//! | `command.pause` | none: the user gives the next answer of the command | `null` |
 //! | `command.cancel` | none | `null` |
+//! | `input.get` | `kind`, `prompt`, `base`, `bits`, `keywords`, `spaces` | `null` for Enter, or `point`, `number`, `text`, or `object` with `point` |
 //! | `settings.get` | `name` | `value`, or `null` for a setting that does not exist |
 //! | `settings.set` | `name`, `text` | whether the setting exists |
+//!
+//! After `routine.finish` the process asks for the next text, and what was defined stays. The application
+//! may send `routine.interrupt` at any time, which ends the text that runs with an error.
 //!
 //! The process opens no file itself: it asks for the text of a routine, and the application reads it
 //! through the folders the user granted.
 
+use std::cell::RefCell;
 use std::io::{BufRead, Write};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, channel};
 
 use serde_json::{Value as Json, json};
 
-use crate::error::{DRAWING, Error, Kind, Result, STOPPED};
-use crate::eval::{Interpreter, STACK_BYTES};
+use crate::error::{CANCELLED, DRAWING, Error, Kind, Result, STOPPED};
+use crate::eval::{Interpreter, STACK_BYTES, Signal};
 
 /// What a routine asks of the application.
 pub trait Host {
@@ -46,6 +51,18 @@ pub trait Host {
     /// # Errors
     /// When the command refuses it.
     fn command(&mut self, text: &str) -> Result<()>;
+
+    /// Lets the user give the next answer of the command that waits.
+    ///
+    /// # Errors
+    /// When there is no user, or the user cancels.
+    fn pause(&mut self) -> Result<()>;
+
+    /// Asks the user; the request and the answer are those of `input.get`.
+    ///
+    /// # Errors
+    /// When there is no user, or the user cancels.
+    fn input(&mut self, request: &Json) -> Result<Json>;
 
     /// Cancels the command that waits for an answer, if one does.
     ///
@@ -68,7 +85,7 @@ pub trait Host {
 
 /// The application at the other end of two streams.
 struct Remote<W> {
-    answers: Receiver<String>,
+    answers: Receiver<Json>,
     output: W,
     last: u64,
 }
@@ -85,27 +102,33 @@ impl<W: Write> Remote<W> {
         writeln!(self.output, "{request}")
             .and_then(|()| self.output.flush())
             .map_err(|_| gone())?;
-        let line = self.answers.recv().map_err(|_| gone())?;
-        let mut answer: Json = serde_json::from_str(&line).map_err(|_| gone())?;
+        let mut answer = self.answers.recv().map_err(|_| gone())?;
         if answer["id"] != self.last {
             return Err(gone());
         }
         if let Some(error) = answer.get("error") {
             let text = error["message"].as_str().unwrap_or_default();
-            return Err(Error::new(DRAWING, text));
+            let code = match error["data"]["code"].as_str() {
+                Some(CANCELLED) => CANCELLED,
+                _ => DRAWING,
+            };
+            return Err(Error::new(code, text));
         }
         Ok(answer["result"].take())
     }
 }
 
-impl<W: Write> Host for Remote<W> {
+impl<W: Write> Host for &RefCell<Remote<W>> {
     fn print(&mut self, text: &str) -> Result<()> {
-        self.ask("routine.print", &json!({"text": text}))
+        self.borrow_mut()
+            .ask("routine.print", &json!({"text": text}))
             .map(|_| ())
     }
 
     fn source(&mut self, path: &str) -> Result<String> {
-        let mut answer = self.ask("routine.source", &json!({"path": path}))?;
+        let mut answer = self
+            .borrow_mut()
+            .ask("routine.source", &json!({"path": path}))?;
         match answer["text"].take() {
             Json::String(text) => Ok(text),
             _ => Err(gone()),
@@ -113,74 +136,119 @@ impl<W: Write> Host for Remote<W> {
     }
 
     fn command(&mut self, text: &str) -> Result<()> {
-        self.ask("command.prompt", &json!({"text": text}))
+        self.borrow_mut()
+            .ask("command.prompt", &json!({"text": text}))
             .map(|_| ())
     }
 
+    fn pause(&mut self) -> Result<()> {
+        self.borrow_mut()
+            .ask("command.pause", &json!({}))
+            .map(|_| ())
+    }
+
+    fn input(&mut self, request: &Json) -> Result<Json> {
+        self.borrow_mut().ask("input.get", request)
+    }
+
     fn cancel(&mut self) -> Result<()> {
-        self.ask("command.cancel", &json!({})).map(|_| ())
+        self.borrow_mut()
+            .ask("command.cancel", &json!({}))
+            .map(|_| ())
     }
 
     fn setting(&mut self, name: &str) -> Result<Option<Json>> {
-        let mut answer = self.ask("settings.get", &json!({"name": name}))?;
+        let mut answer = self
+            .borrow_mut()
+            .ask("settings.get", &json!({"name": name}))?;
         Ok((!answer.is_null()).then(|| answer["value"].take()))
     }
 
     fn set_setting(&mut self, name: &str, text: &str) -> Result<bool> {
-        let answer = self.ask("settings.set", &json!({"name": name, "text": text}))?;
+        let answer = self
+            .borrow_mut()
+            .ask("settings.set", &json!({"name": name, "text": text}))?;
         Ok(answer == true)
     }
 }
 
-/// Runs the routine the application sends and tells it how the routine ended.
-fn routine<W: Write>(remote: &mut Remote<W>, stop: Arc<AtomicBool>) -> Result<()> {
-    let source = remote.ask("routine.source", &json!({}))?;
-    let name = source["name"].as_str().unwrap_or_default();
-    let text = source["text"].as_str().ok_or_else(gone)?;
-    let ran = Interpreter::new(remote, stop)?.load(name, text);
-    let failure = match ran {
-        Err(error) if error.kind != Kind::Exit => {
-            json!({"code": error.code, "text": error.text})
+/// Runs the texts the application sends, one after the other, and tells it how each ended. Returns when
+/// the application is gone, or after an error that leaves the interpreter unusable.
+fn routines<W: Write>(remote: Remote<W>, signal: &Arc<Signal>) -> Result<()> {
+    let remote = RefCell::new(remote);
+    let mut host = &remote;
+    let mut interpreter = Interpreter::new(&mut host, Arc::clone(signal))?;
+    loop {
+        let source = remote.borrow_mut().ask("routine.source", &json!({}))?;
+        let name = source["name"].as_str().unwrap_or_default();
+        let text = source["text"].as_str().ok_or_else(gone)?;
+        signal.clear();
+        let mut ran = interpreter.load(name, text);
+        if source["show"] == true
+            && let Ok(value) = &ran
+        {
+            let shown = interpreter.print(value, true);
+            if !shown.is_empty() {
+                let text = format!("\n{shown}\n");
+                let told = remote
+                    .borrow_mut()
+                    .ask("routine.print", &json!({"text": text}));
+                ran = told.and(ran);
+            }
         }
-        _ => Json::Null,
-    };
-    remote
-        .ask("routine.finish", &json!({"failure": failure}))
-        .map(|_| ())
+        let failure = match &ran {
+            Err(error) if error.kind != Kind::Exit => {
+                json!({"code": error.code, "text": error.text})
+            }
+            _ => Json::Null,
+        };
+        let finish = json!({"failure": failure, "commands": interpreter.commands()});
+        remote.borrow_mut().ask("routine.finish", &finish)?;
+        if matches!(&ran, Err(error) if error.kind == Kind::Fatal) {
+            return Ok(());
+        }
+    }
 }
 
-/// The program of the routine process: runs one routine for the application at the other end of
-/// `input` and `output`. When `input` ends, the application is gone and the routine is stopped.
-/// Returns whether the end of the routine was told.
-pub fn run<R, W>(input: R, output: W) -> bool
+/// The program of the routine process: runs routines for the application at the other end of `input` and
+/// `output` until `input` ends. The application is gone then, and a running routine is stopped.
+pub fn run<R, W>(input: R, output: W)
 where
     R: BufRead + Send + 'static,
     W: Write + Send,
 {
-    let stop = Arc::new(AtomicBool::new(false));
+    let signal = Arc::new(Signal::default());
     let (sender, answers) = channel();
-    let ended = Arc::clone(&stop);
+    let ended = Arc::clone(&signal);
     let reader = std::thread::Builder::new().spawn(move || {
         for line in input.lines() {
-            let Ok(line) = line else { break };
-            if sender.send(line).is_err() {
+            let Some(message) = line
+                .ok()
+                .and_then(|l| serde_json::from_str::<Json>(&l).ok())
+            else {
+                break;
+            };
+            if message["method"] == "routine.interrupt" {
+                ended.interrupt();
+            } else if sender.send(message).is_err() {
                 break;
             }
         }
-        ended.store(true, Ordering::Relaxed);
+        ended.stop();
     });
     if reader.is_err() {
-        return false;
+        return;
     }
-    let mut remote = Remote {
+    let remote = Remote {
         answers,
         output,
         last: 0,
     };
     std::thread::scope(|scope| {
-        std::thread::Builder::new()
+        let thread = std::thread::Builder::new()
             .stack_size(STACK_BYTES)
-            .spawn_scoped(scope, || routine(&mut remote, stop).is_ok())
-            .is_ok_and(|thread| thread.join().unwrap_or(false))
-    })
+            .spawn_scoped(scope, || routines(remote, &signal));
+        // How it ended was told to the application, if it is still there.
+        let _ = thread.map(|thread| thread.join());
+    });
 }

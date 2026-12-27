@@ -218,7 +218,23 @@ pub fn read(roots: &Roots, path: &Path) -> Result<String> {
     if bytes.len() > MAX_SCRIPT_BYTES {
         return Err(limit("script_bytes", MAX_SCRIPT_BYTES));
     }
-    String::from_utf8(bytes).map_err(|_| io().with_detail("reason", "utf8"))
+    match String::from_utf8(bytes) {
+        Ok(text) => Ok(text),
+        // Old routines are not in UTF-8 and do not name their code page. The Turkish one differs from the
+        // Western European one in six letters only.
+        Err(error) if is_routine(path) => Ok(arc_io_dxf::encoding::decode_legacy(
+            &error.into_bytes(),
+            "ANSI_1254",
+        )),
+        Err(_) => Err(io().with_detail("reason", "utf8")),
+    }
+}
+
+/// Whether the file `path` is a Lisp routine, by its name.
+#[must_use]
+pub fn is_routine(path: &Path) -> bool {
+    path.extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("lsp"))
 }
 
 /// The error of a script limit: the name of the limit and its value.
@@ -557,41 +573,41 @@ struct Ran {
     txn: Option<TransactionId>,
 }
 
-/// The state of one script run: the command line, the pick cache and the pick tolerance.
-pub(crate) struct Engine<'a> {
+/// What the commands of a run work on.
+#[derive(Clone, Copy)]
+pub(crate) struct Place<'a> {
     pub(crate) document: &'a Document,
     pub(crate) registry: &'a Registry,
+    pub(crate) seed: u64,
+}
+
+/// The state of one script run: the command line, the pick cache and the pick tolerance.
+pub(crate) struct Engine {
     pub(crate) line: CommandLine,
     cache: PickCache,
     tolerance: f64,
     pub(crate) skipped: u64,
-    pub(crate) seed: u64,
     /// The groups the script opened and has not closed.
     open_groups: usize,
 }
 
-impl Drop for Engine<'_> {
-    /// A group the script leaves open (at a failing line or at the end) is closed, so the commands
-    /// it holds form one step and the document accepts further history steps.
-    fn drop(&mut self) {
-        for _ in 0..self.open_groups {
-            let _ = self.document.end_group().wait();
-        }
-    }
-}
-
-impl<'a> Engine<'a> {
+impl Engine {
     /// An engine with no command waiting.
-    pub(crate) fn new(document: &'a Document, registry: &'a Registry, seed: u64) -> Self {
+    pub(crate) fn new() -> Self {
         Self {
-            document,
-            registry,
             line: CommandLine::new(),
             cache: PickCache::default(),
             tolerance: PICK_TOLERANCE,
             skipped: 0,
-            seed,
             open_groups: 0,
+        }
+    }
+
+    /// Closes the groups the script leaves open (at a failing line or at the end), so the commands they
+    /// hold form one step and the document accepts further history steps.
+    fn close_groups(&mut self, document: &Document) {
+        for _ in 0..std::mem::take(&mut self.open_groups) {
+            let _ = document.end_group().wait();
         }
     }
 
@@ -610,23 +626,26 @@ impl<'a> Engine<'a> {
     /// completed to `report`.
     pub(crate) fn step(
         &mut self,
+        place: Place<'_>,
         session: &mut Session,
         typed: &str,
         number: usize,
         report: &mut Report,
     ) -> Result<()> {
-        let before = self.document.snapshot();
+        let before = place.document.snapshot();
         session.units = session_units(&before);
-        let Some(ran) = self.submit(session, typed)? else {
+        let Some(ran) = self.submit(place, session, typed)? else {
             return Ok(());
         };
         let (created, changed, deleted) = match ran.txn {
-            Some(txn) => self.document.with_journal(|journal| {
+            Some(txn) => place.document.with_journal(|journal| {
                 journal
                     .get(txn)
                     .map_or((0, 0, 0), |entry| counts_of(&entry.record().ops))
             }),
-            None if ran.command.starts_with("history.") => diff(&before, &self.document.snapshot()),
+            None if ran.command.starts_with("history.") => {
+                diff(&before, &place.document.snapshot())
+            }
             None => (0, 0, 0),
         };
         if REPORTED.contains(&ran.command.as_str())
@@ -650,8 +669,13 @@ impl<'a> Engine<'a> {
 
     /// Submits one typed line: a directive, or a line to the command line. `Some` when a command
     /// ran on it.
-    fn submit(&mut self, session: &Session, text: &str) -> Result<Option<Ran>> {
-        let snapshot = self.document.snapshot();
+    fn submit(&mut self, place: Place<'_>, session: &Session, text: &str) -> Result<Option<Ran>> {
+        let Place {
+            document,
+            registry,
+            seed,
+        } = place;
+        let snapshot = document.snapshot();
         let transform = ucs::plane_transform(&snapshot)?;
         self.line.set_transform(transform);
         if self.line.active().is_none() {
@@ -661,7 +685,7 @@ impl<'a> Engine<'a> {
                 if matches!(request, undo::Request::EndGroup) && self.open_groups == 0 {
                     return Err(Error::new(codes::NO_GROUP_OPEN));
                 }
-                let applied = undo::apply(self.document, session, &request)?;
+                let applied = undo::apply(document, session, &request)?;
                 match request {
                     undo::Request::BeginGroup(_) => self.open_groups += 1,
                     undo::Request::EndGroup => {
@@ -683,7 +707,7 @@ impl<'a> Engine<'a> {
                 Some(Err(error)) => return Err(error),
                 None => {}
             }
-        } else if let Some(error) = refused_setting(self.registry, text) {
+        } else if let Some(error) = refused_setting(registry, text) {
             return Err(error);
         }
         let typed = picked_text(
@@ -703,15 +727,13 @@ impl<'a> Engine<'a> {
         };
         let selection = session.current_selection(&snapshot);
         let localized = BTreeMap::new();
-        let registry = self.registry;
-        let document = self.document;
         let target = Target {
             registry,
             document,
             session,
             selection: &selection,
             localized: &localized,
-            seed: self.seed,
+            seed,
         };
         let mut runner = |invocation: Invocation| -> Result<Outcome> {
             Invoker::new(registry).invoke(document, session, invocation)
@@ -739,16 +761,34 @@ impl<'a> Engine<'a> {
 /// context units of the drawing before each line. A script that
 /// leaves a command waiting at its last line fails with `db.cmd.script_pending`. A script over one
 /// of its limits fails at the line that exceeds it.
-#[allow(
-    clippy::too_many_lines,
-    reason = "one loop over the lines; its checks run in the order the limits name"
-)]
 pub fn run(
     document: &Document,
     registry: &Registry,
     session: &mut Session,
     text: &str,
     seed: u64,
+    echo: &mut dyn Write,
+) -> Report {
+    let mut engine = Engine::new();
+    let place = Place {
+        document,
+        registry,
+        seed,
+    };
+    let report = run_lines(&mut engine, place, session, text, echo);
+    engine.close_groups(document);
+    report
+}
+
+#[allow(
+    clippy::too_many_lines,
+    reason = "one loop over the lines; its checks run in the order the limits name"
+)]
+fn run_lines(
+    engine: &mut Engine,
+    place: Place<'_>,
+    session: &mut Session,
+    text: &str,
     echo: &mut dyn Write,
 ) -> Report {
     let mut report = Report::default();
@@ -762,7 +802,6 @@ pub fn run(
         return report;
     }
     let text = text.strip_prefix('\u{feff}').unwrap_or(text);
-    let mut engine = Engine::new(document, registry, seed);
     let mut last = ScriptLine {
         number: 0,
         text: String::new(),
@@ -799,7 +838,7 @@ pub fn run(
                                 "detail": typed});
             let _ = writeln!(echo, "{record}");
         }
-        if let Err(error) = engine.step(session, typed, number, &mut report) {
+        if let Err(error) = engine.step(place, session, typed, number, &mut report) {
             report.failure = Some(failure(&here, waiting_command(&engine.line), error));
             report.skipped = engine.skipped;
             return report;

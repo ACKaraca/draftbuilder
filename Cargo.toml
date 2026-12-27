@@ -15,18 +15,18 @@ publish = false
 # Third-party versions follow the arc-core lock; every crate listed must also appear in
 # xtask/layers.toml.
 [workspace.dependencies]
-arc-base = { git = "https://github.com/ACKaraca/arc-core", rev = "2dd98f69fd98717386d0c9bbb6c27e7ca36a22a6" }
-arc-geom = { git = "https://github.com/ACKaraca/arc-core", rev = "2dd98f69fd98717386d0c9bbb6c27e7ca36a22a6" }
-arc-doc = { git = "https://github.com/ACKaraca/arc-core", rev = "2dd98f69fd98717386d0c9bbb6c27e7ca36a22a6" }
-arc-command = { git = "https://github.com/ACKaraca/arc-core", rev = "2dd98f69fd98717386d0c9bbb6c27e7ca36a22a6" }
-arc-draft = { git = "https://github.com/ACKaraca/arc-core", rev = "2dd98f69fd98717386d0c9bbb6c27e7ca36a22a6" }
-arc-draft-dxf = { git = "https://github.com/ACKaraca/arc-core", rev = "2dd98f69fd98717386d0c9bbb6c27e7ca36a22a6" }
-arc-app = { git = "https://github.com/ACKaraca/arc-core", rev = "2dd98f69fd98717386d0c9bbb6c27e7ca36a22a6" }
-arc-gpu = { git = "https://github.com/ACKaraca/arc-core", rev = "2dd98f69fd98717386d0c9bbb6c27e7ca36a22a6" }
-arc-ui = { git = "https://github.com/ACKaraca/arc-core", rev = "2dd98f69fd98717386d0c9bbb6c27e7ca36a22a6" }
-arc-io-dxf = { git = "https://github.com/ACKaraca/arc-core", rev = "2dd98f69fd98717386d0c9bbb6c27e7ca36a22a6" }
-arc-io-dwg = { git = "https://github.com/ACKaraca/arc-core", rev = "2dd98f69fd98717386d0c9bbb6c27e7ca36a22a6" }
-arc-io-pdf = { git = "https://github.com/ACKaraca/arc-core", rev = "2dd98f69fd98717386d0c9bbb6c27e7ca36a22a6" }
+arc-base = { git = "https://github.com/ACKaraca/arc-core", rev = "b817dbed55c2f10caf89f8a2fa5c728f22c70806" }
+arc-geom = { git = "https://github.com/ACKaraca/arc-core", rev = "b817dbed55c2f10caf89f8a2fa5c728f22c70806" }
+arc-doc = { git = "https://github.com/ACKaraca/arc-core", rev = "b817dbed55c2f10caf89f8a2fa5c728f22c70806" }
+arc-command = { git = "https://github.com/ACKaraca/arc-core", rev = "b817dbed55c2f10caf89f8a2fa5c728f22c70806" }
+arc-draft = { git = "https://github.com/ACKaraca/arc-core", rev = "b817dbed55c2f10caf89f8a2fa5c728f22c70806" }
+arc-draft-dxf = { git = "https://github.com/ACKaraca/arc-core", rev = "b817dbed55c2f10caf89f8a2fa5c728f22c70806" }
+arc-app = { git = "https://github.com/ACKaraca/arc-core", rev = "b817dbed55c2f10caf89f8a2fa5c728f22c70806" }
+arc-gpu = { git = "https://github.com/ACKaraca/arc-core", rev = "b817dbed55c2f10caf89f8a2fa5c728f22c70806" }
+arc-ui = { git = "https://github.com/ACKaraca/arc-core", rev = "b817dbed55c2f10caf89f8a2fa5c728f22c70806" }
+arc-io-dxf = { git = "https://github.com/ACKaraca/arc-core", rev = "b817dbed55c2f10caf89f8a2fa5c728f22c70806" }
+arc-io-dwg = { git = "https://github.com/ACKaraca/arc-core", rev = "b817dbed55c2f10caf89f8a2fa5c728f22c70806" }
+arc-io-pdf = { git = "https://github.com/ACKaraca/arc-core", rev = "b817dbed55c2f10caf89f8a2fa5c728f22c70806" }
 
 # The image files a drawing shows, and image decoding in tests.
 image = { version = "0.25.10", default-features = false, features = ["bmp", "jpeg", "png", "tiff"] }

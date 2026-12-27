@@ -71,5 +71,7 @@ pub const LIMIT: &str = "lisp.limit";
 pub const EXIT: &str = "lisp.exit";
 /// The run was stopped from outside.
 pub const STOPPED: &str = "lisp.stopped";
+/// The user pressed Escape where the routine asked for something.
+pub const CANCELLED: &str = "lisp.cancelled";
 /// The drawing refused a request.
 pub const DRAWING: &str = "lisp.drawing";

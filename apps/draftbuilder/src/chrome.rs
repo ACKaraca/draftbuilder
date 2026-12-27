@@ -212,6 +212,7 @@ pub fn status() -> Vec<StatusToggle> {
 mod tests {
     use super::*;
     use arc_app::shell::check_icons;
+    use draftbuilder_commands::interaction::LOAD_WORD;
     use draftbuilder_commands::vocabulary::{NAMES, history_words};
 
     #[test]
@@ -234,7 +235,8 @@ mod tests {
                     label, line, icon, ..
                 } => {
                     let known = NAMES.iter().any(|n| n.typed == Some(line.as_str()))
-                        || [history_words::UNDO, history_words::REDO].contains(&line.as_str());
+                        || [history_words::UNDO, history_words::REDO, LOAD_WORD]
+                            .contains(&line.as_str());
                     assert!(known, "{line} is not a typed command");
                     assert!(drawn(&icon), "{icon} is not drawn");
                     ids.push(label);
