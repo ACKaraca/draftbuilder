@@ -45,10 +45,10 @@ and by demand evidence; PDF remains the primary sheet format either way.
 
 ### OQ-06 Sheet set file format
 
-Existing sheet set files use a format without a public specification. Should DraftBuilder define its
-own documented sheet set format, and can existing sets be rebuilt from the drawings and layouts they
-reference? Affects [DB-PLOT-039 to 045](capabilities/14-layouts-plotting.md). Closed by a format
-decision recorded as an ADR.
+Existing sheet set files use a format without a public specification. Affects
+[DB-PLOT-039 to 045](capabilities/14-layouts-plotting.md). Closed by
+[ADR-0009](../adr/0009-documented-text-format-for-sheet-sets.md): DraftBuilder has its own documented
+format, does not read the others, and builds a set from the drawings and layouts.
 
 ### OQ-07 3D solid data inside drawings and SAT exchange
 

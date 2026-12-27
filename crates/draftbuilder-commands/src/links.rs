@@ -456,7 +456,7 @@ pub(crate) fn check(session: &Session, path: &str) -> Result<()> {
 }
 
 /// `to` from the folder `from`, when it is in it or beside it.
-fn relative(from: &Path, to: &Path) -> Option<String> {
+pub(crate) fn relative(from: &Path, to: &Path) -> Option<String> {
     let below = |folder: &Path| Some(to.strip_prefix(folder).ok()?.to_str()?.to_owned());
     let path = match below(from) {
         Some(path) => path,

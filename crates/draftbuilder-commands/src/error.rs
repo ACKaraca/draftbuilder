@@ -380,6 +380,30 @@ pub mod codes {
         category: Category::InvalidInput,
         message_id: "db-cmd-routine-answer",
     };
+    /// A file is not a sheet set.
+    pub const SHEET_SET_INVALID: ErrorCode = ErrorCode {
+        code: "db.cmd.sheet_set_invalid",
+        category: Category::CorruptData,
+        message_id: "db-cmd-sheet-set-invalid",
+    };
+    /// A sheet set was written by a later version (`version`).
+    pub const SHEET_SET_NEWER: ErrorCode = ErrorCode {
+        code: "db.cmd.sheet_set_newer",
+        category: Category::Unsupported,
+        message_id: "db-cmd-sheet-set-newer",
+    };
+    /// A sheet set has no sheets to list.
+    pub const SHEET_SET_EMPTY: ErrorCode = ErrorCode {
+        code: "db.cmd.sheet_set_empty",
+        category: Category::InvalidInput,
+        message_id: "db-cmd-sheet-set-empty",
+    };
+    /// No sheet of the set has an identifier that was given.
+    pub const SHEET_UNKNOWN: ErrorCode = ErrorCode {
+        code: "db.cmd.sheet_unknown",
+        category: Category::NotFound,
+        message_id: "db-cmd-sheet-unknown",
+    };
     /// The folders and files given to print hold no drawing.
     pub const PUBLISH_EMPTY: ErrorCode = ErrorCode {
         code: "db.cmd.publish_empty",
@@ -475,6 +499,10 @@ pub mod codes {
         ROUTINE_GROUP,
         ROUTINE_FILE,
         PUBLISH_EMPTY,
+        SHEET_SET_INVALID,
+        SHEET_SET_NEWER,
+        SHEET_SET_EMPTY,
+        SHEET_UNKNOWN,
         SCRIPT_DIRECTIVE,
         PICK_NONE,
         DRAWING_NOT_EMPTY,

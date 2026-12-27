@@ -23,7 +23,10 @@ use arc_doc::DocumentConfig;
 use arc_doc::package::LockOwner;
 use arc_gpu::extract;
 use arc_ui::{Axis, Binding, Dock, DockLayout};
-use draftbuilder_ui::{preview::PlotPreview, properties::Properties, sheet, tabs::SheetViewport};
+use draftbuilder_ui::{
+    preview::PlotPreview, properties::Properties, sheet, sheet_set::SheetSetPanel,
+    tabs::SheetViewport,
+};
 
 pub mod chrome;
 mod display;
@@ -42,6 +45,8 @@ pub const OUTLINER: &str = "draftbuilder.outliner";
 pub const COMMAND_LINE: &str = "draftbuilder.command_line";
 /// The preview of a plot.
 pub const PREVIEW: &str = "draftbuilder.preview";
+/// The sheets of the open sheet set.
+pub const SHEET_SET: &str = "draftbuilder.sheet_set";
 /// The panel that lets an assistant work on the open drawing.
 pub const ASSISTANT: &str = "draftbuilder.assistant";
 /// The panel of the user settings.
@@ -130,6 +135,13 @@ fn panels(builder: &mut ProductBuilder) -> Result<()> {
                 message_id: "draftbuilder-panel-preview",
             },
             || shell::panel(PlotPreview::default()),
+        ),
+        entry(
+            SHEET_SET,
+            Message {
+                message_id: "draftbuilder-panel-sheet-set",
+            },
+            || shell::panel(SheetSetPanel::default()),
         ),
         entry(
             SETTINGS,
@@ -237,7 +249,7 @@ pub fn config(seed: u64) -> Result<ShellConfig> {
         axis: Axis::Vertical,
         fraction: 0.3,
         first: Box::new(tabs(&[OUTLINER])),
-        second: Box::new(tabs(&[PROPERTIES, ASSISTANT])),
+        second: Box::new(tabs(&[PROPERTIES, SHEET_SET, ASSISTANT])),
     };
     let top = Dock::Split {
         axis: Axis::Horizontal,
@@ -381,6 +393,36 @@ fn path_dialogs(builder: &mut ProductBuilder) {
                 title: title.into(),
                 filters: Vec::new(),
                 default_name: None,
+            },
+        );
+    }
+    for (command, title, mode) in [
+        (
+            draftbuilder_commands::sheet_set::CREATE,
+            "db-cmd-sheet-set-create-label",
+            PathMode::Save,
+        ),
+        (
+            draftbuilder_commands::sheet_set::OPEN,
+            "db-cmd-sheet-set-open-label",
+            PathMode::Open,
+        ),
+        (
+            draftbuilder_commands::sheet_set::LIST,
+            "db-cmd-sheet-set-table-label",
+            PathMode::Open,
+        ),
+    ] {
+        builder.path_dialog(
+            command,
+            PathDialog {
+                mode,
+                title: title.into(),
+                filters: vec![PathFilter {
+                    message_id: "draftbuilder-file-arcsheets".into(),
+                    extensions: vec!["arcsheets".into()],
+                }],
+                default_name: (mode == PathMode::Save).then(|| "sheets.arcsheets".into()),
             },
         );
     }

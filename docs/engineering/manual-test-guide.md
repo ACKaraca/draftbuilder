@@ -61,6 +61,9 @@ nothing is selected and no command waits: a command that asks for objects takes 
 | 28 | Add the last five lines below to the file and load it again; then `BIGGER`, select a few circles and lines with a window, Enter | Only the circles become red and twice as large, and one `U` takes it back |
 | 29 | Save the block after it as `points.lsp`, write its whole path in the setting `routines.start` (**View > Settings**), open a new drawing, draw two circles, then `POINTS`, `all`, Enter, and choose a name | The new drawing names the command `POINTS` by itself; the file window opens, and the CSV file has a line with X and Y for each circle |
 | 30 | Put a few drawings with layouts in one folder, open one of them, then `PUBLISH`, Enter, Enter, and choose a name | One PDF file with a page and a bookmark for each layout that holds something, in the order of the file names; the command line tells the number of pages |
+| 31 | `NEWSHEETSET`, Enter for the folder of the drawing, Enter, and choose a name | The **Sheet set** panel lists a sheet for each layout. A click shows the fields of a sheet: change its number, title and subset; move it with the buttons; type `A-101` under the list and press **Number Sheets** |
+| 32 | **Publish…** in the panel, and choose a name; then **Draw Sheet List** and click a point | The PDF file follows the order of the panel, with number and title as bookmarks; the drawing gets a table with them |
+| 33 | In the **Assistant** panel, enter the `https://` address of a provider, a model and your API key, then **Test** | A wrong key is refused with a message. With a valid one, the panel asks for this drawing before the first message is sent |
 
 ```lisp
 (defun c:bolt (/ a b r)

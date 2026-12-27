@@ -629,6 +629,30 @@ pub const NAMES: &[Name] = &[
         aliases: &[],
     },
     Name {
+        id: "draftbuilder.sheet_set.create",
+        area: Area::Plot,
+        typed: Some("NEWSHEETSET"),
+        aliases: &[],
+    },
+    Name {
+        id: "draftbuilder.sheet_set.open",
+        area: Area::Plot,
+        typed: Some("SHEETSET"),
+        aliases: &["OPENSHEETSET"],
+    },
+    Name {
+        id: "draftbuilder.sheet_set.edit",
+        area: Area::Plot,
+        typed: None,
+        aliases: &[],
+    },
+    Name {
+        id: "draftbuilder.sheet_set.table",
+        area: Area::Plot,
+        typed: Some("SHEETLIST"),
+        aliases: &[],
+    },
+    Name {
         id: "draftbuilder.plot.preview",
         area: Area::Plot,
         typed: Some("PREVIEW"),

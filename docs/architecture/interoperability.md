@@ -35,7 +35,7 @@ supported in release notes.
 | CTB, STB plot style tables | edit | edit | 1 | [DB-PLOT-024](../product/capabilities/14-layouts-plotting.md) |
 | Plotter configuration files | data (imported settings) | — | 2 | [DB-PLOT-023](../product/capabilities/14-layouts-plotting.md) |
 | DSD sheet lists | data | data | 2 | [DB-PLOT-036](../product/capabilities/14-layouts-plotting.md) |
-| Sheet set files | edit | edit | 2 | Format decision in [OQ-06](../product/open-questions.md) |
+| Sheet sets (`.arcsheets`) | edit | edit | 2 | [Sheet set format](sheet-set-format.md), [ADR-0009](../adr/0009-documented-text-format-for-sheet-sets.md) |
 
 ### Content and configuration
 

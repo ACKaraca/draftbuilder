@@ -1,6 +1,6 @@
 # Connect an assistant
 
-How to talk about the open drawing with a model on your own computer, and how a program that speaks
+How to talk about the open drawing with a model on your own computer or of a provider on the internet, and how a program that speaks
 the Model Context Protocol reads and changes the drawing that is open in the window. How the connection works is specified in `arc-core`
 ([commands and automation](https://github.com/ACKaraca/arc-core/blob/main/docs/architecture/commands-and-automation.md)).
 
@@ -14,10 +14,23 @@ the Model Context Protocol reads and changes the drawing that is open in the win
    was tried.
 3. Write what you want to know or change and press Enter. Shift+Enter starts a new line.
 
-The message and what the assistant reads from the drawing go to that address and nowhere else;
-addresses of other computers are refused. The assistant stays with the drawing the message was written
+The message and what the assistant reads from the drawing go to that address and nowhere else. The assistant stays with the drawing the message was written
 about, also when you choose another tab. **Stop** ends the answer; changes you applied stay and can be
 undone. **New conversation** forgets what was said.
+
+## Talk to a model of a provider
+
+1. Enter the `https://` address of the chat completions interface of the provider, such as
+   `https://models.example.com/v1`, the name of the model, and the API key of your own account there.
+   Click **Save**. The provider charges your account for what is sent.
+2. **Test** sends one short message without anything of the drawing and shows what the provider answered.
+3. Before the first message about a drawing, the panel says what is sent and to which address.
+   **Allow for This Document** holds for this drawing until it is closed.
+
+The key is kept in the credential store of the operating system and in no file of the application.
+E-mail addresses, telephone numbers and the folders of file paths are taken out of what the assistant reads
+from the drawing. Everything else that it reads, such as texts, names and coordinates, is sent. Addresses of
+other computers without `https://` are refused.
 
 ## Connect another program
 
@@ -62,7 +75,7 @@ It may read the open drawing, get a picture of its model space and run the comma
 drawing. It cannot open, save or export files, and it cannot change settings. **Remove Access** ends the
 connection at once.
 
-The application sends nothing to other computers. What the assistant does with the drawing data it reads is
+The application sends nothing to other computers, except to the provider that you entered. What the assistant does with the drawing data it reads is
 up to that program and its settings.
 
 ## When it does not connect

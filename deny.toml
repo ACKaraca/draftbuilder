@@ -3,6 +3,9 @@
 
 [graph]
 all-features = true
+# The certificates `rustls-platform-verifier` carries for the browser only (CDLA-Permissive-2.0, not on the
+# allowlist). DraftBuilder has no browser build.
+exclude = ["webpki-root-certs"]
 
 [advisories]
 yanked = "deny"

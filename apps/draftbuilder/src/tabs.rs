@@ -754,6 +754,7 @@ fn annotate() -> CommandTab {
     )
 }
 
+#[expect(clippy::too_many_lines, reason = "one entry for each button")]
 fn output() -> CommandTab {
     tab(
         Label {
@@ -822,10 +823,34 @@ fn output() -> CommandTab {
                     ),
                     button(
                         Label {
+                            message_id: "draftbuilder-tool-sheet-set",
+                        },
+                        "SHEETSET",
+                        "sheet-set",
+                        ButtonSize::Large,
+                    ),
+                    button(
+                        Label {
                             message_id: "draftbuilder-tool-plot-style",
                         },
                         "PLOTSTYLE",
                         "plot-style",
+                        ButtonSize::Small,
+                    ),
+                    button(
+                        Label {
+                            message_id: "draftbuilder-tool-sheet-set-new",
+                        },
+                        "NEWSHEETSET",
+                        "sheet-set-new",
+                        ButtonSize::Small,
+                    ),
+                    button(
+                        Label {
+                            message_id: "draftbuilder-tool-sheet-list",
+                        },
+                        "SHEETLIST",
+                        "sheet-list",
                         ButtonSize::Small,
                     ),
                 ],
@@ -970,6 +995,7 @@ pub fn quick_access() -> Vec<ToolItem> {
 
 /// The icons of the tabs: name and SVG source.
 #[must_use]
+#[expect(clippy::too_many_lines, reason = "one entry for each icon")]
 pub fn icons() -> Vec<(String, String)> {
     macro_rules! icons {
         ($($name:literal),* $(,)?) => {
@@ -1056,6 +1082,9 @@ pub fn icons() -> Vec<(String, String)> {
         "plot",
         "plot-style",
         "publish",
+        "sheet-set",
+        "sheet-set-new",
+        "sheet-list",
         "distance",
         "area",
         "locate",
