@@ -101,6 +101,12 @@ pub const NAMES: &[Name] = &[
         aliases: &[],
     },
     Name {
+        id: "draftbuilder.drawing.export_dwg",
+        area: Area::Drawing,
+        typed: Some("DWGOUT"),
+        aliases: &[],
+    },
+    Name {
         id: "draftbuilder.drawing.audit",
         area: Area::Drawing,
         typed: Some("AUDIT"),

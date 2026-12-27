@@ -472,6 +472,18 @@ fn path_dialogs(builder: &mut ProductBuilder) {
         },
     );
     builder.path_dialog(
+        draftbuilder_commands::dwg::EXPORT,
+        PathDialog {
+            mode: PathMode::Save,
+            title: "db-cmd-dwg-export-label".into(),
+            filters: vec![PathFilter {
+                message_id: "draftbuilder-file-dwg-write".into(),
+                extensions: vec!["dwg".into()],
+            }],
+            default_name: Some("{document}.dwg".into()),
+        },
+    );
+    builder.path_dialog(
         draftbuilder_commands::block::WRITE,
         PathDialog {
             mode: PathMode::Save,

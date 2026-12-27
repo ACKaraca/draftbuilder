@@ -221,7 +221,7 @@ mapping onto `arc-doc` and `arc-draft`. Everything not listed here is still desi
 | Reports | The loss and preservation report of `arc-io-dxf` and `arc-draft-dxf` (which names repeated and reassigned handles) is returned by both commands, with the product item `db.io.fingerprint_assigned`. |
 | Move | Superseded: `MOVE` (alias `M`) is `draftbuilder.modify.move` (see the modify section); `core.draft.entity.transform` stays reachable by its identifier. |
 | CLI | The shared subcommands of the Arc suite with the product's drafting validators installed on every document and `view.render` answered by the drafting renderer, and `render` (the model space to PNG through `arc_app::render`). A script opens, moves, undoes (`history.undo`) and saves over `serve --stdio --create`. |
-| Application | The viewport draws the model space through the drafting extractor of `arc-gpu`. DXF is a native format of the application: a `.dxf` opens and saves through its own open and save path with `open_counted` and `save_document`. A `.dwg` opens the same way and is not written: saving asks for a DXF file, and the DWG file stays as it was. When entities of the file are missing from the drawing, a message above it gives their number and kinds until the drawing is saved to another file. Shell messages come from the shared catalogs of `arc-app`. |
+| Application | The viewport draws the model space through the drafting extractor of `arc-gpu`. DXF is a native format of the application: a `.dxf` opens and saves through its own open and save path with `open_counted` and `save_document`. A `.dwg` opens the same way and is not overwritten: saving asks for a DXF file, `DWGOUT` writes a [DWG copy](#dwg-copies), and the DWG file stays as it was. When entities of the file are missing from the drawing, a message above it gives their number and kinds until the drawing is saved to another file. Shell messages come from the shared catalogs of `arc-app`. |
 | Working file | The CLI works on a document package with the extension `draftb`, which holds the drawing database of an opened DXF drawing so that several processes can work on it. The sidecar of [ADR-0001](../adr/0001-drawing-database-is-the-model.md), which accompanies the native `.dxf` file, is not built yet; a `.dxf` opened in the application has no package, no edit lock and no recovery journal. |
 
 Handles that a saved file keeps are those of the layers, linetypes, text styles, block records
@@ -327,7 +327,7 @@ prompt form reads a bare angle with the session's angle context unit (degrees).
 
 The Phase-2 and Phase-3 rows of the capability document are not part of this family.
 
-Not implemented yet: a read-only open and an initial view; DWG writing and save as DWG; DXF writing
+Not implemented yet: a read-only open and an initial view; saving a DWG file in place; DXF writing
 for R12 to R14; the DWG fingerprint and handle seed, which `arc-io-dwg` does not carry (a DWG drawing
 gets an assigned fingerprint, and its handle mark is the highest bound handle, not the file's seed);
 the directory sync on Windows; the independent-reader check in continuous integration; the
@@ -550,6 +550,25 @@ A redefined block keeps its attributes at their place from the base point. `EXPL
 values that a reference shows into single-line texts.
 
 Tests: `crates/draftbuilder-commands/tests/block.rs` and `block_file.rs`.
+
+### DWG copies
+
+`draftbuilder.drawing.export_dwg` (`DWGOUT`) writes the whole drawing to a new DWG file (`dwg.rs`, the only
+place that writes DWG; [ADR-0010](../adr/0010-dwg-copies-through-a-wrapped-library.md)).
+
+- The name must end in `.dwg` (`db.cmd.name_not_dwg`) and the file must not exist (`db.cmd.target_exists`).
+  The version is 2000, 2004, 2007, 2010, 2013 or 2018, the default. The copy has a fingerprint of its own;
+  the open drawing, its file and its handles do not change.
+- `arc-io-dwg` reads the written file again and compares it with the drawing before it reaches the disk
+  ([arc-io](https://github.com/ACKaraca/arc-core/blob/main/docs/crates/arc-io.md#dwg-reading-as-implemented)).
+  `missing` and `changed` count, by type, the objects that the copy lacks or holds with other values; the
+  window lists them in the history, or says that every object is there. A curve keeps its shape, but not the
+  points it was drawn through (`curves_without_fit_points`). The loss report has the details, also
+  of records without a drawing of their own.
+- A drawing whose own objects cannot be exported is refused as with a save
+  (`db.cmd.export_drops_objects`).
+
+Not built: writing to an existing file, password protection, and `--save` of a DWG file in a folder run.
 
 ### Comparison (first rows of DB-COLLAB)
 
@@ -957,7 +976,7 @@ Not covered by a script, with the reason:
 - moving a custom entity or object: a preserved record is not an object of the drawing;
 - cancelling a command: no typed line cancels one at the pinned revision, so the cancel error is not
   reachable from a script;
-- DWG save (M3) and a save to an older version (DB-DBASE-029).
+- saving a DWG file in place (M3) and a save to an older version (DB-DBASE-029).
 
 
 ### Lisp routines
@@ -1224,7 +1243,7 @@ belong to the window. The lookups are tested in `tests/command_lookup.rs`.
 - PAN moves the view of the window by the displacement between two points and is no undo step.
 - Files. `NEW`, `OPEN`, `SAVE`, `QSAVE`, `SAVEAS`, `CLOSE`, `QUIT` and `EXIT`, typed with no command waiting,
   run the file commands of the shell; `OPEN` and `SAVEAS` take a file after the name. A prompt for a file (`PLOT`,
-  `HATCHLOAD`, `INSERTFILE`, `COMPARE`, `WBLOCK`, `XATTACH`, `XREF`, `IMAGEATTACH`, `PUBLISH`, `SHEETSET`, `NEWSHEETSET`, `APPLOAD`) opens the file window when Enter is pressed, and takes a name without a folder as a file in the
+  `HATCHLOAD`, `INSERTFILE`, `COMPARE`, `DWGOUT`, `WBLOCK`, `XATTACH`, `XREF`, `IMAGEATTACH`, `PUBLISH`, `SHEETSET`, `NEWSHEETSET`, `APPLOAD`) opens the file window when Enter is pressed, and takes a name without a folder as a file in the
   folder of the drawing.
 
 The headless tests (`tests/interaction.rs`) drive the controller with event sequences on a metric drawing

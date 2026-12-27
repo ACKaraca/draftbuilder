@@ -157,7 +157,8 @@ fn script_file(text: &str) -> Option<&str> {
 }
 
 /// The commands whose `path` prompt takes a file.
-const FILE_PROMPTS: [&str; 15] = [
+const FILE_PROMPTS: [&str; 16] = [
+    crate::dwg::EXPORT,
     crate::sheet_set::CREATE,
     crate::sheet_set::OPEN,
     crate::sheet_set::LIST,

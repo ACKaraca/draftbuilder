@@ -169,3 +169,5 @@ draftbuilder-status-polar = Kutupsal
 draftbuilder-status-polar-hint = İşaretçiyi kutupsal açılara hizalar
 draftbuilder-status-osnap = Nesne Yakalama
 draftbuilder-status-osnap-hint = İşaretçiyi mevcut nesnelerin noktalarına oturtur
+draftbuilder-file-dwg-write = DWG çizimi (*.dwg)
+draftbuilder-tool-dwg = DWG kopyası

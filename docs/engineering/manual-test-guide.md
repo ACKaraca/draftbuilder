@@ -64,6 +64,7 @@ nothing is selected and no command waits: a command that asks for objects takes 
 | 31 | `NEWSHEETSET`, Enter for the folder of the drawing, Enter, and choose a name | The **Sheet set** panel lists a sheet for each layout. A click shows the fields of a sheet: change its number, title and subset; move it with the buttons; type `A-101` under the list and press **Number Sheets** |
 | 32 | **Publish…** in the panel, and choose a name; then **Draw Sheet List** and click a point | The PDF file follows the order of the panel, with number and title as bookmarks; the drawing gets a table with them |
 | 33 | In the **Assistant** panel, enter the `https://` address of a provider, a model and your API key, then **Test** | A wrong key is refused with a message. With a valid one, the panel asks for this drawing before the first message is sent |
+| 34 | `DWGOUT`, Enter, choose a new name, Enter for version 2018 | The command line lists what the copy lacks or says that every object is in it. Open the file in another CAD program and compare it with the drawing: dimensions, hatches, texts and layouts |
 
 ```lisp
 (defun c:bolt (/ a b r)
@@ -115,7 +116,7 @@ name it in place of `a.scr`; the drawing has five circles in a row.
 ## Known limits
 
 - The window opens DXF and DWG and saves DXF: saving a drawing from a DWG file asks for a new DXF file, and
-  the DWG file stays as it was. A line above the drawing names the kinds of objects of the file that are missing.
+  the DWG file stays as it was; `DWGOUT` writes a DWG copy. A line above the drawing names the kinds of objects of the file that are missing.
   DWG files of programs other than ours have not been tried yet; reports are welcome.
 - A DXF drawing has no recovery after a crash; the yellow line above the drawing says so. Save often.
 - There are no dynamic blocks or constraints.

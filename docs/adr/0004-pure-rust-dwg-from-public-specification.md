@@ -3,7 +3,7 @@
 DWG support is implemented in the pure-Rust crate `arc-io-dwg` from the publicly available format
 specification; third-party readers are used only out of process, mainly as validation oracles.
 
-- **Status:** accepted
+- **Status:** accepted; [ADR-0010](0010-dwg-copies-through-a-wrapped-library.md) makes an exception for one library
 - **Suite context:** [suite decision records](https://github.com/ACKaraca/arc-suite/tree/main/docs/adr)
 
 ## Context
