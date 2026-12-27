@@ -8,18 +8,19 @@
 //! (`objects`), and each change is a command as well.
 //!
 //! All changes of a routine are one undo step. A routine that fails, or whose process ends early,
-//! changes nothing. The process is not trusted: a request is limited in size, and files are read only
-//! through the read roots of the session.
+//! changes nothing. The process is not trusted: a request is limited in size, and files are read and
+//! written only through the roots of the session (`files`).
 //!
 //! `UNDO` with `BEGIN` or `END`, which routines write around their commands to make one step of them,
 //! does nothing, because the whole routine is one step. The other forms of `UNDO` are refused in a
 //! routine.
 
+mod files;
 mod filter;
 mod objects;
 
 use std::io::{BufRead, Read, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use arc_base::{Error, ObjectId, Result};
 use arc_command::{Accept, Invocation, Invoker, Permission, Registry, Session};
@@ -29,6 +30,7 @@ use serde_json::{Value, json};
 use crate::error::codes;
 use crate::script::{self, Engine, Failure, Place, Report};
 use crate::vocabulary::history_words as words;
+use files::Files;
 use objects::Objects;
 
 /// The longest request, in bytes (64 MiB).
@@ -63,11 +65,14 @@ pub(crate) struct Run {
     pub(crate) report: Report,
     /// The folder of the file names that name none.
     folder: Option<PathBuf>,
+    /// The file of the drawing.
+    drawing: Option<PathBuf>,
     /// Whether the last answer started `UNDO`, so the next one says what it does.
     undoing: bool,
     /// The answers of a selection prompt, until Enter gives them together.
     gathered: Vec<String>,
     objects: Objects,
+    files: Files,
 }
 
 fn protocol() -> Error {
@@ -121,14 +126,31 @@ fn setting(
 }
 
 impl Run {
-    pub(crate) fn new(folder: Option<PathBuf>) -> Self {
+    pub(crate) fn new(folder: Option<PathBuf>, drawing: Option<PathBuf>) -> Self {
         Self {
             engine: Engine::new(),
             report: Report::default(),
             folder,
+            drawing,
             undoing: false,
             gathered: Vec::new(),
             objects: Objects::new(),
+            files: Files::default(),
+        }
+    }
+
+    /// The name of the drawing's file or its folder, which routines ask for as settings.
+    fn drawing_name(&self, setting: &str) -> Option<String> {
+        let path = self.drawing.as_deref();
+        if setting.eq_ignore_ascii_case("DWGNAME") {
+            let name = path.and_then(Path::file_name);
+            Some(name.map_or_else(String::new, |n| n.to_string_lossy().into_owned()))
+        } else if setting.eq_ignore_ascii_case("DWGPREFIX") {
+            // The folder ends with a separator, as routines add the name of a file to it.
+            let folder = path.and_then(Path::parent).map(|p| p.join(""));
+            Some(folder.map_or_else(String::new, |f| f.to_string_lossy().into_owned()))
+        } else {
+            None
         }
     }
 
@@ -168,8 +190,14 @@ impl Run {
                 let failure = &params["failure"];
                 let field = |name: &str| failure[name].as_str().unwrap_or_default().to_owned();
                 let commands = params["commands"].as_array().into_iter().flatten();
+                let failed = (!failure.is_null()).then(|| (field("code"), field("text")));
+                let written = self.files.close_all(session);
+                let failed = failed.or_else(|| {
+                    let error = written.err()?;
+                    Some((error.code().to_owned(), error_text(&error)))
+                });
                 return Ok(Reply::Finish(
-                    (!failure.is_null()).then(|| (field("code"), field("text"))),
+                    failed,
                     commands
                         .filter_map(|name| name.as_str().map(str::to_owned))
                         .collect(),
@@ -188,7 +216,11 @@ impl Run {
                 Value::Null
             }
             "settings.get" => {
-                let params = json!({"name": text_of(params, "name")?});
+                let name = text_of(params, "name")?;
+                if let Some(value) = self.drawing_name(name) {
+                    return Ok(Reply::Answer(json!({"value": value})));
+                }
+                let params = json!({"name": name});
                 match setting(place, session, "draftbuilder.settings.get", params)? {
                     Some(value) => json!({"value": value["value"]}),
                     None => Value::Null,
@@ -201,8 +233,19 @@ impl Run {
                 json!(set.is_some())
             }
             _ => {
-                let answer = self.objects.answer(place, session, method, params)?;
-                answer.ok_or_else(protocol)?
+                let folder = self.folder.clone();
+                let at = |path: &str| {
+                    folder
+                        .as_ref()
+                        .map_or_else(|| path.into(), |f| f.join(path))
+                };
+                match self.files.answer(session, at, method, params)? {
+                    Some(answer) => answer,
+                    None => {
+                        let answer = self.objects.answer(place, session, method, params)?;
+                        answer.ok_or_else(protocol)?
+                    }
+                }
             }
         }))
     }
@@ -381,7 +424,7 @@ pub fn serve(
     output: &mut impl Write,
     print: &mut dyn FnMut(&str),
 ) -> Report {
-    let mut run = Run::new(None);
+    let mut run = Run::new(None, None);
     let place = Place {
         document,
         registry,

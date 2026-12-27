@@ -59,6 +59,7 @@ nothing is selected and no command waits: a command that asks for objects takes 
 | 26 | Move and erase something in `plan.dxf` without saving, then `COMPARE`, Enter, choose `plan.dxf`; then press Escape | What is new or changed is colored, what only the saved file has is red, and the command line lists the differences; Escape takes the colors away |
 | 27 | Save the first four lines below as `bolt.lsp`; `APPLOAD`, Enter, choose it; then `BOLT`, click two places, `8`; then Enter, Escape | The command line names the new command `BOLT`; it asks with a rubber line, and draws a line with a circle at each end; Enter asks again and Escape ends it. `U` takes the whole bolt back |
 | 28 | Add the last five lines below to the file and load it again; then `BIGGER`, select a few circles and lines with a window, Enter | Only the circles become red and twice as large, and one `U` takes it back |
+| 29 | Save the block after it as `points.lsp`, write its whole path in the setting `routines.start` (**View > Settings**), open a new drawing, draw two circles, then `POINTS`, `all`, Enter, and choose a name | The new drawing names the command `POINTS` by itself; the file window opens, and the CSV file has a line with X and Y for each circle |
 
 ```lisp
 (defun c:bolt (/ a b r)
@@ -69,6 +70,18 @@ nothing is selected and no command waits: a command that asks for objects takes 
   (setq s (ssget '((0 . "CIRCLE"))) i 0)
   (repeat (if s (sslength s) 0) (setq d (entget (ssname s i)) i (1+ i))
     (entmod (append (subst (cons 40 (* 2 (cdr (assoc 40 d)))) (assoc 40 d) d) '((62 . 1)))))
+  (princ))
+```
+
+```lisp
+(defun c:points (/ s i d f n)
+  (setq s (ssget '((0 . "CIRCLE"))) i 0)
+  (if (and s (setq n (getfiled "Circle centers" "" "csv" 1)) (setq f (open n "w")))
+    (progn
+      (repeat (sslength s)
+        (setq d (cdr (assoc 10 (entget (ssname s i)))) i (1+ i))
+        (write-line (strcat (rtos (car d) 2 2) ";" (rtos (cadr d) 2 2)) f))
+      (close f)))
   (princ))
 ```
 

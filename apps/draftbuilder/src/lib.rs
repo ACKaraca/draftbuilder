@@ -13,7 +13,10 @@ use arc_app::product::{
     Entry, Extractor, FileType, NativeFormat, Opened, PathDialog, PathFilter, PathMode, Product,
     ProductBuilder,
 };
-use arc_app::shell::{self, AssistantPanel, CommandLinePanel, OutlinerPanel, ShellConfig};
+use arc_app::settings::{Scope, Setting, SettingType, SettingValue};
+use arc_app::shell::{
+    self, AssistantPanel, CommandLinePanel, OutlinerPanel, SettingsPanel, ShellConfig,
+};
 use arc_base::{Error, Result};
 use arc_command::{Clock, Session};
 use arc_doc::DocumentConfig;
@@ -41,6 +44,8 @@ pub const COMMAND_LINE: &str = "draftbuilder.command_line";
 pub const PREVIEW: &str = "draftbuilder.preview";
 /// The panel that lets an assistant work on the open drawing.
 pub const ASSISTANT: &str = "draftbuilder.assistant";
+/// The panel of the user settings.
+pub const SETTINGS: &str = "draftbuilder.settings";
 
 /// A message of the application.
 struct Message {
@@ -78,51 +83,11 @@ fn open_drawing(path: &Path, config: DocumentConfig, session: &Session) -> Resul
     Ok(opened)
 }
 
-/// The product of the application: the type set and commands of `draftbuilder-commands`, the
-/// shell commands and settings, the `draftb` package, the native `dxf` file type and `dwg` for
-/// reading, the panels and the drafting extractor.
-///
-/// # Errors
-/// The registries' errors; none occur for this set.
-pub fn product(clock: Arc<dyn Clock>, owner: LockOwner) -> Result<Product> {
-    let mut builder = ProductBuilder::new("draftbuilder", env!("CARGO_PKG_VERSION"))
-        .with_types(draftbuilder_commands::types()?)
-        .with_commands(draftbuilder_commands::registry()?);
-    arc_app::commands::register(builder.commands_mut())?;
-    draftbuilder_commands::interaction::register_load(builder.commands_mut())?;
-    builder.last_objects(draftbuilder_commands::last_objects);
-    builder.new_document_command(draftbuilder_commands::new_drawing::ID);
-    let messages = localizer(&os_locales()).ok().map(Arc::new);
-    builder.interaction(move || Box::new(interaction::DrawingInteraction::new(messages.clone())));
-    shell::prefs::register_settings(&mut builder)?;
-    arc_app::automation::register_settings(&mut builder)?;
-    builder.package_extension("draftb");
-    builder.file_type(FileType {
-        extension: "draftb".into(),
-        message_id: "draftbuilder-file-draftb".into(),
-        open: true,
-        save: true,
-    })?;
-    builder.file_type(FileType {
-        extension: "dxf".into(),
-        message_id: "draftbuilder-file-dxf".into(),
-        open: true,
-        save: true,
-    })?;
-    // Read only: a drawing from a DWG file is saved as DXF, which the shell asks a file for.
-    builder.file_type(FileType {
-        extension: "dwg".into(),
-        message_id: "draftbuilder-file-dwg".into(),
-        open: true,
-        save: false,
-    })?;
-    for extension in ["dxf", "dwg"] {
-        builder.opener(
-            extension,
-            NativeFormat::new(open_drawing, draftbuilder_commands::save_document),
-        )?;
-    }
-    path_dialogs(&mut builder);
+/// The setting with the Lisp files that every drawing loads when it opens.
+pub const START_ROUTINES: &str = "routines.start";
+
+/// The panels. The settings are hidden until the user shows them in the View menu.
+fn panels(builder: &mut ProductBuilder) -> Result<()> {
     let panels = [
         entry(
             VIEWPORT,
@@ -166,10 +131,78 @@ pub fn product(clock: Arc<dyn Clock>, owner: LockOwner) -> Result<Product> {
             },
             || shell::panel(PlotPreview::default()),
         ),
+        entry(
+            SETTINGS,
+            Message {
+                message_id: "draftbuilder-panel-settings",
+            },
+            || shell::panel(SettingsPanel::default()),
+        ),
     ];
     for panel in panels {
         builder.panel(panel)?;
     }
+    Ok(())
+}
+
+/// The settings of the shell and [`START_ROUTINES`].
+fn settings(builder: &mut ProductBuilder) -> Result<()> {
+    shell::prefs::register_settings(builder)?;
+    arc_app::automation::register_settings(builder)?;
+    builder.setting(Setting {
+        key: START_ROUTINES,
+        ty: SettingType::Text,
+        default: SettingValue::Text(String::new()),
+        scope: Scope::User,
+        message_id: "draftbuilder-setting-start-routines",
+    })
+}
+
+/// The product of the application: the type set and commands of `draftbuilder-commands`, the
+/// shell commands and settings, the `draftb` package, the native `dxf` file type and `dwg` for
+/// reading, the panels and the drafting extractor.
+///
+/// # Errors
+/// The registries' errors; none occur for this set.
+pub fn product(clock: Arc<dyn Clock>, owner: LockOwner) -> Result<Product> {
+    let mut builder = ProductBuilder::new("draftbuilder", env!("CARGO_PKG_VERSION"))
+        .with_types(draftbuilder_commands::types()?)
+        .with_commands(draftbuilder_commands::registry()?);
+    arc_app::commands::register(builder.commands_mut())?;
+    draftbuilder_commands::interaction::register_load(builder.commands_mut())?;
+    builder.last_objects(draftbuilder_commands::last_objects);
+    builder.new_document_command(draftbuilder_commands::new_drawing::ID);
+    let messages = localizer(&os_locales()).ok().map(Arc::new);
+    builder.interaction(move || Box::new(interaction::DrawingInteraction::new(messages.clone())));
+    settings(&mut builder)?;
+    builder.package_extension("draftb");
+    builder.file_type(FileType {
+        extension: "draftb".into(),
+        message_id: "draftbuilder-file-draftb".into(),
+        open: true,
+        save: true,
+    })?;
+    builder.file_type(FileType {
+        extension: "dxf".into(),
+        message_id: "draftbuilder-file-dxf".into(),
+        open: true,
+        save: true,
+    })?;
+    // Read only: a drawing from a DWG file is saved as DXF, which the shell asks a file for.
+    builder.file_type(FileType {
+        extension: "dwg".into(),
+        message_id: "draftbuilder-file-dwg".into(),
+        open: true,
+        save: false,
+    })?;
+    for extension in ["dxf", "dwg"] {
+        builder.opener(
+            extension,
+            NativeFormat::new(open_drawing, draftbuilder_commands::save_document),
+        )?;
+    }
+    path_dialogs(&mut builder);
+    panels(&mut builder)?;
     builder.extractor(Extractor {
         id: "draftbuilder.draft".into(),
         types: sheet::types().map(str::to_owned).collect(),
@@ -317,6 +350,28 @@ fn path_dialogs(builder: &mut ProductBuilder) {
             default_name: None,
         },
     );
+    for (command, title, mode) in [
+        (
+            draftbuilder_commands::interaction::ROUTINE_FILE,
+            "db-routine-file-label",
+            PathMode::Open,
+        ),
+        (
+            draftbuilder_commands::interaction::ROUTINE_NEW_FILE,
+            "db-routine-new-file-label",
+            PathMode::Save,
+        ),
+    ] {
+        builder.path_dialog(
+            command,
+            PathDialog {
+                mode,
+                title: title.into(),
+                filters: Vec::new(),
+                default_name: None,
+            },
+        );
+    }
     for (command, title) in [
         (
             draftbuilder_commands::compare::COMPARE,

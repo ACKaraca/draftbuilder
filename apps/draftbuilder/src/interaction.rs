@@ -14,6 +14,7 @@ use arc_app::commands::{
     SELECT_CLEAR,
 };
 use arc_app::locale::Localizer;
+use arc_app::settings::SettingValue;
 use arc_app::shell::{
     DynamicOutput, Interaction, InteractionContext, InteractionOutput, KeyInput, KeyReply,
     ViewRequest,
@@ -134,6 +135,14 @@ pub struct DrawingInteraction {
     /// The space the last frame showed, and the camera each space was last seen with.
     space: Option<ObjectId>,
     cameras: BTreeMap<ObjectId, ViewFrame>,
+    /// Whether the routines of the setting were named to the controller.
+    started: bool,
+}
+
+/// The files of the setting [`crate::START_ROUTINES`]: paths, with or without quotes, between semicolons.
+fn start_files(setting: &str) -> Vec<String> {
+    let files = setting.split(';').map(|file| file.trim().trim_matches('"'));
+    files.filter(|f| !f.is_empty()).map(str::to_owned).collect()
 }
 
 impl DrawingInteraction {
@@ -177,6 +186,7 @@ impl DrawingInteraction {
             tab_selection: Vec::new(),
             space: None,
             cameras: BTreeMap::new(),
+            started: false,
         }
     }
 
@@ -434,6 +444,19 @@ impl DrawingInteraction {
             }
             PromptInput::Text(text) => Some(text.clone()).filter(|t| !t.is_empty()),
             _ => None,
+        }
+    }
+
+    /// Names the routine files of the setting to the controller, once for the drawing.
+    fn load_at_start(&mut self, cx: &InteractionContext<'_>) {
+        if std::mem::replace(&mut self.started, true) {
+            return;
+        }
+        if let (Some(controller), Some(SettingValue::Text(files))) =
+            (self.controller.as_mut(), cx.setting(crate::START_ROUTINES))
+        {
+            controller.set_file(cx.document_path());
+            controller.load_at_start(start_files(&files));
         }
     }
 
@@ -888,6 +911,7 @@ impl Interaction for DrawingInteraction {
     }
 
     fn frame(&mut self, cx: &InteractionContext<'_>) {
+        self.load_at_start(cx);
         if let Ok(document) = cx.document() {
             self.follow_space(&document.snapshot(), cx.camera());
             self.follow_selection(document, cx.selection());
@@ -900,7 +924,7 @@ impl Interaction for DrawingInteraction {
         let running = |this: &Self| {
             this.controller
                 .as_ref()
-                .is_some_and(Controller::routine_running)
+                .is_some_and(Controller::routine_due)
         };
         if !running(self) {
             return Ok(false);
@@ -915,6 +939,13 @@ impl Interaction for DrawingInteraction {
             return Ok(false);
         };
         let errors = std::mem::take(&mut out.errors);
+        let file = self
+            .controller
+            .as_mut()
+            .and_then(Controller::take_file_question);
+        if let Some(command) = file {
+            cx.ask(Intent::new(command));
+        }
         self.keep(out);
         self.note(document);
         // The end of the routine shows in the next frame too.
@@ -948,7 +979,7 @@ impl Interaction for DrawingInteraction {
     fn line(&mut self, cx: &InteractionContext<'_>, action: LineAction) -> Result<()> {
         self.use_toggles(cx);
         if let Some(controller) = self.controller.as_mut() {
-            controller.set_folder(cx.document_path().and_then(std::path::Path::parent));
+            controller.set_file(cx.document_path());
         }
         let action = match self.for_shell(action) {
             Ok(intent) => {

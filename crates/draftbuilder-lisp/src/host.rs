@@ -25,6 +25,11 @@
 //! | `object.select` | `method`; `points` or `objects` as the method needs; `filter`, a list of groups | the objects |
 //! | `table.names` | `table`, such as `LAYER` | the names of its definitions |
 //! | `table.read` | `table`, `name` | the record, or `null` |
+//! | `file.find` | `path` | the whole path of the file, or `null` |
+//! | `file.read` | `path` | the text, or `null` for a file that does not exist |
+//! | `file.open` | `path`, `append`, `mark`: whether a new file starts with a byte order mark | the number of the file to write, or `null` when its folder does not exist |
+//! | `file.write` | `file`, `text` | `null` |
+//! | `file.close` | `file` | `null` |
 //!
 //! A record is `[type, groups]` and a group `[code, value]`, with the codes of a DXF file, a point as one
 //! list and angles in radians. An object is named by a text that only the application reads.
@@ -32,8 +37,8 @@
 //! After `routine.finish` the process asks for the next text, and what was defined stays. The application
 //! may send `routine.interrupt` at any time, which ends the text that runs with an error.
 //!
-//! The process opens no file itself: it asks for the text of a routine, and the application reads it
-//! through the folders the user granted.
+//! The process opens no file itself: the application reads and writes files through the folders the user
+//! granted. Files that are open for writing are closed when the text ends.
 
 use std::cell::RefCell;
 use std::io::{BufRead, Write};
@@ -95,11 +100,11 @@ pub trait Host {
     /// When the setting refuses the value.
     fn set_setting(&mut self, name: &str, text: &str) -> Result<bool>;
 
-    /// Sends one of the `object` and `table` requests.
+    /// Sends one of the `object`, `table` and `file` requests.
     ///
     /// # Errors
-    /// When the drawing refuses it.
-    fn object(&mut self, method: &str, params: &Json) -> Result<Json>;
+    /// When the application refuses it.
+    fn request(&mut self, method: &str, params: &Json) -> Result<Json>;
 }
 
 /// The application at the other end of two streams.
@@ -190,7 +195,7 @@ impl<W: Write> Host for &RefCell<Remote<W>> {
         Ok(answer == true)
     }
 
-    fn object(&mut self, method: &str, params: &Json) -> Result<Json> {
+    fn request(&mut self, method: &str, params: &Json) -> Result<Json> {
         self.borrow_mut().ask(method, params)
     }
 }

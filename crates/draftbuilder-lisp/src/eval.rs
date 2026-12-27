@@ -159,6 +159,7 @@ impl<'h> Interpreter<'h> {
             crate::drawing::FUNCTIONS,
             crate::input::FUNCTIONS,
             crate::objects::FUNCTIONS,
+            crate::files::FUNCTIONS,
             FUNCTIONS,
         ] {
             for builtin in table {
@@ -708,6 +709,7 @@ fn type_of(i: &mut Interpreter<'_>, a: &[Value]) -> Result<Value> {
         Value::Lambda(_) => "USUBR",
         Value::Entity(_) => "ENAME",
         Value::Set(_) => "PICKSET",
+        Value::File(_) => "FILE",
         Value::Caught(_) => "VL-CATCH-ALL-APPLY-ERROR",
     };
     Ok(Value::Symbol(i.symbols.intern(name)?))

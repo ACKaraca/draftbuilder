@@ -14,6 +14,7 @@
 mod drawing;
 pub mod error;
 pub mod eval;
+mod files;
 pub mod host;
 mod input;
 mod lists;

@@ -13,7 +13,8 @@ use std::time::{Duration, Instant};
 
 use arc_command::Permission;
 use draftbuilder_commands::interaction::{
-    Controller, CrossingPicker, Event, LineRole, Outputs, Received, RoutineProcess,
+    Controller, CrossingPicker, Event, LineRole, Outputs, ROUTINE_NEW_FILE, Received,
+    RoutineProcess,
 };
 use serde_json::json;
 
@@ -72,7 +73,7 @@ impl Window {
             Permission::Edit,
             Permission::FileRead,
         ]));
-        controller.set_folder(Some(&env.dir));
+        controller.set_file(Some(&env.dir.join("plan.dxf")));
         Self {
             env,
             controller,
@@ -404,4 +405,46 @@ fn closing_the_drawing_ends_a_waiting_routine() {
     assert_eq!(w.segments().len(), 1);
     w.send(Event::Undo);
     assert!(w.segments().is_empty());
+}
+
+#[test]
+fn routines_load_when_the_drawing_opens_and_a_file_is_chosen() {
+    let mut w = Window::new();
+    let folder = w.env.dir.clone();
+    std::fs::write(
+        folder.join("tools.lsp"),
+        "(defun c:points (/ f) (setq f (getfiled \"Points\" \"\" \"txt\" 1))
+           (if f (progn (setq f (open f \"w\")) (write-line (getvar \"DWGNAME\") f) (close f)))
+           (prin1 (if f (getvar \"DWGPREFIX\"))) (princ))",
+    )
+    .unwrap();
+    let at = |name: &str| folder.join(name).to_string_lossy().into_owned();
+    w.controller.set_permissions(&BTreeSet::from([
+        Permission::Read,
+        Permission::Edit,
+        Permission::FileRead,
+        Permission::FileWrite,
+    ]));
+    w.controller
+        .load_at_start([at("none.lsp"), at("tools.lsp")]);
+    assert!(w.controller.routine_due());
+    let out = w.send(Event::Undo);
+    assert!(!w.controller.routine_due());
+    assert_eq!(w.errors(), ["cmd.path.not_found"]);
+    assert_eq!(last(&out), "db-routine-loaded tools.lsp");
+
+    w.submit("POINTS");
+    assert_eq!(w.controller.take_file_question(), Some(ROUTINE_NEW_FILE));
+    assert_eq!(w.controller.file_prompt(), Some(ROUTINE_NEW_FILE));
+    let out = w.submit("points");
+    assert_eq!(w.errors(), [""; 0]);
+    assert!(last(&out).starts_with("db-routine-printed \""));
+    let written = std::fs::read_to_string(folder.join("points.txt")).unwrap();
+    assert_eq!(written, "plan.dxf\n");
+
+    // Escape instead of a file.
+    w.submit("POINTS");
+    let out = w.send(Event::Escape);
+    assert_eq!(last(&out), "db-routine-printed nil");
+    assert_eq!(w.errors(), [""; 0]);
 }

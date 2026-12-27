@@ -112,6 +112,22 @@ impl Drop for Objects {
     }
 }
 
+/// A text file that a routine opened.
+#[derive(Debug)]
+pub enum File {
+    /// The text of a file that is read, and where the next part starts.
+    Read {
+        /// The whole text.
+        text: Rc<Text>,
+        /// The first byte that is not read yet.
+        at: usize,
+    },
+    /// A file that is written, by its number in the application.
+    Write(u64),
+    /// A file that is closed.
+    Closed,
+}
+
 /// Moves a part that holds other parts to `pending`, so it is released there and not by recursion.
 fn detach(slot: &mut Value, pending: &mut Vec<Value>) {
     if matches!(slot, Value::Pair(_) | Value::Lambda(_)) {
@@ -158,8 +174,8 @@ impl Drop for Lambda {
     }
 }
 
-/// A value. Copies share what they hold. Only a selection set changes after it is made, and it holds no
-/// values, so values never form a cycle.
+/// A value. Copies share what they hold. Only a selection set and a file change after they are made,
+/// and they hold no other values, so values never form a cycle.
 #[derive(Debug, Clone)]
 pub enum Value {
     /// Nothing, false, and the empty list.
@@ -184,6 +200,8 @@ pub enum Value {
     Entity(Rc<str>),
     /// A selection set.
     Set(Rc<RefCell<Objects>>),
+    /// A file.
+    File(Rc<RefCell<File>>),
     /// An error that `vl-catch-all-apply` caught, by its text.
     Caught(Rc<str>),
 }
@@ -300,6 +318,7 @@ pub fn same_atom(a: &Value, b: &Value, fuzz: f64) -> bool {
         (Value::Pair(x), Value::Pair(y)) => Rc::ptr_eq(x, y),
         (Value::Lambda(x), Value::Lambda(y)) => Rc::ptr_eq(x, y),
         (Value::Set(x), Value::Set(y)) => Rc::ptr_eq(x, y),
+        (Value::File(x), Value::File(y)) => Rc::ptr_eq(x, y),
         (Value::Builtin(x), Value::Builtin(y)) => x.name == y.name,
         (Value::Special(x), Value::Special(y)) => x.name == y.name,
         (Value::Entity(x), Value::Entity(y)) | (Value::Caught(x), Value::Caught(y)) => x == y,

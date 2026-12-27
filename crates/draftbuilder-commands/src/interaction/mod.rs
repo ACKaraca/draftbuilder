@@ -61,7 +61,8 @@ use arc_draft::snap::{ConstraintSource, SnapKind};
 
 pub use acquire::ModifierStep;
 pub use controller::{
-    Controller, LOAD, LOAD_WORD, Received, RoutineProcess, StartRoutines, register_load,
+    Controller, LOAD, LOAD_WORD, ROUTINE_FILE, ROUTINE_NEW_FILE, Received, RoutineProcess,
+    StartRoutines, register_load,
 };
 pub use lookup::{CommandEntry, Help, Suggestion, SuggestionKind};
 

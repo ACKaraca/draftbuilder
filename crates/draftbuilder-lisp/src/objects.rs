@@ -112,7 +112,7 @@ fn get(i: &mut Interpreter<'_>, a: &[Value]) -> Result<Value> {
         wanted.push(text(i, "ENTGET", name)?);
     }
     let request = json!({"object": **id, "extended": !wanted.is_empty()});
-    let record = i.host.object("object.read", &request)?;
+    let record = i.host.request("object.read", &request)?;
     if record.is_null() {
         return Ok(Value::Nil);
     }
@@ -181,13 +181,13 @@ fn modify(i: &mut Interpreter<'_>, a: &[Value]) -> Result<Value> {
     let own = own.ok_or_else(|| Error::new(VALUE, "ENTMOD: the list names no object"))?;
     if record[0].is_null() {
         let old = json!({"object": *own, "extended": false});
-        record[0] = i.host.object("object.read", &old)?[0].take();
+        record[0] = i.host.request("object.read", &old)?[0].take();
         if record[0].is_null() {
             return Ok(Value::Nil);
         }
     }
     let request = json!({"object": *own, "record": record});
-    let changed = i.host.object("object.write", &request)?;
+    let changed = i.host.request("object.write", &request)?;
     Ok(if changed == true {
         a[0].clone()
     } else {
@@ -221,7 +221,9 @@ fn make(i: &mut Interpreter<'_>, function: &str, list: &Value) -> Result<Option<
         return Ok(None);
     }
     let records = std::mem::take(&mut i.objects.records);
-    let made = i.host.object("object.make", &json!({"records": records}))?;
+    let made = i
+        .host
+        .request("object.make", &json!({"records": records}))?;
     Ok(Some(found(&made)))
 }
 
@@ -236,7 +238,7 @@ fn make_object(i: &mut Interpreter<'_>, a: &[Value]) -> Result<Value> {
 
 fn erase(i: &mut Interpreter<'_>, a: &[Value]) -> Result<Value> {
     let request = json!({"object": **entity(i, "ENTDEL", &a[0])?});
-    let erased = i.host.object("object.erase", &request)?;
+    let erased = i.host.request("object.erase", &request)?;
     Ok(if erased == true {
         a[0].clone()
     } else {
@@ -245,7 +247,7 @@ fn erase(i: &mut Interpreter<'_>, a: &[Value]) -> Result<Value> {
 }
 
 fn last(i: &mut Interpreter<'_>, _: &[Value]) -> Result<Value> {
-    Ok(found(&i.host.object("object.last", &json!({}))?))
+    Ok(found(&i.host.request("object.last", &json!({}))?))
 }
 
 fn next(i: &mut Interpreter<'_>, a: &[Value]) -> Result<Value> {
@@ -253,12 +255,12 @@ fn next(i: &mut Interpreter<'_>, a: &[Value]) -> Result<Value> {
         Some(after) => json!({"object": **entity(i, "ENTNEXT", after)?}),
         None => json!({}),
     };
-    Ok(found(&i.host.object("object.next", &request)?))
+    Ok(found(&i.host.request("object.next", &request)?))
 }
 
 fn by_handle(i: &mut Interpreter<'_>, a: &[Value]) -> Result<Value> {
     let request = json!({"handle": text(i, "HANDENT", &a[0])?});
-    Ok(found(&i.host.object("object.find", &request)?))
+    Ok(found(&i.host.request("object.find", &request)?))
 }
 
 /// The groups of a filter as they are sent.
@@ -348,7 +350,7 @@ fn select(i: &mut Interpreter<'_>, a: &[Value]) -> Result<Value> {
         }
         request["objects"] = picked["objects"].take();
     }
-    Ok(found_all(&i.host.object("object.select", &request)?))
+    Ok(found_all(&i.host.request("object.select", &request)?))
 }
 
 fn length(i: &mut Interpreter<'_>, a: &[Value]) -> Result<Value> {
@@ -401,7 +403,7 @@ fn member(i: &mut Interpreter<'_>, a: &[Value]) -> Result<Value> {
 
 fn definition(i: &mut Interpreter<'_>, table: &str, name: &str) -> Result<Value> {
     let request = json!({"table": table, "name": name});
-    let record = i.host.object("table.read", &request)?;
+    let record = i.host.request("table.read", &request)?;
     Ok(if record.is_null() {
         Value::Nil
     } else {
@@ -416,7 +418,7 @@ fn search(i: &mut Interpreter<'_>, a: &[Value]) -> Result<Value> {
 
 fn next_definition(i: &mut Interpreter<'_>, a: &[Value]) -> Result<Value> {
     let table = text(i, "TBLNEXT", &a[0])?.to_uppercase();
-    let names = i.host.object("table.names", &json!({"table": table}))?;
+    let names = i.host.request("table.names", &json!({"table": table}))?;
     let at = i.objects.tables.entry(table.clone()).or_default();
     if a.get(1).is_some_and(Value::truthy) {
         *at = 0;
