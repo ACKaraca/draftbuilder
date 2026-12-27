@@ -31,6 +31,7 @@ pub mod clipboard;
 pub mod compare;
 pub mod dimension;
 pub mod draw;
+pub mod dwg;
 pub mod error;
 pub mod fold;
 pub mod hatch;
@@ -103,6 +104,7 @@ pub fn registry() -> Result<Registry> {
     arc_draft::register_commands(&mut registry)?;
     open::register(&mut registry)?;
     save::register(&mut registry)?;
+    dwg::register(&mut registry)?;
     new_drawing::register(&mut registry)?;
     audit::register(&mut registry)?;
     compare::register(&mut registry)?;

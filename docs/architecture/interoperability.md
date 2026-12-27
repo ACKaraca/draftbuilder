@@ -128,7 +128,8 @@ A save writes to a temporary file created exclusively beside the target, under a
 part, and renames it over the target only when it is complete and synced. The temporary file takes the
 target's permissions. A target that exists and is not a regular file (a directory or a link) is
 refused before anything is written. On Unix the directory is synced after the rename; on Windows it is
-not. A DWG target is refused.
+not. A DWG target is refused: `DWGOUT`
+writes DWG copies ([overview.md](overview.md#dwg-copies)).
 
 ### Preservation in DXF
 
@@ -195,7 +196,7 @@ left out, and the report of the import counts them.
 
 | Format | Read | Write | Validation |
 |---|---|---|---|
-| DWG | R13 to R2018 through `arc-io-dwg`; experimental for files that are not trusted, because parsing is not yet isolated in a worker process. Layouts, dimensions, tables, multileaders and images come as from DXF; meshes and entity types the DXF model does not map are reported | not implemented; a DWG target is refused | Unit tests in `arc-core`; the DraftBuilder tests cover the refusals and the mapping path |
+| DWG | R13 to R2018 through `arc-io-dwg`; experimental for files that are not trusted, because parsing is not yet isolated in a worker process. Layouts, dimensions, tables, multileaders and images come as from DXF; meshes and entity types the DXF model does not map are reported | 2000 to 2018 as new copies that are read again and compared (`DWGOUT`); a save over a DWG file is refused | Unit tests in `arc-core`; the DraftBuilder tests cover the refusals and the mapping path |
 | DXF | ASCII and binary, R12 to R2018 through `arc-io-dxf` | R2000 to R2018 (the writer refuses earlier targets) | Round-trip tests of this repository; the independent-reader check of [Validation](#validation) is not run in CI yet |
 
 ## Formats without a published specification

@@ -14,11 +14,8 @@ files appear in the corpus and whether the public specification covers them suff
 
 ### OQ-02 Starting point for the DWG library
 
-Should `arc-io-dwg` start from an existing permissively licensed pure-Rust DWG library or be written
-from the specification without it? Affects [DB-INTEROP-001](capabilities/19-interoperability-standards.md),
-[DB-INTEROP-002](capabilities/19-interoperability-standards.md) and
-[ADR-0004](../adr/0004-pure-rust-dwg-from-public-specification.md). Closed by a provenance and license
-review of candidate libraries and a comparison on the validation corpus.
+Closed: `arc-io-dwg` uses an existing permissively licensed library, as an exception that
+[ADR-0010](../adr/0010-dwg-copies-through-a-wrapped-library.md) records with its limits.
 
 ### OQ-03 Password-protected and signed drawings
 

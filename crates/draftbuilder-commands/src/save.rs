@@ -9,8 +9,8 @@
 //! recorded handle stays with its object for the life of the document, also while undo removes the
 //! object and redo brings it back. A save that assigns none changes nothing. The file is written
 //! to a temporary file beside the target, which replaces the target only when it is complete, so
-//! a failed save never leaves a truncated drawing. DWG writing is not available yet: a DWG target
-//! is refused.
+//! a failed save never leaves a truncated drawing. A DWG target is refused: a DWG file is written
+//! only as a new copy, by [`crate::dwg`].
 
 use std::io::Write;
 use std::path::Path;
@@ -243,7 +243,7 @@ fn report_arrays(value: &serde_json::Value) -> u64 {
 /// Fails with `db.cmd.export_drops_objects` when the export report drops objects of a kind the product
 /// creates: the detail `kind` names the first such kind and `count` the number dropped in all. The
 /// report is the serialized loss report of the export.
-fn refuse_dropped(report: &serde_json::Value) -> Result<()> {
+pub(crate) fn refuse_dropped(report: &serde_json::Value) -> Result<()> {
     let mut first: Option<String> = None;
     let mut count = 0_u64;
     for item in report["items"].as_array().into_iter().flatten() {
@@ -262,7 +262,7 @@ fn refuse_dropped(report: &serde_json::Value) -> Result<()> {
     }
 }
 
-/// Refuses a DWG target: DWG writing is not available yet. A name ending in `.dwg` counts, even
+/// Refuses a DWG target, which only [`crate::dwg`] writes. A name ending in `.dwg` counts, even
 /// a file named exactly `.dwg`. Any other name is written as DXF; the application's atomic save
 /// writes through a temporary name, so the extension is not required to be `dxf`.
 pub(crate) fn check_target(path: &str) -> Result<()> {

@@ -48,11 +48,29 @@ pub mod codes {
         category: Category::InvalidInput,
         message_id: "db-cmd-format-mismatch",
     };
-    /// The format is known but cannot be written by this product yet.
+    /// The command writes DXF and the name is that of a DWG file.
     pub const FORMAT_UNSUPPORTED: ErrorCode = ErrorCode {
         code: "db.cmd.format_unsupported",
         category: Category::Unsupported,
         message_id: "db-cmd-format-unsupported",
+    };
+    /// The name of a DWG copy does not end in `.dwg`.
+    pub const NAME_NOT_DWG: ErrorCode = ErrorCode {
+        code: "db.cmd.name_not_dwg",
+        category: Category::InvalidInput,
+        message_id: "db-cmd-name-not-dwg",
+    };
+    /// The file of a DWG copy exists already.
+    pub const TARGET_EXISTS: ErrorCode = ErrorCode {
+        code: "db.cmd.target_exists",
+        category: Category::Conflict,
+        message_id: "db-cmd-target-exists",
+    };
+    /// The version is none that a DWG copy can have.
+    pub const VERSION_UNKNOWN: ErrorCode = ErrorCode {
+        code: "db.cmd.version_unknown",
+        category: Category::InvalidInput,
+        message_id: "db-cmd-version-unknown",
     };
     /// The name of a plot file has an extension that is neither `.pdf` nor `.svg`.
     pub const PLOT_FORMAT_UNKNOWN: ErrorCode = ErrorCode {
@@ -510,6 +528,9 @@ pub mod codes {
         FORMAT_UNKNOWN,
         FORMAT_MISMATCH,
         FORMAT_UNSUPPORTED,
+        NAME_NOT_DWG,
+        TARGET_EXISTS,
+        VERSION_UNKNOWN,
         PLOT_FORMAT_UNKNOWN,
         TARGET_NOT_FILE,
         SELECTION_INVALID,

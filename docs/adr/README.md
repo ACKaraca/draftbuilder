@@ -16,6 +16,7 @@ This folder records decisions specific to DraftBuilder. Suite-wide decisions liv
 | [0007](0007-web-and-mobile-targets.md) | Browser and mobile builds are targets of the same crates | accepted |
 | [0008](0008-windows-integration-crate.md) | Windows object linking and the automation bridge live in one Windows-only FFI crate | accepted |
 | [0009](0009-documented-text-format-for-sheet-sets.md) | Sheet sets are a documented text format of the suite | accepted |
+| [0010](0010-dwg-copies-through-a-wrapped-library.md) | DWG files go through a wrapped library and are written only as checked copies | accepted |
 
 ## Template
 

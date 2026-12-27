@@ -116,7 +116,8 @@ in `arc-suite`; change it there first.
 - Unknown objects, classes, fields and extended data are written back unchanged; every drop or
   invalidation appears in the preservation or loss report (ADR-0003).
 - DWG and DXF code comes from public specifications only; third-party DWG readers run out of process
-  and never on a core path (ADR-0004). Never state DWG fidelity as achieved without validation results.
+  and never on a core path (ADR-0004). The one exception is the library behind `arc-io-dwg`; DWG is written
+  only as a new, compared copy (ADR-0010). Never state DWG fidelity as achieved without validation results.
 - Every command has a non-interactive `run`, a hyphen prompt form and an optional prompt machine; the
   prompt form and `run` never open dialogs.
 - The Lisp interpreter is a protocol client in its own process and never links the model (ADR-0005).

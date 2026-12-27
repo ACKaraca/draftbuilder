@@ -175,3 +175,5 @@ draftbuilder-status-polar = Polar
 draftbuilder-status-polar-hint = Aligns the pointer to polar angles
 draftbuilder-status-osnap = Object Snap
 draftbuilder-status-osnap-hint = Snaps the pointer to points of existing objects
+draftbuilder-file-dwg-write = DWG drawing (*.dwg)
+draftbuilder-tool-dwg = DWG copy

@@ -823,6 +823,14 @@ fn output() -> CommandTab {
                     ),
                     button(
                         Label {
+                            message_id: "draftbuilder-tool-dwg",
+                        },
+                        "DWGOUT",
+                        "dwg-copy",
+                        ButtonSize::Large,
+                    ),
+                    button(
+                        Label {
                             message_id: "draftbuilder-tool-sheet-set",
                         },
                         "SHEETSET",
@@ -1082,6 +1090,7 @@ pub fn icons() -> Vec<(String, String)> {
         "plot",
         "plot-style",
         "publish",
+        "dwg-copy",
         "sheet-set",
         "sheet-set-new",
         "sheet-list",

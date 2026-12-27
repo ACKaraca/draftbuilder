@@ -70,6 +70,21 @@ const WRITTEN: Message = Message {
     message_id: "db-report-block-written",
 };
 
+const DWG_WRITTEN: Message = Message {
+    message_id: "db-report-dwg-written",
+};
+const DWG_COMPLETE: Message = Message {
+    message_id: "db-report-dwg-complete",
+};
+const DWG_MISSING: Message = Message {
+    message_id: "db-report-dwg-missing",
+};
+const DWG_CURVES: Message = Message {
+    message_id: "db-report-dwg-curves",
+};
+const DWG_CHANGED: Message = Message {
+    message_id: "db-report-dwg-changed",
+};
 const COMPARED: Message = Message {
     message_id: "db-report-compared",
 };
@@ -207,6 +222,30 @@ fn compared(value: &Value) -> Vec<HistoryLine> {
     out
 }
 
+/// The lines of a DWG copy: what it lacks, what changed, and the file.
+fn dwg(value: &Value) -> Vec<HistoryLine> {
+    let of = |message, path| {
+        let items = value.pointer(path).and_then(Value::as_array);
+        items.into_iter().flatten().map(move |item| {
+            let args = vec![("type", at(item, "/kind")), ("count", at(item, "/count"))];
+            line(message, args)
+        })
+    };
+    let mut out: Vec<_> = of(DWG_MISSING, "/missing")
+        .chain(of(DWG_CHANGED, "/changed"))
+        .collect();
+    if out.is_empty() {
+        out.push(line(DWG_COMPLETE, Vec::new()));
+    }
+    let curves = at(value, "/curves_without_fit_points");
+    if curves != "0" {
+        out.push(line(DWG_CURVES, vec![("count", curves)]));
+    }
+    let args = ["path", "entities", "version"].map(|key| (key, at(value, &format!("/{key}"))));
+    out.push(line(DWG_WRITTEN, args.to_vec()));
+    out
+}
+
 /// The lines of the drawings and layouts that could not be read.
 fn failed(value: &Value) -> Vec<HistoryLine> {
     let failed = value.get("failed").and_then(Value::as_array);
@@ -334,6 +373,7 @@ pub(super) fn lines(command: &str, value: &Value) -> Vec<HistoryLine> {
         }
         crate::block::MANAGE => references(value),
         crate::compare::COMPARE => compared(value),
+        crate::dwg::EXPORT => dwg(value),
         crate::publish::PUBLISH => published(value),
         crate::sheet_set::CREATE | crate::sheet_set::OPEN => sheet_set(value),
         crate::sheet_set::EDIT => failed(value),

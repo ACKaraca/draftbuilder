@@ -76,8 +76,8 @@ conversion in the loss report before writing; the open drawing keeps its full co
 
 ### Pure-Rust reader and writer
 
-- DWG reading and writing live in `arc-io-dwg`, a pure-Rust crate implemented from the publicly
-  available DWG format specification; DXF lives in `arc-io-dxf`, implemented from the published DXF
+- DWG reading and writing live in `arc-io-dwg`, which wraps a pure-Rust library
+  ([ADR-0010](../adr/0010-dwg-copies-through-a-wrapped-library.md)); DXF lives in `arc-io-dxf`, implemented from the published DXF
   reference ([ADR-0004](../adr/0004-pure-rust-dwg-from-public-specification.md)).
 - The crates produce and consume a neutral model of each format: sections, class records, objects
   with typed fields and raw data for unrecognized content. `draftbuilder-io` maps that model to the
@@ -86,9 +86,8 @@ conversion in the loss report before writing; the open drawing keeps its full co
   section headers as the specification describes) is isolated in one module with fuzz targets.
 - Readers bound every count, length, recursion depth and allocation, and fail with a typed error
   rather than a panic on malformed input.
-- Whether an existing permissively licensed pure-Rust DWG library is adopted as the starting point
-  is decided under [OQ-02](../product/open-questions.md), subject to a provenance review that
-  confirms it was written from the public specification.
+- A DWG file is written only as a new copy, which is read again and compared before it reaches the disk
+  ([overview.md](overview.md#dwg-copies)).
 
 ### Third-party readers behind a byte-level bridge
 
