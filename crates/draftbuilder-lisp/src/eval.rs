@@ -93,6 +93,8 @@ pub struct Interpreter<'h> {
     pub(crate) unknown_settings: std::collections::BTreeMap<String, Value>,
     /// What `initget` said for the next question.
     pub(crate) restriction: Option<(i32, String)>,
+    /// What `entmake` and `tblnext` go on with.
+    pub(crate) objects: crate::objects::State,
 }
 
 impl std::fmt::Debug for Interpreter<'_> {
@@ -141,6 +143,7 @@ impl<'h> Interpreter<'h> {
             error_symbol,
             unknown_settings: std::collections::BTreeMap::new(),
             restriction: None,
+            objects: crate::objects::State::default(),
         };
         interpreter.define("T", truth)?;
         interpreter.define("PI", Value::Real(std::f64::consts::PI))?;
@@ -155,6 +158,7 @@ impl<'h> Interpreter<'h> {
             crate::strings::FUNCTIONS,
             crate::drawing::FUNCTIONS,
             crate::input::FUNCTIONS,
+            crate::objects::FUNCTIONS,
             FUNCTIONS,
         ] {
             for builtin in table {
@@ -703,6 +707,7 @@ fn type_of(i: &mut Interpreter<'_>, a: &[Value]) -> Result<Value> {
         Value::Builtin(_) | Value::Special(_) => "SUBR",
         Value::Lambda(_) => "USUBR",
         Value::Entity(_) => "ENAME",
+        Value::Set(_) => "PICKSET",
         Value::Caught(_) => "VL-CATCH-ALL-APPLY-ERROR",
     };
     Ok(Value::Symbol(i.symbols.intern(name)?))

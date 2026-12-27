@@ -24,6 +24,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
+use super::super::gather::Shape;
 use super::super::{ErrorOut, HistoryLine, LineRole, Outputs};
 use super::{Controller, error_out, point_of, push_result};
 use crate::draw::create::meters_per_unit;
@@ -60,6 +61,9 @@ const QUESTION: Message = Message {
 };
 const QUESTION_EMPTY: Message = Message {
     message_id: "db-routine-question-empty",
+};
+const OBJECTS: Message = Message {
+    message_id: "db-cmd-modify-objects",
 };
 const FILE: Message = Message {
     message_id: "db-routine-file-prompt",
@@ -179,6 +183,8 @@ pub(super) struct AskParams {
     number: Option<f64>,
     /// An object.
     object: Option<String>,
+    /// Objects.
+    objects: Option<Vec<String>>,
 }
 
 #[derive(Debug, Serialize, Deserialize, JsonSchema)]
@@ -209,6 +215,9 @@ fn ask(state: &PromptState<'_>) -> Result<Step> {
             PromptInput::Point(p) => params["point"] = json!([p.x, p.y]),
             PromptInput::Distance(n) | PromptInput::Angle(n) => params["number"] = json!(n),
             PromptInput::Pick(id) => params["object"] = json!(id.to_string()),
+            PromptInput::Selection(ids) => {
+                params["objects"] = ids.iter().map(ToString::to_string).collect();
+            }
             _ => {}
         }
         return settings::finish(params);
@@ -221,9 +230,12 @@ fn ask(state: &PromptState<'_>) -> Result<Step> {
         "distance" => Accept::distance(),
         "angle" => Accept::angle(),
         "object" => Accept::Pick { types: Vec::new() },
+        "objects" => crate::modify::entity_selection(),
         _ => Accept::text(),
     };
-    let message = if prompt.is_empty() {
+    let message = if kind == "objects" {
+        OBJECTS.message_id
+    } else if prompt.is_empty() {
         QUESTION_EMPTY.message_id
     } else {
         QUESTION.message_id
@@ -331,7 +343,7 @@ impl Question {
     fn drawn(&self) -> bool {
         matches!(
             self.kind.as_str(),
-            "point" | "corner" | "distance" | "angle" | "object"
+            "point" | "corner" | "distance" | "angle" | "object" | "objects"
         )
     }
 
@@ -712,10 +724,13 @@ impl Controller {
         let Some(question) = self.question() else {
             return false;
         };
+        // Selected objects or a polygon, which Enter ends.
+        let gathers =
+            !self.gather.ids.is_empty() || matches!(self.gather.shape, Shape::Polygon { .. });
         // A locked field, a waiting modifier and a transparent command are the prompt's.
         if question.drawn()
             && (self.acquire.pending()
-                || (text.trim().is_empty() && self.fields.any_locked())
+                || (text.trim().is_empty() && (self.fields.any_locked() || gathers))
                 || text
                     .trim_start()
                     .starts_with(arc_command::TRANSPARENT_PREFIX))
@@ -759,6 +774,7 @@ impl Controller {
         let measures =
             |question: &Question| question.kind == "distance" || question.kind == "angle";
         let answer = match (point, number) {
+            _ if question.kind == "objects" => json!({"objects": value["objects"]}),
             (Some(point), _) if measures(&question) => {
                 let Some(base) = question.base else {
                     let next = Question {

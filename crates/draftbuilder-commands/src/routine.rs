@@ -4,7 +4,8 @@
 //! [`serve`] answers the requests the process writes, one in a line, until the routine ends. The
 //! messages are those of `draftbuilder_lisp::host`. A `command` call of a routine is typed text for the
 //! engine that runs scripts ([`crate::script`]), so the prompts, the picks by point, the units and
-//! the permission checks are the same.
+//! the permission checks are the same. Objects are read, changed and selected by their group codes
+//! (`objects`), and each change is a command as well.
 //!
 //! All changes of a routine are one undo step. A routine that fails, or whose process ends early,
 //! changes nothing. The process is not trusted: a request is limited in size, and files are read only
@@ -14,10 +15,13 @@
 //! does nothing, because the whole routine is one step. The other forms of `UNDO` are refused in a
 //! routine.
 
+mod filter;
+mod objects;
+
 use std::io::{BufRead, Read, Write};
 use std::path::PathBuf;
 
-use arc_base::{Error, Result};
+use arc_base::{Error, ObjectId, Result};
 use arc_command::{Accept, Invocation, Invoker, Permission, Registry, Session};
 use arc_doc::Document;
 use serde_json::{Value, json};
@@ -25,12 +29,16 @@ use serde_json::{Value, json};
 use crate::error::codes;
 use crate::script::{self, Engine, Failure, Place, Report};
 use crate::vocabulary::history_words as words;
+use objects::Objects;
 
 /// The longest request, in bytes (64 MiB).
 pub const MAX_REQUEST_BYTES: u64 = 64 * 1024 * 1024;
 
 /// The most answers a routine may type in one run.
 pub const MAX_ANSWERS: usize = 10_000_000;
+
+/// The longest answer, in bytes: the names of the most objects that a command takes.
+const MAX_ANSWER_BYTES: usize = 512 * 1024;
 
 /// What the application does with a request.
 pub(crate) enum Reply {
@@ -57,6 +65,9 @@ pub(crate) struct Run {
     folder: Option<PathBuf>,
     /// Whether the last answer started `UNDO`, so the next one says what it does.
     undoing: bool,
+    /// The answers of a selection prompt, until Enter gives them together.
+    gathered: Vec<String>,
+    objects: Objects,
 }
 
 fn protocol() -> Error {
@@ -74,6 +85,21 @@ fn plain_word(typed: &str) -> String {
         .trim()
         .trim_start_matches(['_', '.', '-', '\''])
         .to_ascii_uppercase()
+}
+
+/// A word of a selection without the mark of a name that is the same in every language.
+fn plain_selection(typed: &str) -> &str {
+    typed.trim().trim_start_matches('_')
+}
+
+/// Whether `typed` says what a selection prompt selects: objects, points, or a method. A routine gives
+/// them one at a time and ends them with Enter.
+fn is_selection(typed: &str) -> bool {
+    let word = plain_selection(typed);
+    let methods = ["W", "C", "ALL", "L", "LAST", "P", "PREVIOUS"];
+    let one = |part: &str| part.parse::<ObjectId>().is_ok() || script::plain_point(part).is_some();
+    methods.iter().any(|m| word.eq_ignore_ascii_case(m))
+        || (!word.is_empty() && word.split_whitespace().all(one))
 }
 
 /// Runs a command of the settings; `None` when the setting does not exist.
@@ -101,6 +127,8 @@ impl Run {
             report: Report::default(),
             folder,
             undoing: false,
+            gathered: Vec::new(),
+            objects: Objects::new(),
         }
     }
 
@@ -155,6 +183,7 @@ impl Run {
             }
             "command.cancel" => {
                 self.undoing = false;
+                self.gathered.clear();
                 self.engine.line.cancel();
                 Value::Null
             }
@@ -171,7 +200,10 @@ impl Run {
                 let set = setting(place, session, "draftbuilder.settings.set", params)?;
                 json!(set.is_some())
             }
-            _ => return Err(protocol()),
+            _ => {
+                let answer = self.objects.answer(place, session, method, params)?;
+                answer.ok_or_else(protocol)?
+            }
         }))
     }
 
@@ -180,8 +212,8 @@ impl Run {
         if self.report.lines >= MAX_ANSWERS {
             return Err(script::limit("routine_answers", MAX_ANSWERS));
         }
-        if typed.len() > script::MAX_LINE_BYTES {
-            return Err(script::limit("line_bytes", script::MAX_LINE_BYTES));
+        if typed.len() > MAX_ANSWER_BYTES {
+            return Err(script::limit("line_bytes", MAX_ANSWER_BYTES));
         }
         self.report.lines += 1;
         if std::mem::take(&mut self.undoing) {
@@ -204,6 +236,26 @@ impl Run {
             return self
                 .engine
                 .step(place, session, typed, lines, &mut self.report);
+        };
+        let selects = active.prompt().is_some_and(|prompt| {
+            prompt
+                .accepts
+                .iter()
+                .any(|accept| matches!(accept, Accept::Selection { .. }))
+        });
+        let mut together = String::new();
+        if !selects {
+            self.gathered.clear();
+        } else if is_selection(typed) {
+            self.gathered.push(plain_selection(typed).to_owned());
+            return Ok(());
+        } else if typed.trim().is_empty() && !self.gathered.is_empty() {
+            together = std::mem::take(&mut self.gathered).join(" ");
+        }
+        let typed = if together.is_empty() {
+            typed
+        } else {
+            together.as_str()
         };
         // `_Close` names the option `Close` in every language.
         let options = active.prompt().is_some_and(|prompt| {

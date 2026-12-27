@@ -74,6 +74,13 @@ impl Host for Notes {
         self.set.push((name.to_owned(), text.to_owned()));
         Ok(name.eq_ignore_ascii_case("CMDECHO"))
     }
+
+    fn object(&mut self, method: &str, params: &Json) -> Result<Json> {
+        self.asked.push(json!([method, params]));
+        self.answers
+            .pop_front()
+            .ok_or_else(|| Error::new("lisp.drawing", "no drawing"))
+    }
 }
 
 /// Runs `text` on a thread with the stack a routine gets, and returns the printed last value or the
@@ -471,5 +478,70 @@ fn values_print_as_they_are_read() {
             .1
             .printed,
         "a\"a\"\n1 \np"
+    );
+}
+
+#[test]
+fn a_record_is_a_list_of_groups_and_goes_back_as_one() {
+    let record = json!([
+        "LINE",
+        [
+            [8, "0"],
+            [10, [1.0, 2.0, 0.0]],
+            [62, 3],
+            [1001, "ACME"],
+            [1000, "x"],
+            [1001, "OTHER"]
+        ]
+    ]);
+    let notes = Notes {
+        answers: [json!("id"), record, json!(true)].into(),
+        ..Notes::default()
+    };
+    let (value, notes) = run_with(
+        notes,
+        "(setq l (entget (entlast) '(\"ac*\")))
+         (entmod (subst '(62 . 1) (assoc 62 l) l))
+         (cdr l)",
+    );
+    assert_eq!(
+        value.unwrap(),
+        "((0 . \"LINE\") (8 . \"0\") (10 1.0 2.0 0.0) (62 . 3) (-3 (\"ACME\" (1000 . \"x\"))))"
+    );
+    let sent = json!([
+        "LINE",
+        [
+            [8, "0"],
+            [10, [1.0, 2.0, 0.0]],
+            [62, 1],
+            [1001, "ACME"],
+            [1000, "x"]
+        ]
+    ]);
+    assert_eq!(
+        notes.asked[2],
+        json!(["object.write", {"object": "id", "record": sent}])
+    );
+}
+
+#[test]
+fn a_selection_set_keeps_its_objects_once_and_in_order() {
+    let notes = Notes {
+        answers: [json!(["a", "b", "c"]), json!("d")].into(),
+        ..Notes::default()
+    };
+    let (value, notes) = run_with(
+        notes,
+        "(setq s (ssget \"_X\" '((0 . \"LINE\") (-4 . \"<NOT\") (62 . 1) (-4 . \"NOT>\"))) d (entlast))
+         (ssadd d s) (ssadd (ssname s 0) s) (ssdel (ssname s 1) s)
+         (command s)
+         (list (sslength s) (type s) (ssmemb d s) (ssname s 3) (eq (ssadd) (ssadd)))",
+    );
+    assert_eq!(value.unwrap(), "(3 PICKSET <object d> nil nil)");
+    assert_eq!(notes.typed, ["a c d"]);
+    assert_eq!(
+        notes.asked[0],
+        json!(["object.select", {"method": "everything",
+            "filter": [[0, "LINE"], [-4, "<NOT"], [62, 1], [-4, "NOT>"]]}])
     );
 }

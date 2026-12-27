@@ -106,6 +106,9 @@ fn write(symbols: &Symbols, value: &Value, quoted: bool, depth: usize, out: &mut
         Value::Entity(id) => {
             let _ = write!(out, "<object {id}>");
         }
+        Value::Set(objects) => {
+            let _ = write!(out, "<selection of {}>", objects.borrow().items().len());
+        }
         Value::Caught(text) => {
             let _ = write!(out, "#<error {text}>");
         }

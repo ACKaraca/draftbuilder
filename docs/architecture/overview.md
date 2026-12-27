@@ -967,8 +967,24 @@ to DB-AUTO-021). `script` runs it with the same flags, on a package or on every 
   and reads one answer in a line, in the message form of the automation protocol; the table of the requests
   is in `draftbuilder_lisp::host`. The application answers them in `draftbuilder_commands::routine`;
 - `command`, `command-s` and `vl-cmdf` give their arguments to the engine that runs scripts, so a point picks
-  an object, a window selects and the units follow the drawing as they do there. A command that refuses an
-  answer is an error of the routine. An Enter with no command waiting does nothing;
+  an object, a window selects and the units follow the drawing as they do there. What a routine gives to a
+  selection prompt is gathered until Enter (`""`), as a user selects; a selection set gives all its objects. A
+  command that refuses an answer is an error of the routine. An Enter with no command waiting does nothing;
+- `entget` gives an object as a list of the group codes of a DXF file, from the same mapping as the export
+  (`arc_draft_dxf::object`). Points are one list and angles are in radians. `entmod` changes the object to such a
+  list; a code that the list does not have stays as it is, so the list may hold only the changes. `entmake` and
+  `entmakex` make an object, or a layer, from a list; an older polyline and a block reference with attributes come
+  in several lists and end with `SEQEND`. `entdel` erases, and does not bring back. `entlast`, `entnext` and
+  `handent` find objects: `entnext` goes on in the order in which they are drawn, from a block reference to its
+  attributes, and after the model space to the layouts. The changes are commands, so locked layers and the undo
+  step are respected. A type that the drafting model does not have is refused, never dropped silently;
+- extended data (`-3`) is read for the applications that `entget` names and replaced one application at a time;
+- `ssget` selects with the methods `X`, `A`, `L`, `P`, `I`, `W`, `C`, `WP`, `CP`, `F` and a point, in the order in
+  which the objects are drawn, and without a method it asks the user. The filter takes wildcards, the relational
+  tests and the groups `<AND`, `<OR`, `<XOR` and `<NOT` of the code -4, and a missing color, linetype or the like
+  counts as its standard value. `sslength`, `ssname`, `ssadd`, `ssdel` and `ssmemb` work with the set;
+- `tblsearch` and `tblnext` read the layers, linetypes, text styles, dimension styles and blocks: names, flags, and
+  the main values of layers, text styles and blocks. `(assoc -2 ...)` of a block is its first object;
 - `getvar` and `setvar` read and set the settings by either name. A setting that DraftBuilder does not have is
   named once in the output; the routine gets back what it set, and the drawing does not change;
 - the changes of a routine are one undo step. `UNDO` with `BEGIN` or `END` therefore does nothing in a routine,
@@ -993,7 +1009,7 @@ In the window ([DB-AUTO-017](../product/capabilities/18-customization-automation
   usable, and it takes no other command until the routine ends;
 - `getpoint`, `getcorner`, `getdist`, `getangle`, `getorient`, `getint`, `getreal`, `getstring`, `getkword` and
   `entsel` ask with the prompt of the window: object snaps, the rubber line from the base point and typed
-  coordinates work. Points are in drawing units in the current user coordinate system. `initget` limits the
+  coordinates work. `ssget` gathers what the user selects until Enter. Points are in drawing units in the current user coordinate system. `initget` limits the
   next answer (nothing, zero, negative, any text) and names its keywords; its other bits have no effect;
 - `pause` in a `command` call gives the command to the user for one answer. A command that the routine leaves at
   a prompt is the user's afterwards, as an undo step of its own;
@@ -1003,7 +1019,8 @@ In the window ([DB-AUTO-017](../product/capabilities/18-customization-automation
 
 In a run without a user a question is an error of the routine (`db.cmd.routine_no_user`).
 
-Not built yet: objects as group-code lists, selection sets, reading and writing files, fractional length formats
+Not built yet: block definitions made with `entmake`, changes of table records, `trans`, `nentsel` and `ssnamex`,
+the picking modes of `ssget` (`_:S`, `_:L`), dictionaries, reading and writing files, fractional length formats
 in `rtos` and degrees with minutes in `angtos`, loading at start, a Lisp expression as the answer of a prompt, and
 the commands of routines in the suggestions and as buttons.
 

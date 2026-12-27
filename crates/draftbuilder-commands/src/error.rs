@@ -380,6 +380,13 @@ pub mod codes {
         category: Category::InvalidInput,
         message_id: "db-cmd-routine-answer",
     };
+    /// A group that a Lisp routine gives for an object does not exist or has a value of the wrong kind. The
+    /// argument `group` is its code.
+    pub const ROUTINE_GROUP: ErrorCode = ErrorCode {
+        code: "db.cmd.routine_group",
+        category: Category::InvalidInput,
+        message_id: "db-cmd-routine-group",
+    };
     /// A script line that is a history directive has a count that is not a positive whole number.
     pub const SCRIPT_DIRECTIVE: ErrorCode = ErrorCode {
         code: "db.cmd.script_directive",
@@ -453,6 +460,7 @@ pub mod codes {
         ROUTINE_NO_USER,
         ROUTINE_RUNNING,
         ROUTINE_ANSWER,
+        ROUTINE_GROUP,
         SCRIPT_DIRECTIVE,
         PICK_NONE,
         DRAWING_NOT_EMPTY,

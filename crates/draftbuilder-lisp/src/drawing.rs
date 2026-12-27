@@ -36,6 +36,7 @@ fn spell(i: &Interpreter<'_>, value: &Value) -> Result<String> {
     let found = match value {
         Value::Text(text) => Some(text.as_str().to_owned()),
         Value::Entity(id) => Some(id.to_string()),
+        Value::Set(objects) => Some(objects.borrow().items().join(" ")),
         Value::Pair(pair) => match &pair.car {
             // An object with the point it was picked at: the point says which part is meant.
             Value::Entity(_) => value.items().nth(1).and_then(spell_point),
@@ -43,7 +44,13 @@ fn spell(i: &Interpreter<'_>, value: &Value) -> Result<String> {
         },
         other => spell_number(other),
     };
-    found.ok_or_else(|| i.wrong("COMMAND", "a string, a number, a point or an object", value))
+    found.ok_or_else(|| {
+        i.wrong(
+            "COMMAND",
+            "a string, a number, a point, an object or a selection set",
+            value,
+        )
+    })
 }
 
 fn command(i: &mut Interpreter<'_>, a: &[Value]) -> Result<Value> {
@@ -73,7 +80,7 @@ fn checked_command(i: &mut Interpreter<'_>, a: &[Value]) -> Result<Value> {
 }
 
 /// A setting as a value of the language: a flag is 1 or 0, a point is a list.
-fn value_of(json: &Json) -> Value {
+pub(crate) fn value_of(json: &Json) -> Value {
     match json {
         Json::Bool(yes) => Value::Int(i32::from(*yes)),
         Json::Number(n) => n

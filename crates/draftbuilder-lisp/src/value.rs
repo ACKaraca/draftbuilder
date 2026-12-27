@@ -1,6 +1,7 @@
 //! The values of a routine, and the count of the memory they hold.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
+use std::collections::HashSet;
 use std::rc::Rc;
 
 use crate::eval::{Builtin, Special};
@@ -66,6 +67,51 @@ pub struct Lambda {
     pub body: Value,
 }
 
+/// The objects of a selection set, each once and in order.
+#[derive(Debug, Default)]
+pub struct Objects {
+    items: Vec<Rc<str>>,
+    known: HashSet<Rc<str>>,
+}
+
+impl Objects {
+    /// The objects.
+    #[must_use]
+    pub fn items(&self) -> &[Rc<str>] {
+        &self.items
+    }
+
+    /// Whether `object` is one of them.
+    #[must_use]
+    pub fn contains(&self, object: &str) -> bool {
+        self.known.contains(object)
+    }
+
+    /// Adds `object` at the end, unless it is one of them.
+    pub fn add(&mut self, object: Rc<str>) {
+        if self.known.insert(Rc::clone(&object)) {
+            count(NODE_BYTES + object.len());
+            self.items.push(object);
+        }
+    }
+
+    /// Takes `object` out; `false` when it is not one of them.
+    pub fn remove(&mut self, object: &str) -> bool {
+        let found = self.known.remove(object);
+        if found {
+            uncount(NODE_BYTES + object.len());
+            self.items.retain(|item| **item != *object);
+        }
+        found
+    }
+}
+
+impl Drop for Objects {
+    fn drop(&mut self) {
+        uncount(self.items.iter().map(|item| NODE_BYTES + item.len()).sum());
+    }
+}
+
 /// Moves a part that holds other parts to `pending`, so it is released there and not by recursion.
 fn detach(slot: &mut Value, pending: &mut Vec<Value>) {
     if matches!(slot, Value::Pair(_) | Value::Lambda(_)) {
@@ -112,8 +158,8 @@ impl Drop for Lambda {
     }
 }
 
-/// A value. Copies share what they hold; nothing in a value changes after it is made, so values
-/// never form a cycle.
+/// A value. Copies share what they hold. Only a selection set changes after it is made, and it holds no
+/// values, so values never form a cycle.
 #[derive(Debug, Clone)]
 pub enum Value {
     /// Nothing, false, and the empty list.
@@ -136,6 +182,8 @@ pub enum Value {
     Lambda(Rc<Lambda>),
     /// An object of the drawing, by its identifier.
     Entity(Rc<str>),
+    /// A selection set.
+    Set(Rc<RefCell<Objects>>),
     /// An error that `vl-catch-all-apply` caught, by its text.
     Caught(Rc<str>),
 }
@@ -251,6 +299,7 @@ pub fn same_atom(a: &Value, b: &Value, fuzz: f64) -> bool {
         (Value::Symbol(x), Value::Symbol(y)) => x == y,
         (Value::Pair(x), Value::Pair(y)) => Rc::ptr_eq(x, y),
         (Value::Lambda(x), Value::Lambda(y)) => Rc::ptr_eq(x, y),
+        (Value::Set(x), Value::Set(y)) => Rc::ptr_eq(x, y),
         (Value::Builtin(x), Value::Builtin(y)) => x.name == y.name,
         (Value::Special(x), Value::Special(y)) => x.name == y.name,
         (Value::Entity(x), Value::Entity(y)) | (Value::Caught(x), Value::Caught(y)) => x == y,

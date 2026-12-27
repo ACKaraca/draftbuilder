@@ -38,8 +38,8 @@ use std::path::Path;
 use arc_base::math::Point2;
 use arc_base::{Error, ObjectId, Result, TransactionId, Unit};
 use arc_command::{
-    Accept, CommandLine, Invocation, Invoker, LineStep, Outcome, PlaneTransform, Registry, Roots,
-    Session, Submitted, Target,
+    Accept, CommandLine, Invocation, Invoker, LineStep, Outcome, PlaneTransform, PromptInput,
+    Registry, Roots, Session, Submitted, Target,
 };
 use arc_doc::{Document, Object, Op, Snapshot};
 use serde_json::{Value, json};
@@ -278,7 +278,7 @@ fn echo_on(session: &Session) -> bool {
 }
 
 /// A point typed as two plain numbers, `x,y`, in drawing units.
-fn plain_point(text: &str) -> Option<[f64; 2]> {
+pub(crate) fn plain_point(text: &str) -> Option<[f64; 2]> {
     let (x, y) = text.split_once(',')?;
     let x: f64 = x.trim().parse().ok()?;
     let y: f64 = y.trim().parse().ok()?;
@@ -351,11 +351,11 @@ fn pick_point(
     Ok((id, pick.skipped))
 }
 
-/// The typed text of a line that answers a pick or a selection prompt with points: each point
-/// becomes the identifier of the object it picks, and a selection may also take a window (`W`) or a
-/// crossing (`C`) given by its two corners. `None` when the line is not such an answer.
+/// The answer of a line that answers a pick or a selection prompt with points: each point becomes the
+/// object it picks, and a selection may also take a window (`W`) or a
+/// crossing (`C`) given by its two corners, and identifiers beside them. `None` when the line is not such an answer.
 ///
-/// Returns the text and the objects that the windows and crossings could not test.
+/// Returns the answer and the number of objects that the windows and crossings could not test.
 fn picked_text(
     line: &CommandLine,
     cache: &mut PickCache,
@@ -363,7 +363,7 @@ fn picked_text(
     snapshot: &Snapshot,
     transform: &PlaneTransform,
     text: &str,
-) -> Result<Option<(String, u64)>> {
+) -> Result<Option<(PromptInput, u64)>> {
     let Some(prompt) = line.active().and_then(|session| session.prompt()) else {
         return Ok(None);
     };
@@ -418,6 +418,11 @@ fn picked_text(
                 }
             }
             index += 3;
+        } else if let Ok(id) = token.parse::<ObjectId>() {
+            if seen.insert(id) {
+                ids.push(id);
+            }
+            index += 1;
         } else {
             let Some(point) = model(token) else {
                 return Ok(None);
@@ -430,15 +435,13 @@ fn picked_text(
             index += 1;
         }
     }
-    if ids.is_empty() || (!selects && ids.len() > 1) {
-        return Ok(None);
-    }
-    let text = ids
-        .iter()
-        .map(ToString::to_string)
-        .collect::<Vec<_>>()
-        .join(" ");
-    Ok(Some((text, skipped)))
+    let input = match ids.as_slice() {
+        [] => return Ok(None),
+        _ if selects => PromptInput::Selection(ids),
+        [id] => PromptInput::Pick(*id),
+        _ => return Ok(None),
+    };
+    Ok(Some((input, skipped)))
 }
 
 /// A directive of a script: a pick tolerance. A directive is a line of its own, read while no command
@@ -718,12 +721,12 @@ impl Engine {
             &transform,
             text,
         )?;
-        let text = match typed {
-            Some((typed, skipped)) => {
+        let step = match typed {
+            Some((input, skipped)) => {
                 self.skipped += skipped;
-                typed
+                LineStep::Answer(input)
             }
-            None => text.to_owned(),
+            None => LineStep::Submit(text),
         };
         let selection = session.current_selection(&snapshot);
         let localized = BTreeMap::new();
@@ -738,10 +741,7 @@ impl Engine {
         let mut runner = |invocation: Invocation| -> Result<Outcome> {
             Invoker::new(registry).invoke(document, session, invocation)
         };
-        match self
-            .line
-            .drive(&target, LineStep::Submit(&text), &mut runner)?
-        {
+        match self.line.drive(&target, step, &mut runner)? {
             Submitted::Ran(outcome) => Ok(Some(Ran {
                 command: outcome.command,
                 value: outcome.value,
