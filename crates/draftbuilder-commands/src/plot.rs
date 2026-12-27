@@ -91,7 +91,7 @@ pub enum Orientation {
 }
 
 /// Parameters of `draftbuilder.plot.file`.
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, Default, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct PlotParams {
     /// The file to write, inside the session's write roots; its extension, `.pdf`, `.svg`, `.png`,
@@ -312,7 +312,7 @@ pub(crate) fn window(field: &str, [a, b]: [[f64; 2]; 2]) -> Result<[Point2; 2]> 
 }
 
 /// The page of the model space, and whether the area at the scale asked for is larger than the page.
-fn model_page(snapshot: &Snapshot, p: &PlotParams) -> Result<(PlotStream, bool)> {
+pub(crate) fn model_page(snapshot: &Snapshot, p: &PlotParams) -> Result<(PlotStream, bool)> {
     let space = crate::model_space(snapshot).ok_or_else(|| Error::new(codes::NO_MODEL_SPACE))?;
     let (short, long) = p.paper.unwrap_or_default().sides();
     let (width, height) = match p.orientation.unwrap_or_default() {
@@ -378,15 +378,10 @@ fn preview_page(snapshot: &Snapshot, p: &PreviewParams) -> Result<(PlotStream, P
         named => named.clone(),
     };
     let params = PlotParams {
-        path: String::new(),
-        layout: None,
-        layouts: Vec::new(),
-        window: None,
         paper: p.paper,
         orientation: p.orientation,
         scale: p.scale,
-        style_table: None,
-        dpi: None,
+        ..PlotParams::default()
     };
     let (stream, cropped, style_table_missing) = match &layout {
         Some(name) => {
@@ -435,7 +430,11 @@ fn load_images(snapshot: &Snapshot, stream: &mut PlotStream) {
 
 /// The page of the layout named `name`, as its settings say, and whether the plot style table they name is
 /// missing, as in a drawing from a file.
-fn layout_page(snapshot: &Snapshot, name: &str, p: &PlotParams) -> Result<(PlotStream, bool)> {
+pub(crate) fn layout_page(
+    snapshot: &Snapshot,
+    name: &str,
+    p: &PlotParams,
+) -> Result<(PlotStream, bool)> {
     let given = [
         ("window", p.window.is_some()),
         ("paper", p.paper.is_some()),
@@ -489,7 +488,7 @@ fn image(stream: &PlotStream, format: Format, dpi: Option<f64>) -> Result<(Vec<u
 }
 
 /// A bookmark for each page of several layouts, without the control characters a name from a file may hold.
-fn bookmarks(names: &[&String]) -> Vec<OutlineEntry> {
+pub(crate) fn bookmarks(names: &[&String]) -> Vec<OutlineEntry> {
     if names.len() < 2 {
         return Vec::new();
     }

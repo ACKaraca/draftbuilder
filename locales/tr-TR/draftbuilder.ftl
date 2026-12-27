@@ -147,6 +147,7 @@ draftbuilder-tool-units = Birimler
 draftbuilder-tool-audit = Denetle
 draftbuilder-tool-purge = Temizle
 draftbuilder-tool-compare = Karşılaştır
+draftbuilder-tool-publish = Yayımla
 draftbuilder-tool-routine-load = Lisp yükle
 draftbuilder-tool-overkill = Yinelenenleri kaldır
 draftbuilder-tool-undo = Geri Al

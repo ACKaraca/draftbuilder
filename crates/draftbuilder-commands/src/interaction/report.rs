@@ -83,6 +83,16 @@ const MODIFIED: Message = Message {
     message_id: "db-report-compare-modified",
 };
 
+const PUBLISHED: Message = Message {
+    message_id: "db-report-published",
+};
+const NOT_PUBLISHED: Message = Message {
+    message_id: "db-report-not-published",
+};
+const PUBLISHED_WITHOUT: Message = Message {
+    message_id: "db-report-published-without",
+};
+
 fn line(message: Message, args: Vec<(&'static str, String)>) -> HistoryLine {
     HistoryLine {
         role: LineRole::Report,
@@ -191,6 +201,29 @@ fn compared(value: &Value) -> Vec<HistoryLine> {
     out
 }
 
+fn published(value: &Value) -> Vec<HistoryLine> {
+    let list = |key: &str| value.get(key).and_then(Value::as_array);
+    let failed = list("failed").into_iter().flatten().map(|sheet| {
+        let names = ["/drawing", "/layout"].map(|path| at(sheet, path));
+        let name = names.join(" ").trim_end().to_owned();
+        line(
+            NOT_PUBLISHED,
+            vec![("name", name), ("code", at(sheet, "/code"))],
+        )
+    });
+    let mut out: Vec<_> = failed.take(MAX_LISTED).collect();
+    if at(value, "/references_missing") != "0" {
+        let count = at(value, "/references_missing");
+        out.push(line(PUBLISHED_WITHOUT, vec![("count", count)]));
+    }
+    let pages = list("sheets").map_or(0, Vec::len).to_string();
+    out.push(line(
+        PUBLISHED,
+        vec![("path", at(value, "/path")), ("pages", pages)],
+    ));
+    out
+}
+
 /// The lines that tell the result `value` of `command`; none for a command that only changes the
 /// drawing.
 pub(super) fn lines(command: &str, value: &Value) -> Vec<HistoryLine> {
@@ -278,6 +311,7 @@ pub(super) fn lines(command: &str, value: &Value) -> Vec<HistoryLine> {
         }
         crate::block::MANAGE => references(value),
         crate::compare::COMPARE => compared(value),
+        crate::publish::PUBLISH => published(value),
         crate::block::WRITE => vec![line(
             WRITTEN,
             vec![

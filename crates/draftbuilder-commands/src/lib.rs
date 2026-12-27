@@ -49,6 +49,7 @@ pub mod plot;
 pub mod plot_style;
 pub mod precision;
 pub mod property;
+pub mod publish;
 pub mod purge;
 pub mod routine;
 pub mod save;
@@ -104,6 +105,7 @@ pub fn registry() -> Result<Registry> {
     new_drawing::register(&mut registry)?;
     audit::register(&mut registry)?;
     compare::register(&mut registry)?;
+    publish::register(&mut registry)?;
     purge::register(&mut registry)?;
     draw::register(&mut registry)?;
     modify::register(&mut registry)?;

@@ -623,6 +623,12 @@ pub const NAMES: &[Name] = &[
         aliases: &["PRINT"],
     },
     Name {
+        id: "draftbuilder.plot.publish",
+        area: Area::Drawing,
+        typed: Some("PUBLISH"),
+        aliases: &[],
+    },
+    Name {
         id: "draftbuilder.plot.preview",
         area: Area::Plot,
         typed: Some("PREVIEW"),

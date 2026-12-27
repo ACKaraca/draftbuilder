@@ -155,11 +155,12 @@ fn script_file(text: &str) -> Option<&str> {
 }
 
 /// The commands whose `path` prompt takes a file.
-const FILE_PROMPTS: [&str; 11] = [
+const FILE_PROMPTS: [&str; 12] = [
     LOAD,
     ROUTINE_FILE,
     ROUTINE_NEW_FILE,
     crate::compare::COMPARE,
+    crate::publish::PUBLISH,
     crate::image::ATTACH,
     crate::block::ATTACH,
     crate::block::MANAGE,
@@ -476,9 +477,34 @@ impl Controller {
         }
     }
 
+    /// The whole paths of the drawings that PUBLISH asks for; the folder of the drawing for an empty line.
+    fn publish_drawings(&mut self, text: &str) -> Option<String> {
+        let active = self.line.active()?;
+        let asked = active.command().id() == crate::publish::PUBLISH
+            && active.prompt()?.key == crate::publish::DRAWINGS_KEY;
+        if !asked {
+            return None;
+        }
+        let paths: Vec<String> = crate::publish::split(text)
+            .map(|path| self.typed_path(path))
+            .collect();
+        if paths.is_empty() {
+            self.grant_folder();
+            return Some(self.folder.as_ref()?.to_string_lossy().into_owned());
+        }
+        for path in &paths {
+            self.grant_typed_paths(path);
+        }
+        Some(paths.join(";"))
+    }
+
     fn submit(&mut self, document: &Document, text: &str, errors: &mut Vec<ErrorOut>) {
         self.recall = None;
-        let path = self.file_prompt().is_some().then(|| self.typed_path(text));
+        let path = if self.file_prompt().is_some() {
+            Some(self.typed_path(text))
+        } else {
+            self.publish_drawings(text)
+        };
         let text = path.as_deref().unwrap_or(text);
         self.grant_typed_paths(text);
         if text.trim().is_empty() {
