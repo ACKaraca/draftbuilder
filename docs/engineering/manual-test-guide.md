@@ -118,7 +118,8 @@ name it in place of `a.scr`; the drawing has five circles in a row.
 - The window opens DXF and DWG and saves DXF: saving a drawing from a DWG file asks for a new DXF file, and
   the DWG file stays as it was; `DWGOUT` writes a DWG copy. A line above the drawing names the kinds of objects of the file that are missing.
   DWG files of programs other than ours have not been tried yet; reports are welcome.
-- A DXF drawing has no recovery after a crash; the yellow line above the drawing says so. Save often.
+- A DXF drawing has no recovery after a crash; the yellow line above the drawing says so. Save often: the three
+  versions before the last save stay beside the drawing as `<name>.backup-<n>.dxf` (setting `backup.count`, 0 turns them off).
 - There are no dynamic blocks or constraints.
 - A plot goes to PDF, SVG, PNG or TIFF, not to a printer.
 - A dimension style holds the values that the prompts of `DIMSTYLE` ask for and no more after a DXF round trip.
