@@ -327,6 +327,18 @@ fn path_dialogs(builder: &mut ProductBuilder) {
         },
     );
     builder.path_dialog(
+        draftbuilder_commands::publish::PUBLISH,
+        PathDialog {
+            mode: PathMode::Save,
+            title: "db-cmd-publish-label".into(),
+            filters: vec![PathFilter {
+                message_id: "draftbuilder-file-pdf".into(),
+                extensions: vec!["pdf".into()],
+            }],
+            default_name: Some("{document}.pdf".into()),
+        },
+    );
+    builder.path_dialog(
         draftbuilder_commands::hatch::LOAD_PATTERNS,
         PathDialog {
             mode: PathMode::Open,

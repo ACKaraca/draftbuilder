@@ -153,6 +153,7 @@ draftbuilder-tool-units = Units
 draftbuilder-tool-audit = Audit
 draftbuilder-tool-purge = Purge
 draftbuilder-tool-compare = Compare
+draftbuilder-tool-publish = Publish
 draftbuilder-tool-routine-load = Load Lisp
 draftbuilder-tool-overkill = Remove duplicates
 draftbuilder-tool-undo = Undo

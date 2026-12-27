@@ -380,6 +380,12 @@ pub mod codes {
         category: Category::InvalidInput,
         message_id: "db-cmd-routine-answer",
     };
+    /// The folders and files given to print hold no drawing.
+    pub const PUBLISH_EMPTY: ErrorCode = ErrorCode {
+        code: "db.cmd.publish_empty",
+        category: Category::InvalidInput,
+        message_id: "db-cmd-publish-empty",
+    };
     /// A Lisp routine wants to write a file of Lisp routines.
     pub const ROUTINE_FILE: ErrorCode = ErrorCode {
         code: "db.cmd.routine_file",
@@ -467,6 +473,8 @@ pub mod codes {
         ROUTINE_RUNNING,
         ROUTINE_ANSWER,
         ROUTINE_GROUP,
+        ROUTINE_FILE,
+        PUBLISH_EMPTY,
         SCRIPT_DIRECTIVE,
         PICK_NONE,
         DRAWING_NOT_EMPTY,

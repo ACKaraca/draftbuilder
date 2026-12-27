@@ -814,6 +814,14 @@ fn output() -> CommandTab {
                     ),
                     button(
                         Label {
+                            message_id: "draftbuilder-tool-publish",
+                        },
+                        "PUBLISH",
+                        "publish",
+                        ButtonSize::Large,
+                    ),
+                    button(
+                        Label {
                             message_id: "draftbuilder-tool-plot-style",
                         },
                         "PLOTSTYLE",
@@ -1047,6 +1055,7 @@ pub fn icons() -> Vec<(String, String)> {
         "page-setup",
         "plot",
         "plot-style",
+        "publish",
         "distance",
         "area",
         "locate",
