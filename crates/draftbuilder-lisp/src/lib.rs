@@ -18,6 +18,7 @@ pub mod host;
 mod input;
 mod lists;
 mod numbers;
+mod objects;
 pub mod print;
 pub mod reader;
 mod strings;

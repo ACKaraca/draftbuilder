@@ -57,12 +57,18 @@ nothing is selected and no command waits: a command that asks for objects takes 
 | 24 | `TABLE`, `3`, `2`, click a place; then `TABLEDIT`, click the edge of the table, click the title cell, `Doors`, click a cell of the first data row, `2`, click the one below it, `3`, Enter | A table with a title across its three columns and the two numbers |
 | 25 | `MLEADER`, click the photo, click beside it, `Photo of the site`, Enter; then `MLEADEREDIT`, click the new line, `a`, click another place | An arrow from the text to the photo, then a second one from the same text |
 | 26 | Move and erase something in `plan.dxf` without saving, then `COMPARE`, Enter, choose `plan.dxf`; then press Escape | What is new or changed is colored, what only the saved file has is red, and the command line lists the differences; Escape takes the colors away |
-| 27 | Save the four lines below as `bolt.lsp`; `APPLOAD`, Enter, choose it; then `BOLT`, click two places, `8`; then Enter, Escape | The command line names the new command `BOLT`; it asks with a rubber line, and draws a line with a circle at each end; Enter asks again and Escape ends it. `U` takes the whole bolt back |
+| 27 | Save the first four lines below as `bolt.lsp`; `APPLOAD`, Enter, choose it; then `BOLT`, click two places, `8`; then Enter, Escape | The command line names the new command `BOLT`; it asks with a rubber line, and draws a line with a circle at each end; Enter asks again and Escape ends it. `U` takes the whole bolt back |
+| 28 | Add the last five lines below to the file and load it again; then `BIGGER`, select a few circles and lines with a window, Enter | Only the circles become red and twice as large, and one `U` takes it back |
 
 ```lisp
 (defun c:bolt (/ a b r)
   (setq a (getpoint "First hole: ") b (getpoint a "Second hole: ") r (getreal "Radius: "))
   (command "LINE" a b "") (command "CIRCLE" a r) (command "CIRCLE" b r)
+  (princ))
+(defun c:bigger (/ s i d)
+  (setq s (ssget '((0 . "CIRCLE"))) i 0)
+  (repeat (if s (sslength s) 0) (setq d (entget (ssname s i)) i (1+ i))
+    (entmod (append (subst (cons 40 (* 2 (cdr (assoc 40 d)))) (assoc 40 d) d) '((62 . 1)))))
   (princ))
 ```
 

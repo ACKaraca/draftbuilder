@@ -12,9 +12,22 @@
 //! | `command.prompt` | `text`, one answer of the command line | `null` |
 //! | `command.pause` | none: the user gives the next answer of the command | `null` |
 //! | `command.cancel` | none | `null` |
-//! | `input.get` | `kind`, `prompt`, `base`, `bits`, `keywords`, `spaces` | `null` for Enter, or `point`, `number`, `text`, or `object` with `point` |
+//! | `input.get` | `kind`, `prompt`, `base`, `bits`, `keywords`, `spaces` | `null` for Enter, or `point`, `number`, `text`, `objects`, or `object` with `point` |
 //! | `settings.get` | `name` | `value`, or `null` for a setting that does not exist |
 //! | `settings.set` | `name`, `text` | whether the setting exists |
+//! | `object.read` | `object`, `extended`: whether to read the extended data | the record, or `null` for an object that is gone |
+//! | `object.write` | `object`, `record` | whether the object exists |
+//! | `object.make` | `records`: the object, then its vertices or attributes | the new object |
+//! | `object.erase` | `object` | whether it was erased |
+//! | `object.next` | `object`, absent for the first one | the object after it, or `null` |
+//! | `object.last` | none | the object drawn last in the current space, or `null` |
+//! | `object.find` | `handle` | the object, or `null` |
+//! | `object.select` | `method`; `points` or `objects` as the method needs; `filter`, a list of groups | the objects |
+//! | `table.names` | `table`, such as `LAYER` | the names of its definitions |
+//! | `table.read` | `table`, `name` | the record, or `null` |
+//!
+//! A record is `[type, groups]` and a group `[code, value]`, with the codes of a DXF file, a point as one
+//! list and angles in radians. An object is named by a text that only the application reads.
 //!
 //! After `routine.finish` the process asks for the next text, and what was defined stays. The application
 //! may send `routine.interrupt` at any time, which ends the text that runs with an error.
@@ -81,6 +94,12 @@ pub trait Host {
     /// # Errors
     /// When the setting refuses the value.
     fn set_setting(&mut self, name: &str, text: &str) -> Result<bool>;
+
+    /// Sends one of the `object` and `table` requests.
+    ///
+    /// # Errors
+    /// When the drawing refuses it.
+    fn object(&mut self, method: &str, params: &Json) -> Result<Json>;
 }
 
 /// The application at the other end of two streams.
@@ -169,6 +188,10 @@ impl<W: Write> Host for &RefCell<Remote<W>> {
             .borrow_mut()
             .ask("settings.set", &json!({"name": name, "text": text}))?;
         Ok(answer == true)
+    }
+
+    fn object(&mut self, method: &str, params: &Json) -> Result<Json> {
+        self.borrow_mut().ask(method, params)
     }
 }
 

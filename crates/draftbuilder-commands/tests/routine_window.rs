@@ -279,6 +279,34 @@ fn an_object_is_picked_and_given_to_a_command() {
 }
 
 #[test]
+fn the_user_selects_objects_until_enter() {
+    let mut w = Window::new();
+    for y in [0, 5, 10] {
+        w.submit(&format!("(command \"LINE\" '(0 {y}) '(10 {y}) \"\")"));
+    }
+    w.submit("(setq s (ssget '((8 . \"0\"))))");
+    assert!(w.controller.routine_running());
+    w.click(5.0, 0.0);
+    w.click(5.0, 10.0);
+    assert!(w.controller.routine_running());
+    w.submit("");
+    assert!(!w.controller.routine_running());
+    w.submit("(command \"ERASE\" s \"\")");
+    assert_eq!(w.errors(), [""; 0]);
+    assert_eq!(w.segments(), [([0.0, 5.0], [10.0, 5.0])]);
+    // Enter without an object.
+    w.submit("(setq s (ssget))");
+    let out = w.submit("");
+    assert_eq!(last(&out), "db-routine-printed nil");
+    // By a method that is typed.
+    w.submit("(sslength (ssget))");
+    w.submit("all");
+    let out = w.submit("");
+    assert_eq!(last(&out), "db-routine-printed 1");
+    assert_eq!(w.errors(), [""; 0]);
+}
+
+#[test]
 fn a_pause_gives_the_command_to_the_user_for_one_answer() {
     let mut w = Window::new();
     w.submit("(progn (command \"LINE\" '(0 0) pause '(20 0) \"\") (princ \"done\") (princ))");

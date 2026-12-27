@@ -8,7 +8,7 @@ vocabulary, scripts and Lisp routines. Rust only; depends on `arc-core`, never o
 
 The M1 drawing, modify, selection, layer, precision, settings, script and interaction code exists in
 `draftbuilder-commands`, with the CLI and the windowed application over it, on one pinned
-`arc-core`. Lisp routines run in the CLI and in the window (language, commands, settings and questions); toolsets are still specifications. Read in this order:
+`arc-core`. Lisp routines run in the CLI and in the window (language, commands, settings, questions, objects and selection sets); toolsets are still specifications. Read in this order:
 [docs/README.md](docs/README.md), then the product vision, the capability index and the
 architecture documents it links (overview, domain model, DWG compatibility, command line), and
 [docs/adr/](docs/adr/README.md).
