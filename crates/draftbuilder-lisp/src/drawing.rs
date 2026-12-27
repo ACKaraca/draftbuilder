@@ -2,7 +2,7 @@
 
 use serde_json::Value as Json;
 
-use crate::error::{Error, Result, VALUE};
+use crate::error::Result;
 use crate::eval::{Builtin, Interpreter, MANY, builtin};
 use crate::strings::text;
 use crate::value::{Value, number};
@@ -59,10 +59,8 @@ fn command(i: &mut Interpreter<'_>, a: &[Value]) -> Result<Value> {
         }
         let typed = spell(i, argument)?;
         if typed == "\\" {
-            return Err(Error::new(
-                VALUE,
-                "COMMAND: a pause needs a user, and this run has none",
-            ));
+            i.host.pause()?;
+            continue;
         }
         i.host.command(&typed)?;
     }

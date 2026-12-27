@@ -25,5 +25,8 @@ schemars = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 
+[dev-dependencies]
+draftbuilder-lisp = { path = "../draftbuilder-lisp" }
+
 [lints]
 workspace = true

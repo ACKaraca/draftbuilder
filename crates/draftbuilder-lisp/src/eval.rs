@@ -2,7 +2,7 @@
 
 use std::rc::Rc;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicU8, Ordering};
 
 use crate::error::{ARGUMENTS, Error, FUNCTION, Kind, LIMIT, Result, STOPPED, TYPE};
 use crate::host::Host;
@@ -47,12 +47,41 @@ pub struct Special {
     pub run: fn(&mut Interpreter<'_>, &Value) -> Result<Value>,
 }
 
+/// A request to a running routine from outside, which it sees at its next step.
+#[derive(Debug, Default)]
+pub struct Signal(AtomicU8);
+
+const INTERRUPT: u8 = 1;
+const STOP: u8 = 2;
+
+impl Signal {
+    /// Ends the run for good: the routine cannot catch it.
+    pub fn stop(&self) {
+        self.0.store(STOP, Ordering::Relaxed);
+    }
+
+    /// Ends the call that runs now with an error. What was defined stays, so the next call can run.
+    pub fn interrupt(&self) {
+        // A stop is not taken back.
+        let _ = self
+            .0
+            .compare_exchange(0, INTERRUPT, Ordering::Relaxed, Ordering::Relaxed);
+    }
+
+    /// Takes back an interrupt that no call has seen.
+    pub(crate) fn clear(&self) {
+        let _ = self
+            .0
+            .compare_exchange(INTERRUPT, 0, Ordering::Relaxed, Ordering::Relaxed);
+    }
+}
+
 /// The interpreter of one drawing: its symbols and their values.
 pub struct Interpreter<'h> {
     pub(crate) symbols: Symbols,
     values: Vec<Value>,
     pub(crate) host: &'h mut dyn Host,
-    stop: Arc<AtomicBool>,
+    signal: Arc<Signal>,
     depth: usize,
     /// How many `vl-catch-all-apply` calls are running.
     catching: usize,
@@ -62,6 +91,8 @@ pub struct Interpreter<'h> {
     error_symbol: u32,
     /// The settings that DraftBuilder does not have, with the values a routine gave them.
     pub(crate) unknown_settings: std::collections::BTreeMap<String, Value>,
+    /// What `initget` said for the next question.
+    pub(crate) restriction: Option<(i32, String)>,
 }
 
 impl std::fmt::Debug for Interpreter<'_> {
@@ -90,11 +121,11 @@ fn split_parameters(value: &Value, symbols: &Symbols) -> Result<(Vec<u32>, Vec<u
 }
 
 impl<'h> Interpreter<'h> {
-    /// An interpreter with the library. Setting `stop` ends a running routine.
+    /// An interpreter with the library. `signal` ends a running routine.
     ///
     /// # Errors
     /// None in practice: the library has fewer symbols than the limit.
-    pub fn new(host: &'h mut dyn Host, stop: Arc<AtomicBool>) -> Result<Self> {
+    pub fn new(host: &'h mut dyn Host, signal: Arc<Signal>) -> Result<Self> {
         let mut symbols = Symbols::default();
         let truth = Value::Symbol(symbols.intern("T")?);
         let error_symbol = symbols.intern("*ERROR*")?;
@@ -102,13 +133,14 @@ impl<'h> Interpreter<'h> {
             symbols,
             values: Vec::new(),
             host,
-            stop,
+            signal,
             depth: 0,
             catching: 0,
             telling: false,
             truth: truth.clone(),
             error_symbol,
             unknown_settings: std::collections::BTreeMap::new(),
+            restriction: None,
         };
         interpreter.define("T", truth)?;
         interpreter.define("PI", Value::Real(std::f64::consts::PI))?;
@@ -122,6 +154,7 @@ impl<'h> Interpreter<'h> {
             crate::lists::PATHS,
             crate::strings::FUNCTIONS,
             crate::drawing::FUNCTIONS,
+            crate::input::FUNCTIONS,
             FUNCTIONS,
         ] {
             for builtin in table {
@@ -180,13 +213,30 @@ impl<'h> Interpreter<'h> {
 
     /// Refuses to go on when the run was stopped or holds too much memory.
     pub(crate) fn check(&self) -> Result<()> {
-        if self.stop.load(Ordering::Relaxed) {
-            return Err(Error::of_kind(Kind::Fatal, STOPPED, "stopped"));
+        match self.signal.0.load(Ordering::Relaxed) {
+            0 => {}
+            INTERRUPT => {
+                self.signal.clear();
+                return Err(Error::new(STOPPED, "stopped"));
+            }
+            _ => return Err(Error::of_kind(Kind::Fatal, STOPPED, "stopped")),
         }
         if live_bytes() > MAX_LIVE_BYTES {
             return Err(Error::of_kind(Kind::Fatal, LIMIT, "out of memory"));
         }
         Ok(())
+    }
+
+    /// The names of the commands the routines defined: the functions named `C:NAME`, without the
+    /// prefix, in the order they were first named.
+    #[must_use]
+    pub fn commands(&self) -> Vec<&str> {
+        self.values
+            .iter()
+            .zip(0..)
+            .filter(|(value, _)| matches!(value, Value::Lambda(_)))
+            .filter_map(|(_, symbol)| self.symbols.name(symbol).strip_prefix("C:"))
+            .collect()
     }
 
     /// Reads and evaluates `text`, the routine named `name`, and returns its last value.

@@ -26,6 +26,7 @@ pub mod chrome;
 mod display;
 pub mod interaction;
 mod preview;
+pub mod routine;
 pub mod tabs;
 
 /// The viewport panel.
@@ -88,6 +89,7 @@ pub fn product(clock: Arc<dyn Clock>, owner: LockOwner) -> Result<Product> {
         .with_types(draftbuilder_commands::types()?)
         .with_commands(draftbuilder_commands::registry()?);
     arc_app::commands::register(builder.commands_mut())?;
+    draftbuilder_commands::interaction::register_load(builder.commands_mut())?;
     builder.last_objects(draftbuilder_commands::last_objects);
     builder.new_document_command(draftbuilder_commands::new_drawing::ID);
     let messages = localizer(&os_locales()).ok().map(Arc::new);
@@ -263,6 +265,7 @@ pub fn os_locales() -> Vec<String> {
 }
 
 /// The file windows of the commands that ask for a file.
+#[expect(clippy::too_many_lines, reason = "one entry for each file window")]
 fn path_dialogs(builder: &mut ProductBuilder) {
     builder.path_dialog(
         draftbuilder_commands::plot::PLOT,
@@ -298,6 +301,18 @@ fn path_dialogs(builder: &mut ProductBuilder) {
             filters: vec![PathFilter {
                 message_id: "draftbuilder-file-pat".into(),
                 extensions: vec!["pat".into()],
+            }],
+            default_name: None,
+        },
+    );
+    builder.path_dialog(
+        draftbuilder_commands::interaction::LOAD,
+        PathDialog {
+            mode: PathMode::Open,
+            title: "db-routine-load-label".into(),
+            filters: vec![PathFilter {
+                message_id: "draftbuilder-file-lsp".into(),
+                extensions: vec!["lsp".into()],
             }],
             default_name: None,
         },

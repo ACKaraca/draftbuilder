@@ -15,15 +15,15 @@
 //! routine.
 
 use std::io::{BufRead, Read, Write};
-use std::path::Path;
+use std::path::PathBuf;
 
 use arc_base::{Error, Result};
-use arc_command::{Accept, Invocation, Invoker, Registry, Session};
+use arc_command::{Accept, Invocation, Invoker, Permission, Registry, Session};
 use arc_doc::Document;
 use serde_json::{Value, json};
 
 use crate::error::codes;
-use crate::script::{self, Engine, Failure, Report};
+use crate::script::{self, Engine, Failure, Place, Report};
 use crate::vocabulary::history_words as words;
 
 /// The longest request, in bytes (64 MiB).
@@ -32,24 +32,31 @@ pub const MAX_REQUEST_BYTES: u64 = 64 * 1024 * 1024;
 /// The most answers a routine may type in one run.
 pub const MAX_ANSWERS: usize = 10_000_000;
 
-/// How a request ended.
-enum Reply {
-    /// The answer.
+/// What the application does with a request.
+pub(crate) enum Reply {
+    /// Sends this answer.
     Answer(Value),
-    /// The routine is over: it failed with this code and text, or it did not.
-    Finish(Option<(String, String)>),
+    /// Sends the next text to run.
+    Source,
+    /// Shows this text.
+    Print(String),
+    /// Lets the user give the next answer of the command that waits.
+    Pause,
+    /// Asks the user; the parameters say what for.
+    Input(Value),
+    /// The text ran to its end, or failed with a code and a text. The names of the commands that are
+    /// defined now follow.
+    Finish(Option<(String, String)>, Vec<String>),
 }
 
-/// The application's side of one run.
-struct Run<'a> {
-    engine: Engine<'a>,
-    report: Report,
-    name: &'a str,
-    text: &'a str,
+/// The command line of one run and what it did.
+pub(crate) struct Run {
+    pub(crate) engine: Engine,
+    pub(crate) report: Report,
+    /// The folder of the file names that name none.
+    folder: Option<PathBuf>,
     /// Whether the last answer started `UNDO`, so the next one says what it does.
     undoing: bool,
-    /// Shows the output of the routine.
-    print: &'a mut dyn FnMut(&str),
 }
 
 fn protocol() -> Error {
@@ -69,30 +76,81 @@ fn plain_word(typed: &str) -> String {
         .to_ascii_uppercase()
 }
 
-impl Run<'_> {
-    fn answer(&mut self, session: &mut Session, method: &str, params: &Value) -> Result<Reply> {
+/// Runs a command of the settings; `None` when the setting does not exist.
+fn setting(
+    place: Place<'_>,
+    session: &mut Session,
+    id: &str,
+    params: Value,
+) -> Result<Option<Value>> {
+    let invocation = Invocation {
+        seed: place.seed,
+        ..Invocation::new(id, params)
+    };
+    match Invoker::new(place.registry).invoke(place.document, session, invocation) {
+        Ok(outcome) => Ok(Some(outcome.value)),
+        Err(error) if error.code() == crate::settings::codes::SETTING_UNKNOWN.code => Ok(None),
+        Err(error) => Err(error),
+    }
+}
+
+impl Run {
+    pub(crate) fn new(folder: Option<PathBuf>) -> Self {
+        Self {
+            engine: Engine::new(),
+            report: Report::default(),
+            folder,
+            undoing: false,
+        }
+    }
+
+    /// The text of the routine file `path`; a name without an ending is a `.lsp` file.
+    fn source(&self, session: &Session, path: &str) -> Result<String> {
+        if !session.permissions.contains(&Permission::FileRead) {
+            return Err(Error::new(arc_command::error::codes::PERMISSION_DENIED)
+                .with_detail("permission", "file_read"));
+        }
+        let mut file = PathBuf::from(path);
+        if file.extension().is_none() {
+            file.set_extension("lsp");
+        }
+        if let Some(folder) = &self.folder {
+            file = folder.join(file);
+        }
+        script::read(&session.roots, &file)
+    }
+
+    pub(crate) fn answer(
+        &mut self,
+        place: Place<'_>,
+        session: &mut Session,
+        method: &str,
+        params: &Value,
+    ) -> Result<Reply> {
         Ok(Reply::Answer(match method {
             "routine.source" => match params.get("path") {
-                None => json!({"name": self.name, "text": self.text}),
+                None => return Ok(Reply::Source),
                 Some(_) => {
                     let path = text_of(params, "path")?;
-                    let text = script::read(&session.roots, Path::new(path))?;
-                    json!({"name": path, "text": text})
+                    json!({"name": path, "text": self.source(session, path)?})
                 }
             },
-            "routine.print" => {
-                (self.print)(text_of(params, "text")?);
-                Value::Null
-            }
+            "routine.print" => return Ok(Reply::Print(text_of(params, "text")?.to_owned())),
             "routine.finish" => {
                 let failure = &params["failure"];
                 let field = |name: &str| failure[name].as_str().unwrap_or_default().to_owned();
+                let commands = params["commands"].as_array().into_iter().flatten();
                 return Ok(Reply::Finish(
                     (!failure.is_null()).then(|| (field("code"), field("text"))),
+                    commands
+                        .filter_map(|name| name.as_str().map(str::to_owned))
+                        .collect(),
                 ));
             }
+            "input.get" => return Ok(Reply::Input(params.clone())),
+            "command.pause" => return Ok(Reply::Pause),
             "command.prompt" => {
-                self.typed(session, text_of(params, "text")?)?;
+                self.typed(place, session, text_of(params, "text")?)?;
                 Value::Null
             }
             "command.cancel" => {
@@ -102,7 +160,7 @@ impl Run<'_> {
             }
             "settings.get" => {
                 let params = json!({"name": text_of(params, "name")?});
-                match self.setting(session, "draftbuilder.settings.get", params)? {
+                match setting(place, session, "draftbuilder.settings.get", params)? {
                     Some(value) => json!({"value": value["value"]}),
                     None => Value::Null,
                 }
@@ -110,30 +168,15 @@ impl Run<'_> {
             "settings.set" => {
                 let (name, value) = (text_of(params, "name")?, text_of(params, "text")?);
                 let params = json!({"name": name, "value": value});
-                let set = self.setting(session, "draftbuilder.settings.set", params)?;
+                let set = setting(place, session, "draftbuilder.settings.set", params)?;
                 json!(set.is_some())
             }
             _ => return Err(protocol()),
         }))
     }
 
-    /// Runs a command of the settings; `None` when the setting does not exist.
-    fn setting(&self, session: &mut Session, id: &str, params: Value) -> Result<Option<Value>> {
-        let invocation = Invocation {
-            seed: self.engine.seed,
-            ..Invocation::new(id, params)
-        };
-        let ran =
-            Invoker::new(self.engine.registry).invoke(self.engine.document, session, invocation);
-        match ran {
-            Ok(outcome) => Ok(Some(outcome.value)),
-            Err(error) if error.code() == crate::settings::codes::SETTING_UNKNOWN.code => Ok(None),
-            Err(error) => Err(error),
-        }
-    }
-
     /// Gives one answer of a `command` call to the command line.
-    fn typed(&mut self, session: &mut Session, typed: &str) -> Result<()> {
+    fn typed(&mut self, place: Place<'_>, session: &mut Session, typed: &str) -> Result<()> {
         if self.report.lines >= MAX_ANSWERS {
             return Err(script::limit("routine_answers", MAX_ANSWERS));
         }
@@ -158,7 +201,9 @@ impl Run<'_> {
                 return Ok(());
             }
             let lines = self.report.lines;
-            return self.engine.step(session, typed, lines, &mut self.report);
+            return self
+                .engine
+                .step(place, session, typed, lines, &mut self.report);
         };
         // `_Close` names the option `Close` in every language.
         let options = active.prompt().is_some_and(|prompt| {
@@ -172,7 +217,8 @@ impl Run<'_> {
             .filter(|rest| options && rest.starts_with(char::is_alphanumeric))
             .unwrap_or(typed);
         let lines = self.report.lines;
-        self.engine.step(session, typed, lines, &mut self.report)
+        self.engine
+            .step(place, session, typed, lines, &mut self.report)
     }
 }
 
@@ -202,45 +248,74 @@ fn request(input: &mut impl BufRead) -> Result<Option<Value>> {
         .map_err(|_| protocol())
 }
 
+/// The line that answers the request `id`.
+pub(crate) fn response(id: &Value, result: Result<Value>) -> String {
+    match result {
+        Ok(result) => json!({"jsonrpc": "2.0", "id": id, "result": result}),
+        Err(error) => json!({"jsonrpc": "2.0", "id": id, "error": {
+            "code": -32000, "message": error_text(&error), "data": {"code": error.code()},
+        }}),
+    }
+    .to_string()
+}
+
+/// The error of a routine that failed with `code` and `text`.
+pub(crate) fn failed(code: String, text: String) -> Error {
+    Error::new(codes::ROUTINE_FAILED)
+        .with_arg("text", text)
+        .with_detail("reason", code)
+}
+
+/// The method and the parameters of a request.
+pub(crate) fn method_of(message: &Value) -> Result<(&str, &Value)> {
+    let method = message["method"].as_str().ok_or_else(protocol)?;
+    Ok((method, &message["params"]))
+}
+
+/// Takes back the changes of the group a run opened, and returns `error`, the first error and so the one
+/// to tell. A rollback that fails as well is named in it.
+pub(crate) fn take_back(document: &Document, error: Error) -> Error {
+    match document.fail_group().wait() {
+        Ok(_) => error,
+        Err(rollback) => error.with_detail("rollback", rollback.code()),
+    }
+}
+
 /// Answers the requests of the routine until it ends.
 fn converse(
-    run: &mut Run<'_>,
+    run: &mut Run,
+    place: Place<'_>,
     session: &mut Session,
+    (name, text): (&str, &str),
     input: &mut impl BufRead,
     output: &mut impl Write,
+    print: &mut dyn FnMut(&str),
 ) -> Result<()> {
     let stopped = || Error::new(codes::ROUTINE_STOPPED);
     loop {
         let message = request(input)?.ok_or_else(stopped)?;
-        let method = message["method"].as_str().ok_or_else(protocol)?;
-        let reply = run.answer(session, method, &message["params"]);
-        let ended = match &reply {
-            Ok(Reply::Finish(failure)) => Some(failure.clone()),
-            _ => None,
-        };
-        let id = &message["id"];
-        let line = match reply {
-            Ok(Reply::Answer(result)) => json!({"jsonrpc": "2.0", "id": id, "result": result}),
-            Ok(Reply::Finish(_)) => json!({"jsonrpc": "2.0", "id": id, "result": null}),
-            Err(error) => json!({"jsonrpc": "2.0", "id": id, "error": {
-                "code": -32000, "message": error_text(&error), "data": {"code": error.code()},
-            }}),
-        };
-        let sent = writeln!(output, "{line}").and_then(|()| output.flush());
-        match ended {
-            Some(None) => return run.engine.pending().map_or(Ok(()), Err),
-            Some(Some((code, text))) => {
-                return Err(Error::new(codes::ROUTINE_FAILED)
-                    .with_arg("text", text)
-                    .with_detail("reason", code));
+        let (method, params) = method_of(&message)?;
+        let result = match run.answer(place, session, method, params) {
+            Ok(Reply::Answer(value)) => Ok(value),
+            Ok(Reply::Source) => Ok(json!({"name": name, "text": text})),
+            Ok(Reply::Print(text)) => {
+                print(&text);
+                Ok(Value::Null)
             }
-            None => sent.map_err(|e| stopped().with_source(e))?,
-        }
+            Ok(Reply::Pause | Reply::Input(_)) => Err(Error::new(codes::ROUTINE_NO_USER)),
+            Ok(Reply::Finish(None, _)) => return run.engine.pending().map_or(Ok(()), Err),
+            Ok(Reply::Finish(Some((code, text)), _)) => return Err(failed(code, text)),
+            Err(error) => Err(error),
+        };
+        writeln!(output, "{}", response(&message["id"], result))
+            .and_then(|()| output.flush())
+            .map_err(|e| stopped().with_source(e))?;
     }
 }
 
 /// Runs the routine `text`, named `name` in its errors, in the process at the other end of `input` and
-/// `output`, on `document` with `session`. What the routine prints goes to `print`.
+/// `output`, on `document` with `session`. What the routine prints goes to `print`. There is no user to
+/// ask, so a routine that asks for something fails.
 ///
 /// The changes are one undo step. When the report has a failure, there are none.
 #[expect(clippy::too_many_arguments, reason = "the parts of one run")]
@@ -248,35 +323,26 @@ pub fn serve(
     document: &Document,
     registry: &Registry,
     session: &mut Session,
-    (name, text): (&str, &str),
+    routine: (&str, &str),
     seed: u64,
     input: &mut impl BufRead,
     output: &mut impl Write,
     print: &mut dyn FnMut(&str),
 ) -> Report {
-    let mut run = Run {
-        engine: Engine::new(document, registry, seed),
-        report: Report::default(),
-        name,
-        text,
-        undoing: false,
-        print,
+    let mut run = Run::new(None);
+    let place = Place {
+        document,
+        registry,
+        seed,
     };
     let result = document
-        .begin_group(name)
+        .begin_group(routine.0)
         .wait()
-        .and_then(|_| converse(&mut run, session, input, output));
+        .and_then(|_| converse(&mut run, place, session, routine, input, output, print));
     let command = script::waiting_command(&run.engine.line);
-    run.engine.line.cancel();
     let result = match result {
         Ok(()) => document.end_group().wait().map(|_| ()),
-        Err(error) => {
-            // The first error is the one to tell; a rollback that fails as well is named in it.
-            Err(match document.fail_group().wait() {
-                Ok(_) => error,
-                Err(rollback) => error.with_detail("rollback", rollback.code()),
-            })
-        }
+        Err(error) => Err(take_back(document, error)),
     };
     let mut report = run.report;
     report.skipped = run.engine.skipped;

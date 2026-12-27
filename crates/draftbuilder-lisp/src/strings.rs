@@ -389,7 +389,8 @@ fn prin1_text(i: &mut Interpreter<'_>, a: &[Value]) -> Result<Value> {
     Ok(Value::text(i.print(&a[0], true)))
 }
 
-/// Prints the first argument and returns it. Without an argument nothing is printed.
+/// Prints the first argument and returns it. Without an argument it returns the symbol that prints as
+/// nothing, so that a routine that ends with it shows no value.
 fn show(i: &mut Interpreter<'_>, a: &[Value], quoted: bool) -> Result<Value> {
     match a.first() {
         Some(value) => {
@@ -397,7 +398,7 @@ fn show(i: &mut Interpreter<'_>, a: &[Value], quoted: bool) -> Result<Value> {
             i.host.print(&text)?;
             Ok(value.clone())
         }
-        None => Ok(Value::Nil),
+        None => i.symbols.intern("").map(Value::Symbol),
     }
 }
 

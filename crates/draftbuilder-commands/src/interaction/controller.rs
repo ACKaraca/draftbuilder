@@ -1,6 +1,8 @@
 //! The controller: owns the command line of a document and the state of the pointer, selection
 //! and dynamic input, and turns each [`Event`] into the next [`Outputs`].
 
+mod routine;
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
@@ -37,6 +39,8 @@ use crate::settings;
 use crate::settings::store::Values;
 use crate::tolerance::drafting;
 use crate::vocabulary::SCRIPT_WORD;
+
+pub use routine::{LOAD, LOAD_WORD, Received, RoutineProcess, StartRoutines, register_load};
 
 /// The command whose point prompt reads typed points for a waiting modifier: a single point, with
 /// no other effect.
@@ -117,6 +121,8 @@ pub struct Controller {
     compared: Option<(u64, Arc<[Shown]>)>,
     /// The current space at the last outputs.
     space: Option<ObjectId>,
+    /// The Lisp routines of the drawing.
+    routines: routine::Routines,
 }
 
 const TRIM: &str = "draftbuilder.modify.trim";
@@ -144,7 +150,8 @@ fn script_file(text: &str) -> Option<&str> {
 }
 
 /// The commands whose `path` prompt takes a file.
-const FILE_PROMPTS: [&str; 8] = [
+const FILE_PROMPTS: [&str; 9] = [
+    LOAD,
     crate::compare::COMPARE,
     crate::image::ATTACH,
     crate::block::ATTACH,
@@ -168,8 +175,10 @@ impl Controller {
     pub fn new() -> Result<Self> {
         let session = Session::new(Surface::CommandLine, [Permission::Read, Permission::Edit])
             .with_last_hook(Some(Arc::new(crate::last_objects)));
+        let mut registry = crate::registry()?;
+        routine::register(&mut registry)?;
         Ok(Self {
-            registry: crate::registry()?,
+            registry,
             session,
             line: CommandLine::new(),
             resolver: Resolver::default(),
@@ -192,6 +201,7 @@ impl Controller {
             previewed: false,
             compared: None,
             space: None,
+            routines: routine::Routines::default(),
         })
     }
 
@@ -260,7 +270,7 @@ impl Controller {
     }
 
     /// Whether the controller holds state a clear (Escape without a command) removes: a pending
-    /// window or a locked dynamic field.
+    /// window, a locked dynamic field or a running routine.
     #[must_use]
     pub fn busy(&self) -> bool {
         self.window.is_some()
@@ -268,6 +278,7 @@ impl Controller {
             || self.acquire.pending()
             || self.gather.pending()
             || self.compared.is_some()
+            || self.routine_running()
     }
 
     /// The window's state for `document` after the document changed outside the controller (a
@@ -300,6 +311,10 @@ impl Controller {
         picker: &dyn ObjectPicker,
     ) -> Outputs {
         let mut errors = Vec::new();
+        if self.refused_by_routine(&event) {
+            errors.push(error_out(&Error::new(codes::ROUTINE_RUNNING)));
+            return self.outputs(document, errors);
+        }
         match event {
             Event::Submit(text) => self.submit(document, &text, &mut errors),
             Event::Escape => self.escape(document, &mut errors),
@@ -328,6 +343,21 @@ impl Controller {
             }
         }
         self.outputs(document, errors)
+    }
+
+    /// Whether a routine keeps `event` from the drawing: while it works it takes none but Escape, and while
+    /// it waits its undo step is open, so the history does not move.
+    fn refused_by_routine(&self, event: &Event) -> bool {
+        match event {
+            Event::Submit(_)
+            | Event::Click { .. }
+            | Event::ShiftClick { .. }
+            | Event::Lasso { .. }
+            | Event::Option(_)
+            | Event::Undo => self.routine_works(),
+            Event::Redo | Event::History(_) => self.routine_running(),
+            _ => false,
+        }
     }
 
     fn next_seed(&mut self) -> u64 {
@@ -369,7 +399,7 @@ impl Controller {
         let mut changed = false;
         // The whole line too: the answer to a path prompt may hold spaces.
         for token in std::iter::once(text.trim()).chain(text.split_whitespace()) {
-            let path = std::path::Path::new(token.trim_matches(['"', '\'']));
+            let path = std::path::Path::new(token.trim_matches(['"', '\'', '(', ')']));
             let looks_like_path =
                 path.extension().is_some() || token.contains('/') || token.contains('\\');
             if !looks_like_path {
@@ -427,7 +457,9 @@ impl Controller {
         let text = path.as_deref().unwrap_or(text);
         self.grant_typed_paths(text);
         if text.trim().is_empty() {
-            self.empty_line(document, errors);
+            if !self.submit_answer("", errors) {
+                self.empty_line(document, errors);
+            }
             return;
         }
         self.history.push(HistoryLine {
@@ -442,6 +474,12 @@ impl Controller {
                 Ok(request) => self.history(document, request, errors),
                 Err(error) => errors.push(error_out(&error)),
             }
+            return;
+        }
+        if self.submit_answer(text, errors) {
+            return;
+        }
+        if self.line.active().is_none() && self.submit_routine(document, text, errors) {
             return;
         }
         if self.line.active().is_none()
@@ -573,6 +611,9 @@ impl Controller {
             }
             let result = self.with_line(document, |line, target| line.submit(target, ""));
             self.settle(document, result, errors);
+            return;
+        }
+        if self.repeat_routine(document, errors) {
             return;
         }
         let Some(command) = self.line.last().map(|last| last.command.clone()) else {
@@ -757,6 +798,17 @@ impl Controller {
         match push_result(errors, result) {
             Some(Submitted::Ran(outcome)) => {
                 let command = outcome.command;
+                if command == routine::ASK {
+                    self.take_question(document, &outcome.value, errors);
+                    return;
+                }
+                if command == LOAD {
+                    self.command_ended();
+                    let file = outcome.value["path"].as_str().unwrap_or_default();
+                    self.load_routine(document, file, errors);
+                    return;
+                }
+                self.forget_routine();
                 self.history.push(HistoryLine {
                     role: LineRole::Command,
                     text: command.clone(),
@@ -778,6 +830,10 @@ impl Controller {
                     return;
                 }
                 self.command_ended();
+                if self.routine_running() {
+                    self.pause_ran();
+                    return;
+                }
                 if command == OFFSET && self.repeat.is_none() {
                     self.repeat = Some(Repeat::default());
                 }
@@ -929,7 +985,7 @@ impl Controller {
             return;
         };
         let id = session.command().id();
-        if id != TRIM && id != EXTEND {
+        if (id != TRIM && id != EXTEND) || self.routine_running() {
             return;
         }
         let Some(key) = session.prompt().map(|p| p.key.clone()) else {
@@ -1002,6 +1058,9 @@ impl Controller {
             return;
         }
         if self.window.take().is_some() {
+            return;
+        }
+        if self.escape_routine(document, errors) {
             return;
         }
         if self.line.active().is_some() {
@@ -1168,7 +1227,7 @@ impl Controller {
     /// controller on the same document would otherwise find its commands grouped. An error from the
     /// document is not reported, since a group the document no longer holds is closed already.
     pub fn close_groups(&mut self, document: &Document) -> usize {
-        let mut closed = 0;
+        let mut closed = usize::from(self.close_routines(document));
         while self.open_groups > 0 {
             let _ = document.end_group().wait();
             self.open_groups -= 1;
@@ -1919,7 +1978,7 @@ impl Controller {
         let base = self.point_base();
         // The rubber line starts at a point this command took, never at the last point of an
         // earlier command.
-        let band_base = self.band_base();
+        let band_base = self.question_base(document).or_else(|| self.band_base());
         let band = match (self.window, self.cursor.as_ref()) {
             (Some(start), Some((_, at))) => Some(BandOut {
                 base: start,

@@ -362,6 +362,24 @@ pub mod codes {
         category: Category::Internal,
         message_id: "db-cmd-routine-stopped",
     };
+    /// A Lisp routine asks the user for something, and there is no user.
+    pub const ROUTINE_NO_USER: ErrorCode = ErrorCode {
+        code: "db.cmd.routine_no_user",
+        category: Category::InvalidInput,
+        message_id: "db-cmd-routine-no-user",
+    };
+    /// A Lisp routine runs, and the window takes nothing but its answers until it ends.
+    pub const ROUTINE_RUNNING: ErrorCode = ErrorCode {
+        code: "db.cmd.routine_running",
+        category: Category::Conflict,
+        message_id: "db-cmd-routine-running",
+    };
+    /// The answer to a question of a Lisp routine is one that the routine does not take.
+    pub const ROUTINE_ANSWER: ErrorCode = ErrorCode {
+        code: "db.cmd.routine_answer",
+        category: Category::InvalidInput,
+        message_id: "db-cmd-routine-answer",
+    };
     /// A script line that is a history directive has a count that is not a positive whole number.
     pub const SCRIPT_DIRECTIVE: ErrorCode = ErrorCode {
         code: "db.cmd.script_directive",
@@ -432,6 +450,9 @@ pub mod codes {
         SCRIPT_PENDING,
         ROUTINE_FAILED,
         ROUTINE_STOPPED,
+        ROUTINE_NO_USER,
+        ROUTINE_RUNNING,
+        ROUTINE_ANSWER,
         SCRIPT_DIRECTIVE,
         PICK_NONE,
         DRAWING_NOT_EMPTY,

@@ -34,12 +34,8 @@ fn main() -> ExitCode {
         .nth(1)
         .is_some_and(|a| a == draftbuilder_cli::lisp::HOST)
     {
-        let told = draftbuilder_lisp::host::run(io::BufReader::new(io::stdin()), io::stdout());
-        return if told {
-            ExitCode::SUCCESS
-        } else {
-            ExitCode::FAILURE
-        };
+        draftbuilder_lisp::host::run(io::BufReader::new(io::stdin()), io::stdout());
+        return ExitCode::SUCCESS;
     }
     let owner = LockOwner {
         user: env(&["USER", "USERNAME"], "unknown"),

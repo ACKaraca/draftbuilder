@@ -35,13 +35,16 @@ use draftbuilder_commands::clipboard;
 use draftbuilder_commands::compare::Class;
 use draftbuilder_commands::interaction::{
     BandMode, BandOut, Controller, CrossingPicker, DynamicMode, DynamicOut, ErrorOut, Event,
-    Expect, HistoryLine, LineRole, Outputs, ViewOut, meters_per_unit,
+    Expect, HistoryLine, LOAD, LOAD_WORD, LineRole, Outputs, ViewOut, meters_per_unit,
 };
 use draftbuilder_commands::settings::{self, store::Values};
 use serde_json::Value as Json;
 
 /// The pick aperture of a click or a hover, in pixels: the half side of the pick box.
 const PICK_APERTURE_PIXELS: f64 = 5.0;
+
+/// How long a routine works in one frame.
+const ROUTINE_TIME: std::time::Duration = std::time::Duration::from_millis(12);
 
 /// Half the side of a grip, in pixels.
 const GRIP_HALF_PIXELS: f64 = 4.0;
@@ -138,7 +141,10 @@ impl DrawingInteraction {
     #[must_use]
     pub fn new(messages: Option<Arc<Localizer>>) -> Self {
         match Controller::new() {
-            Ok(controller) => Self::with(Some(controller), None, messages),
+            Ok(mut controller) => {
+                controller.set_routines(Arc::new(crate::routine::start));
+                Self::with(Some(controller), None, messages)
+            }
             Err(error) => Self::failed(&error, messages),
         }
     }
@@ -341,19 +347,19 @@ impl DrawingInteraction {
         }
     }
 
+    /// The prompt of the active command, with its default as text.
+    fn prompt_now(&self) -> Option<arc_command::prompt::Prompt> {
+        let mut prompt = self.controller.as_ref()?.active_prompt()?.clone();
+        if let Some(default) = self.default_text(&prompt) {
+            prompt.message.args.insert("default".to_owned(), default);
+        }
+        Some(prompt)
+    }
+
     /// What the shell shows now.
     #[must_use]
     pub fn output_now(&self) -> InteractionOutput {
-        let prompt = self
-            .controller
-            .as_ref()
-            .and_then(|c| c.active_prompt().cloned())
-            .map(|mut p| {
-                if let Some(default) = self.default_text(&p) {
-                    p.message.args.insert("default".to_owned(), default);
-                }
-                p
-            });
+        let prompt = self.prompt_now();
         let busy = self.controller.as_ref().is_some_and(Controller::busy);
         let shown = &self.shown;
         InteractionOutput {
@@ -400,10 +406,7 @@ impl DrawingInteraction {
             cursor: shown.cursor.map(|c| self.to_drawing(c.point)),
             precision: Some(self.precision),
             overlays: self.overlays(shown),
-            dynamic: shown
-                .dynamic
-                .as_ref()
-                .map(|d| self.dynamic_output(d, shown)),
+            dynamic: shown.dynamic.as_ref().map(|d| self.dynamic_output(d)),
             selection: Some(shown.selection.clone()),
             inline_arguments: false,
             ..InteractionOutput::default()
@@ -482,6 +485,11 @@ impl DrawingInteraction {
             EDIT_UNDO => Event::Undo,
             EDIT_REDO => Event::Redo,
             SELECT_CLEAR => Event::Escape,
+            // The controller runs the file; the command by itself only names it.
+            LOAD => {
+                let path = intent.params.get("path").and_then(Json::as_str);
+                Event::Submit(format!("{LOAD_WORD} {}", path.unwrap_or_default()))
+            }
             _ => {
                 return Some(Invocation::new(intent.command, Json::Object(intent.params)));
             }
@@ -592,7 +600,7 @@ impl DrawingInteraction {
         }
     }
 
-    fn dynamic_output(&self, out: &DynamicOut, shown: &Outputs) -> DynamicOutput {
+    fn dynamic_output(&self, out: &DynamicOut) -> DynamicOutput {
         let labels = match out.mode {
             DynamicMode::Relative => [&DISTANCE, &ANGLE],
             DynamicMode::Absolute => [&X, &Y],
@@ -625,10 +633,19 @@ impl DrawingInteraction {
             })
             .collect();
         DynamicOutput {
-            prompt: shown
-                .prompt
-                .as_ref()
-                .map_or_else(String::new, |p| p.message_id.clone()),
+            // The panel at the pointer takes no arguments, so it gets the text.
+            prompt: self.prompt_now().map_or_else(String::new, |p| {
+                let args: Vec<(&str, Value)> = p
+                    .message
+                    .args
+                    .iter()
+                    .map(|(name, value)| (name.as_str(), Value::Text(value.clone())))
+                    .collect();
+                match &self.messages {
+                    Some(localizer) => localizer.format(&p.message.id, &args).text,
+                    None => p.message.id,
+                }
+            }),
             fields,
         }
     }
@@ -877,6 +894,33 @@ impl Interaction for DrawingInteraction {
         }
         self.follow_pan(cx.camera());
         self.follow_zoom(cx.camera());
+    }
+
+    fn advance(&mut self, cx: &InteractionContext<'_>) -> Result<bool> {
+        let running = |this: &Self| {
+            this.controller
+                .as_ref()
+                .is_some_and(Controller::routine_running)
+        };
+        if !running(self) {
+            return Ok(false);
+        }
+        let document = cx.document()?;
+        self.sync(document, &cx.session().permissions);
+        let Some((mut out, more)) = self
+            .controller
+            .as_mut()
+            .and_then(|c| c.advance(document, ROUTINE_TIME))
+        else {
+            return Ok(false);
+        };
+        let errors = std::mem::take(&mut out.errors);
+        self.keep(out);
+        self.note(document);
+        // The end of the routine shows in the next frame too.
+        errors
+            .first()
+            .map_or(Ok(more || !running(self)), |e| Err(error_of(e)))
     }
 
     fn key(&mut self, cx: &InteractionContext<'_>, input: &KeyInput) -> KeyReply {

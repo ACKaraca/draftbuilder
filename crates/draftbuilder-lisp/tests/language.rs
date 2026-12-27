@@ -3,10 +3,9 @@
 #![allow(clippy::unwrap_used, reason = "test code")]
 
 use std::sync::Arc;
-use std::sync::atomic::AtomicBool;
 
-use draftbuilder_lisp::error::{Error, LIMIT, Result, STOPPED};
-use draftbuilder_lisp::eval::{Interpreter, STACK_BYTES};
+use draftbuilder_lisp::error::{Error, Kind, LIMIT, Result, STOPPED};
+use draftbuilder_lisp::eval::{Interpreter, STACK_BYTES, Signal};
 use draftbuilder_lisp::host::Host;
 use draftbuilder_lisp::value::live_bytes;
 use serde_json::{Value as Json, json};
@@ -17,6 +16,9 @@ struct Notes {
     printed: String,
     typed: Vec<String>,
     set: Vec<(String, String)>,
+    asked: Vec<Json>,
+    /// What the user answers, the first one first.
+    answers: std::collections::VecDeque<Json>,
 }
 
 impl Host for Notes {
@@ -38,6 +40,18 @@ impl Host for Notes {
         }
         self.typed.push(text.to_owned());
         Ok(())
+    }
+
+    fn pause(&mut self) -> Result<()> {
+        self.typed.push("(pause)".to_owned());
+        Ok(())
+    }
+
+    fn input(&mut self, request: &Json) -> Result<Json> {
+        self.asked.push(request.clone());
+        self.answers
+            .pop_front()
+            .ok_or_else(|| Error::new("lisp.drawing", "no user"))
     }
 
     fn cancel(&mut self) -> Result<()> {
@@ -65,13 +79,16 @@ impl Host for Notes {
 /// Runs `text` on a thread with the stack a routine gets, and returns the printed last value or the
 /// error, with the notes of the application.
 fn run(text: &str) -> (std::result::Result<String, Error>, Notes) {
+    run_with(Notes::default(), text)
+}
+
+fn run_with(mut notes: Notes, text: &str) -> (std::result::Result<String, Error>, Notes) {
     std::thread::scope(|scope| {
         std::thread::Builder::new()
             .stack_size(STACK_BYTES)
-            .spawn_scoped(scope, || {
-                let mut notes = Notes::default();
+            .spawn_scoped(scope, move || {
                 let result = {
-                    let stop = Arc::new(AtomicBool::new(false));
+                    let stop = Arc::new(Signal::default());
                     let mut interpreter = Interpreter::new(&mut notes, stop).unwrap();
                     let value = interpreter.load("test.lsp", text);
                     value.map(|value| interpreter.print(&value, true))
@@ -335,23 +352,77 @@ fn a_routine_cannot_take_more_than_its_limits() {
 #[test]
 fn a_routine_that_never_ends_is_stopped() {
     let mut notes = Notes::default();
-    let stop = Arc::new(AtomicBool::new(false));
+    let stop = Arc::new(Signal::default());
     let flag = Arc::clone(&stop);
     let waiting = std::thread::spawn(move || {
         std::thread::sleep(std::time::Duration::from_millis(50));
-        flag.store(true, std::sync::atomic::Ordering::Relaxed);
+        flag.stop();
     });
     let mut interpreter = Interpreter::new(&mut notes, stop).unwrap();
     let error = interpreter.load("loop.lsp", "(while t)").unwrap_err();
     waiting.join().unwrap();
     assert_eq!(error.code, STOPPED);
+    assert_eq!(error.kind, Kind::Fatal);
+}
+
+#[test]
+fn an_interrupted_routine_keeps_what_was_defined() {
+    let mut notes = Notes::default();
+    let signal = Arc::new(Signal::default());
+    let mut interpreter = Interpreter::new(&mut notes, Arc::clone(&signal)).unwrap();
+    interpreter
+        .load(
+            "a.lsp",
+            "(defun c:bolt () 7) (defun helper () 1) (setq c:no 1)",
+        )
+        .unwrap();
+    assert_eq!(interpreter.commands(), ["BOLT"]);
+    signal.interrupt();
+    let error = interpreter.load("loop.lsp", "(while t)").unwrap_err();
+    assert_eq!((error.code, error.kind), (STOPPED, Kind::Plain));
+    let value = interpreter.load("b.lsp", "(c:bolt)").unwrap();
+    assert_eq!(interpreter.print(&value, true), "7");
+}
+
+#[test]
+fn the_user_is_asked_with_the_limits_of_the_next_question_only() {
+    let mut notes = Notes::default();
+    notes.answers.extend([
+        json!({"point": [1.0, 2.5]}),
+        json!({"text": "Yes"}),
+        json!(null),
+        json!({"number": 4.0}),
+        json!({"number": 4}),
+        json!({"text": "two words"}),
+        json!(null),
+        json!({"object": "abc", "point": [3.0, 4.0]}),
+        json!(null),
+    ]);
+    let (result, notes) = run_with(
+        notes,
+        "(initget 1 \"Yes No\")
+         (setq all (list (getpoint '(5 6 0) \"First: \") (progn (initget \"Yes No\") (getkword \"Sure? \"))
+           (getdist) (getreal) (getint \"Count: \") (getstring t \"Name: \") (getstring)
+           (cadr (entsel)) (getcorner '(1 1))))",
+    );
+    assert_eq!(
+        result.unwrap(),
+        "((1.0 2.5 0.0) \"Yes\" nil 4.0 4 \"two words\" \"\" (3.0 4.0 0.0) nil)"
+    );
+    assert_eq!(
+        notes.asked[0],
+        json!({"kind": "point", "prompt": "First: ", "base": [5.0, 6.0], "bits": 1, "keywords": "Yes No"})
+    );
+    assert_eq!(notes.asked[2]["bits"], 0);
+    assert_eq!(notes.asked[5]["spaces"], true);
+    assert_eq!(error("(getkword)").code, "lisp.value");
 }
 
 #[test]
 fn command_types_its_arguments() {
     let (result, notes) = run(
         "(command \"_.LINE\" '(0 0) (list 10.5 0.0 0.0) '(1 2 3) \"\")
-         (command) (command \"CIRCLE\" nil) (vl-cmdf \"TEXT\" 2.5 \"two words\")",
+         (command) (command \"CIRCLE\" pause nil) (vl-cmdf \"TEXT\" 2.5 \"two words\")",
     );
     assert_eq!(result.unwrap(), "T");
     assert_eq!(
@@ -364,6 +435,7 @@ fn command_types_its_arguments() {
             "",
             "(cancel)",
             "CIRCLE",
+            "(pause)",
             "(cancel)",
             "TEXT",
             "2.5",
@@ -374,7 +446,6 @@ fn command_types_its_arguments() {
         error("(command \"REFUSED\")").text,
         "no such command (test.lsp, line 1)"
     );
-    assert_eq!(error("(command \"LINE\" pause)").code, "lisp.value");
 }
 
 #[test]

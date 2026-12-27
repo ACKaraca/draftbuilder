@@ -15,6 +15,7 @@ mod drawing;
 pub mod error;
 pub mod eval;
 pub mod host;
+mod input;
 mod lists;
 mod numbers;
 pub mod print;
